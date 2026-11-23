@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import type { MapSettings } from '../pages/map/map-state.service';
 import {
-  RecomputeStatus,
+  RecomputeStatus, RecomputeScope, RecomputePlan,
   AddressSuggestion, AgentProfile, AgentRun, AgentStart, Job, JobPreview, JobRun, JobRunDetail, JobRunStart, JobSettings, Launcher,
   RunsTimeline, ScanRunDetail, AreaResult, AreaState, CommuteRow, ConfigFile, ConfigStatus, ConnectivityJob, ConnectivityMatrix, ConnectivityMinutes,
   ConnectivityPlan, ConnectivityRoutes, ConnectivityScope,
@@ -48,8 +48,10 @@ export class ApiService {
   recompute(shortIds?: string[]) {
     return this.http.post<{ scored: number; rejected: number; config_hash: string }>('/api/scores/recompute', { short_ids: shortIds ?? null });
   }
-  /** Every listing in the background: house analyses (transport, services) missing, then all scores. */
-  recomputeAll() { return this.http.post<RecomputeStatus>('/api/scores/recompute', { background: true }); }
+  /** A scope's listings in the background: coordinates and house analyses (transport, services) missing, then scores. */
+  recomputeAll(scope: RecomputeScope = 'all') { return this.http.post<RecomputeStatus>('/api/scores/recompute', { background: true, scope }); }
+  /** What a Recompute of this scope would do (listings, analyses, geocoder and ResRobot calls); writes nothing. */
+  recomputePlan(scope: RecomputeScope) { return this.http.post<RecomputePlan>('/api/scores/recompute', { scope, dry: true }); }
   recomputeStatus() { return this.http.get<RecomputeStatus>('/api/scores/recompute/status');
   }
   computeCommute(shortIds: string[], dryRun = false) {

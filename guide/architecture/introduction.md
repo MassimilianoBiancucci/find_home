@@ -101,8 +101,8 @@ runner calls it for every listing that passes the profile's hard filters on the 
 page read (`attributes.details_checked_at`) or one older than `refresh_days`; without it, for listings not seen
 before. Pages are read with the site's delay, up to `max_per_run`. The list-page view is hashed, so later list-only
 scans of the same listing stay `unchanged`, while a page read is always stored. Then the items are ingested into a
-scan run, and new and changed listings are scored at once
-([`score_listings()`](../../backend/src/findhome/rescore.py)). Raw pages are saved under `data/raw/`. Only `active` sites are scanned; a dry run works on any
+scan run, and new and changed listings are brought up to date at once: the passing ones get their house analysis,
+then every one its score ([`refresh_listings()`](../../backend/src/findhome/rescore.py)). Raw pages are saved under `data/raw/`. Only `active` sites are scanned; a dry run works on any
 scriptable site and stores nothing. Browser-only sites (Qasa: 429 to scripts) are scanned by the browser agent
 ([agent_contract.md](agent_contract.md#runs)).
 [`scanning/probe.py`](../../backend/src/findhome/scanning/probe.py) inspects a new site and recommends a fetch method.
@@ -182,7 +182,7 @@ it opens [`fh-stale-tip`](../../frontend/src/app/components/stale-tip.ts): the d
 (status pill, when and how it was last checked, first and last seen by a scan: `ad_sources.first_seen` /
 `last_seen`); and the history, newest first (found on each site, ad status changes, your status changes), fetched
 from the listing on the first hover and kept for the session. The page then applies the ranges of the **Filters**
-bubble (ranges and chips) and the sort ([`rows`](../../frontend/src/app/pages/candidates.ts#L200)). Every column header but Id sorts:
+bubble (ranges and chips) and the sort ([`rows`](../../frontend/src/app/pages/candidates.ts#L216)). Every column header but Id sorts:
 the first click puts the better end first (score high, rent low, move-in early), the second reverses, and homes
 without the value stay last. The default is score, high first.
 
@@ -199,20 +199,20 @@ gives each one its sort value). The shown columns are autosaved, and named views
 The Filters bubble ([`fh-candidate-filters`](../../frontend/src/app/pages/candidate-filters.ts#L316), registered in
 box 1) has one two-ended slider per value: score, rent, rent per m², move-in date, rooms, size, transport and
 services. A slider spans the 2nd to 98th percentile of the homes' values
-([`domainOf()`](../../frontend/src/app/pages/candidate-filters.ts#L76)). An end left at the edge is open, so outliers
+([`domainOf()`](../../frontend/src/app/pages/candidate-filters.ts#L79)). An end left at the edge is open, so outliers
 stay in and the label shows ≤ / +. Homes without the value stay in unless you untick "no value". Move in has a
 **your window** shortcut (`hard_filters.move_in_from` → `move_in_to`). On hover a slider unfolds its distribution
-([`histogram()`](../../frontend/src/app/pages/candidate-filters.ts#L91)): the bars count the homes that pass every
+([`histogram()`](../../frontend/src/app/pages/candidate-filters.ts#L94)): the bars count the homes that pass every
 *other* filter, and their bright part is the share inside this one. A long range gets bars of a whole number of
 steps (rent bars of 1 000 kr); a short one, one bar per value (rooms). Hovering a bar shows its values and how many
-homes it holds ([`showTip()`](../../frontend/src/app/pages/candidate-filters.ts#L366)).
+homes it holds ([`showTip()`](../../frontend/src/app/pages/candidate-filters.ts#L375)).
 
 Above the sliders, chips filter by **Website** (the site a home was first published on or found on), **Pets**,
-**Contract** and **Issues** (one chip per issue, and "No issues") ([`CAT_FIELDS`](../../frontend/src/app/pages/candidate-filters.ts#L55)). Chosen chips of one group are
+**Contract** and **Issues** (one chip per issue, and "No issues") ([`CAT_FIELDS`](../../frontend/src/app/pages/candidate-filters.ts#L57)). Chosen chips of one group are
 alternatives (any of them); groups and sliders combine. A chip is outlined until chosen, then filled with its
 colour and glowing, like the Hide rejected badge; its count is the homes it would keep with the other filters. After Hide rejected changes, every chart opens
-for a moment ([`flash()`](../../frontend/src/app/pages/candidate-filters.ts#L168)) and animates to the new homes.
-[`CandidateFiltersStore`](../../frontend/src/app/pages/candidate-filters.ts#L140) keeps the ranges, sort and Hide
+for a moment ([`flash()`](../../frontend/src/app/pages/candidate-filters.ts#L175)) and animates to the new homes.
+[`CandidateFiltersStore`](../../frontend/src/app/pages/candidate-filters.ts#L137) keeps the ranges, sort and Hide
 rejected while you open homes and come back.
 
 ```mermaid
@@ -226,9 +226,9 @@ flowchart LR
 
 | Step | Code |
 |---|---|
-| Ranges and chips | [`applyAll()`](../../frontend/src/app/pages/candidate-filters.ts#L65), [`applyFilters()`](../../frontend/src/app/pages/candidate-filters.ts#L46) |
-| Sort | [`sortRows()`](../../frontend/src/app/pages/candidate-filters.ts#L127) |
-| Hide rejected reload and chart flash | [`toggleRejected()`](../../frontend/src/app/pages/candidates.ts#L246) |
+| Ranges and chips | [`applyAll()`](../../frontend/src/app/pages/candidate-filters.ts#L68), [`applyFilters()`](../../frontend/src/app/pages/candidate-filters.ts#L48) |
+| Sort | [`sortRows()`](../../frontend/src/app/pages/candidate-filters.ts#L118) |
+| Hide rejected reload and chart flash | [`toggleRejected()`](../../frontend/src/app/pages/candidates.ts#L271) |
 
 **Sites, Runs and Jobs.** [`sites.ts`](../../frontend/src/app/pages/sites.ts) shows one fixed-size
 [`site-card`](../../frontend/src/app/pages/site-card.ts) per site (scannable, to onboard, then a collapsed
@@ -258,7 +258,7 @@ from one HEAD request's content type (the extension when HEAD is refused), and r
 `attributes.floorplans` (`{url, kind, preview, unit}`), and a link already there is never fetched again. The gallery
 shows an image as it is, a PDF by its preview with a "PDF ↗" link to the original (a link card when there is no
 preview), and a viewer page as an "Interactive floor plan ↗" card. The detail page shows it at the top, foldable
-([`band`](../../frontend/src/app/components/gallery.ts#L164)): folded (the default), one band of thumbnails; a
+([`band`](../../frontend/src/app/components/gallery.ts#L177)): folded (the default), one band of thumbnails; a
 thumbnail or the ▸ toggle unfolds it to the main image on that photo. There, only ⛶ opens the viewer; the map's
 listing panel shows a three-thumbnail strip (`compact`), fetching the listing on selection because map features carry no photos. Listings with exactly 6
 photos and no `attributes.photo_count` come from scans that kept only 6, and the gallery says the next browser
@@ -291,7 +291,7 @@ the description card (title, address, the key facts as labelled bubbles coloured
 chips for lift and balcony, the ad's text folded to a one-line peek until **Description** is clicked); **Issues** (one row per issue with its class and hint, and **Complete
 details**, which runs the details job on this listing only: the agent one for browser sites, the in-app one for
 Bostadsförmedlingen); **Contract and conditions** (contract terms with the ad's wording on hover, requirements,
-what the rent includes, amenities; display-only, never scored, hidden when the ad gives none); **On the map**; **This home** and **Its zone** side by side; the **Commute** table;
+what the rent includes, amenities; display-only, never scored, hidden when the ad gives none); **On the map**; **This home** and **Its zone** side by side; the **Commute** table (a manual check, outside the score);
 the latest agent evaluation (pros, cons and questions for the landlord as lists). The side column holds **Where**,
 **Score** (folded to its total until clicked; each group as a bar coloured by its score), **Pets** (your answer as
 chips), **Feedback** (polarity and tags as chips, then the saved feedback), **Routes** (beside the house map), the agent digest (folded, with a copy
@@ -326,13 +326,16 @@ glowing round badge (`.fh-btn-nav`). All of these live in [`styles.scss`](../../
 - **Routes** ([`HouseRoutes`](../../frontend/src/app/house/house-bubbles.ts)), two tabs, each with its own button and
   its own paths on the maps (the tab is `HouseTravelStore.tab`, read through `draw()` by the house map and the zone
   view; computing one kind switches to its tab):
-  - **Your points**: per point the free station estimate, or the listing's computed commute, with the comparison
+  - **Your points**: per point the free station estimate, or the exact route once computed, with the comparison
     line ("better than N % of zones"), and the exact itinerary with its legs once **Compute routes to your points**
     ran (`POST .../transit?which=points`);
   - **Nearby services**: **Compute routes to nearby services** (`which=services`), then the itinerary to the nearest
     target of each set, with the walk it beats or not.
 
-  Each button carries its call count from the dry run (no API call); the rows are hoverable.
+  Each button carries its call count from the dry run (no API call); the rows are hoverable. When a tab's dry run
+  counts 0 calls (every route cached), its routes load by themselves, without switching the tab
+  ([`HouseTravelStore.plan()`](../../frontend/src/app/house/house-travel.store.ts)); the button stays only for what is
+  not cached.
 
 **Previous and next home.** The bar on top of the detail page steps through the candidates list in the order you
 last saw it, with its filters, ranges and sort (also `j` / `k`). A home that is not in that list (opened from the map or by URL)
@@ -349,11 +352,11 @@ flowchart LR
 
 | Step | Code |
 |---|---|
-| Candidates records its order | [`constructor()` effect](../../frontend/src/app/pages/candidates.ts#L242) |
+| Candidates records its order | [`constructor()` effect](../../frontend/src/app/pages/candidates.ts#L262) |
 | The store | [`CandidateOrderStore.set()`](../../frontend/src/app/services/candidate-order.store.ts#L17) |
 | Fallback to the unfiltered list | [`ensure()`](../../frontend/src/app/services/candidate-order.store.ts#L23) |
-| Neighbours and position | [`around()`](../../frontend/src/app/services/candidate-order.store.ts#L33), [`nav`](../../frontend/src/app/pages/detail.ts#L280) |
-| `j` / `k` keys | [`onKey()`](../../frontend/src/app/pages/detail.ts#L339) |
+| Neighbours and position | [`around()`](../../frontend/src/app/services/candidate-order.store.ts#L33), [`nav`](../../frontend/src/app/pages/detail.ts#L388) |
+| `j` / `k` keys | [`onKey()`](../../frontend/src/app/pages/detail.ts#L452) |
 
 The results live in [`HouseTravelStore`](../../frontend/src/app/house/house-travel.store.ts), per listing, so
 the 3D house view reuses them. A service row shows "or N min by transit" when transit beats walking to the same
@@ -483,7 +486,7 @@ developer".
 
 **Value colours.** Rooms, m², rent and rent per m² are coloured in the candidates table, its hover card and the
 listing page. `GET /api/listings/scale`
-([`value_scale()`](../../backend/src/findhome/domain/value_scale.py#L53)) returns the sorted values of the listings
+([`value_scale()`](../../backend/src/findhome/domain/value_scale.py#L56)) returns the sorted values of the listings
 still in the running (scored, not rejected by a hard filter, not rejected or archived by you) and your targets:
 `hard_filters.max_rent_sek` / `min_size_m2` / `min_rooms_rok` as limits, `cost.ideal_rent_sek` (else 0.75 × the
 max, as the cost group) and `space.ideal_size_m2` as ideals.
@@ -496,7 +499,7 @@ red after (rejected by `move_in_to`), and no colour when no window is set.
 
 **Zone mode** (`/map/zone`, `/map/zone/:id`, [`zone-mode.ts`](../../frontend/src/app/pages/map/zone-mode.ts#L116)) studies one zone.
 Without an id it is a picker: every zone is outlined, hover highlights one, a click opens it.
-[`ZoneService`](../../frontend/src/app/pages/map/zone.service.ts#L21) owns the state and the layer groups:
+[`ZoneService`](../../frontend/src/app/pages/map/zone.service.ts#L47) owns the state and the layer groups:
 
 ```mermaid
 stateDiagram-v2
@@ -511,11 +514,11 @@ stateDiagram-v2
 
 | Step | Code |
 |---|---|
-| picker: outline, hover, click | [`installPicker()`](../../frontend/src/app/pages/map/zone.service.ts#L49) |
-| load facts and lines, then heatmap and targets | [`select()`](../../frontend/src/app/pages/map/zone.service.ts#L83) |
-| neon outline (three blurred lines), dimmed outside, 3D buildings at distance 0 from the zone | [`drawFocus()`](../../frontend/src/app/pages/map/zone.service.ts#L167) |
-| streets coloured by minutes (`zone.yaml` `bins_min`), grey beyond the cutoff, under the 3D buildings (a building in front hides the streets behind it, which show faintly through its 0.72 opacity, so the depth reads) | [`drawHeat()`](../../frontend/src/app/pages/map/zone.service.ts#L201) |
-| camera saved on the first focus, `flyTo` with tilt and bearing | [`flyTo()`](../../frontend/src/app/pages/map/zone.service.ts#L261) |
+| picker: outline, hover, click | [`installPicker()`](../../frontend/src/app/pages/map/zone.service.ts#L78) |
+| load facts and lines, then heatmap and targets | [`select()`](../../frontend/src/app/pages/map/zone.service.ts#L113) |
+| neon outline (three blurred lines), dimmed outside, 3D buildings at distance 0 from the zone | [`drawFocus()`](../../frontend/src/app/pages/map/zone.service.ts#L200) |
+| streets coloured by minutes (`zone.yaml` `bins_min`), grey beyond the cutoff, under the 3D buildings (a building in front hides the streets behind it, which show faintly through its 0.72 opacity, so the depth reads) | [`drawHeat()`](../../frontend/src/app/pages/map/zone.service.ts#L239) |
+| camera saved on the first focus, `flyTo` with tilt and bearing | [`flyTo()`](../../frontend/src/app/pages/map/zone.service.ts#L328) |
 
 The right panel shows, in order:
 - the three zone indices (transport, services, combined: value, percentile, an ⓘ with the derivation), a one-line

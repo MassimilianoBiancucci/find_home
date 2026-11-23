@@ -82,7 +82,7 @@ export const COLUMNS: ColumnDef[] = [
   { key: 'plan', label: 'Plan', group: 'ad', cls: 'text-center', first: -1,
     sort: (l) => (l.floorplan_urls?.length || (attrs(l)['floorplans'] ?? []).length ? 1 : 0) },
   // score parts
-  ...(['cost', 'space', 'commute', 'cat_suitability', 'area', 'building_comfort', 'contract_availability'] as const).map((g) => ({
+  ...(['cost', 'space', 'cat_suitability', 'area', 'building_comfort', 'contract_availability'] as const).map((g) => ({
     key: `part_${g}`, label: g === 'cat_suitability' ? 'Cats' : g === 'building_comfort' ? 'Building' :
       g === 'contract_availability' ? 'Contract fit' : g[0].toUpperCase() + g.slice(1),
     group: 'score' as ColumnGroup, cls: 'text-center', first: -1 as const, sort: (l: Listing) => part(l, g),

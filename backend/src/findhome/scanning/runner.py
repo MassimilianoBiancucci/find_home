@@ -77,7 +77,7 @@ def passes_hard_filters(bundle: ConfigBundle, item: ListingIn) -> bool:
     if prof is None:
         return False
     listing = item.model_dump(mode="json")
-    return not hard_filter_failures(prof.hard_filters, listing, [], evaluate_area(bundle, listing))
+    return not hard_filter_failures(prof.hard_filters, listing, evaluate_area(bundle, listing))
 
 
 def _stale(checked_at: str | None, refresh_days: int) -> bool:
@@ -229,15 +229,14 @@ async def scan_site(conn, bundle: ConfigBundle, slug: str, dry_run: bool = False
         summary.update(new=res.created, changed=res.updated, unchanged=res.unchanged, dup_cross_site=res.duplicate,
                        short_ids_new=[i.short_id for i in res.items if i.outcome == "created"][:50])
         touched = [i.short_id for i in res.items if i.outcome in ("created", "updated")]
-        if touched:                      # new and changed listings get their score now, not at the next recompute
-            from findhome.rescore import score_listings
+        if touched:                      # the scan read their pages: analysis and score now, not at a recompute
+            from findhome.rescore import refresh_quietly
 
             ids = [r["id"] for r in await (await conn.execute(
                 "SELECT id FROM listings WHERE short_id = ANY(%s)", (touched,))).fetchall()]
-            try:
-                summary["scored"] = (await score_listings(conn, ids, bundle))["scored"]
-            except Exception as exc:  # noqa: BLE001 - the scan's data is stored; scores can be recomputed
-                log.warning("%s: scoring after the scan failed: %s", slug, exc)
+            done = await refresh_quietly(conn, ids, f"{slug} scan")
+            if done:
+                summary.update(scored=done["scored"], analysed=done["analysed"])
         summary.update(await feed_status(conn, site, scanner, items, stats))
         await repo.finish_scan_run(conn, run_id, "error" if stats.errors and not items else
                                    "partial" if stats.errors else "ok",

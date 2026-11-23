@@ -32,13 +32,14 @@ async def status():
     store = get_store()
     b = store.bundle
     return {"files": list(CONFIG_FILES), "config_hash": b.config_hash if b else None,
-            "errors": store.last_errors, "sites": sorted(b.sites) if b else []}
+            "errors": store.last_errors, "warnings": b.warnings if b else [], "sites": sorted(b.sites) if b else []}
 
 
 @router.post("/validate")
 async def validate():
     errors = validate_all(get_store().cdir, get_store().sdir)
-    return {"valid": not errors, "errors": errors}
+    b = get_store().bundle
+    return {"valid": not errors, "errors": errors, "warnings": [] if errors or not b else b.warnings}
 
 
 @router.get("/schemas/{name}")

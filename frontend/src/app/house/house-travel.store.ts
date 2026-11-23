@@ -15,8 +15,8 @@ export function mergeTrips(old: TransitResult | undefined, which: TransitWhich, 
 /**
  * "Compute transit routes" state per listing, shared by the house page and the 3D house view: the call counts
  * (dry runs, no API calls) for your points and for the services, the itineraries once computed (both kinds merged),
- * the Routes tab (whose routes the maps draw), and the route under the mouse. Results stay for the session; the server
- * caches them.
+ * the Routes tab (whose routes the maps draw), and the route under the mouse. Routes already cached load by themselves.
+ * Results stay for the session; the server caches them.
  */
 @Injectable({ providedIn: 'root' })
 export class HouseTravelStore {
@@ -42,12 +42,27 @@ export class HouseTravelStore {
   isBusy(id: string, which: TransitWhich): boolean { return this.busy() === `${id}|${which}`; }
   isDone(id: string, which: TransitWhich): boolean { return (this.done()[id] ?? []).includes(which); }
 
-  /** Count the calls (server dry run); called when the buttons are shown or hovered. */
+  /** Count the calls (server dry run); called when the buttons are shown or hovered. When every route of that kind is
+   *  already cached (0 calls), they are loaded at once: the same request answers from the cache, no ResRobot call. */
   plan(id: string, which: TransitWhich): void {
     const k = `${id}|${which}`;
     if (this.plans()[k]) return;
     this.api.listingTransit(id, true, which).subscribe({
-      next: (p) => this.plans.update((m) => ({ ...m, [k]: p })),
+      next: (p) => {
+        this.plans.update((m) => ({ ...m, [k]: p }));
+        if (p.calls === 0 && p.destinations > 0 && !this.isDone(id, which)) this.loadCached(id, which);
+      },
+      error: () => {},
+    });
+  }
+
+  /** Cached routes of one kind, fetched without the busy state or a tab switch (the user did not ask). */
+  private loadCached(id: string, which: TransitWhich): void {
+    this.api.listingTransit(id, false, which).subscribe({
+      next: (r) => {
+        this.results.update((m) => ({ ...m, [id]: mergeTrips(m[id], which, r) }));
+        this.done.update((m) => ({ ...m, [id]: [...new Set([...(m[id] ?? []), which])] }));
+      },
       error: () => {},
     });
   }

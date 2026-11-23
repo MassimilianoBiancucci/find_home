@@ -205,8 +205,17 @@ async def raw_detail(conn, site: str, url: str, doc: dict, job_run: str | None) 
     await _record(conn, job_run, item, before, after, "changed" if after else "unchanged", "; ".join(notes) or None, url)
     if item and job_run:
         await mark_item_usage(conn, str(job_run), item["id"])
+    await _refresh(conn, L["id"], L["short_id"])
     return {"short_id": L["short_id"], "outcome": "changed" if after else "unchanged", "changed": sorted(after),
             "missing": missing}
+
+
+async def _refresh(conn, listing_id, short_id: str) -> None:
+    """After a page read: the position may have moved and the move-in date decides the hard filters, so the house
+    analysis (passing homes) and the score follow at once."""
+    from findhome.rescore import refresh_quietly
+
+    await refresh_quietly(conn, [listing_id], f"details of {short_id}")
 
 
 def _coerce(field: str, kind: str, value: Any) -> Any:
@@ -264,6 +273,8 @@ async def submit_details(conn, run_id: str, short_id: str, fields: dict[str, Any
     await _record(conn, run_id, item, before, after, "changed" if after or item["after"] else "unchanged",
                   ("still missing: " + ", ".join(missing)) if missing else None, page_url, quotes or None)
     await mark_item_usage(conn, run_id, item["id"])
+    if after:
+        await _refresh(conn, item["listing_id"], short_id.upper())
     return {"short_id": short_id.upper(), "changed": sorted(after), "missing": missing}
 
 
@@ -341,9 +352,9 @@ async def run_details_script(pool, run_id: str) -> None:
                                    (str(exc)[:300], it["id"]))
             await conn.commit()
     async with pool.connection() as conn:
-        from findhome.rescore import score_listings
+        from findhome.rescore import refresh_quietly
 
-        await score_listings(conn, [it["listing_id"] for it in items])
+        await refresh_quietly(conn, [it["listing_id"] for it in items], f"details job {run_id}")
         await _close_run(conn, run_id, "ok")
         await conn.commit()
 

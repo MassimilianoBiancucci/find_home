@@ -412,7 +412,7 @@ export interface HouseLocation {
   choice_within_min: number; cutoff_min: number; walk_colours: WalkColours;
   station_walks: Record<string, number>;
   stations: Record<string, { name: string | null; group: string | null; lat: number; lon: number }>;
-  estimates: HouseEstimate[]; listing_commute: Record<string, number>;
+  estimates: HouseEstimate[];
   zone_index: (Pick<ZoneIndices, 'transport' | 'services' | 'combined' | 'services_detail' | 'derivation' | 'density' | 'choice_within_min' | 'measured'>
     & { percentiles: Record<IndexKey, number | null> }) | null;
   insights: { sets: Insight[]; points: Insight[] };
@@ -428,9 +428,13 @@ export interface StatQuartiles { median: number; p25: number; p75: number; n: nu
 export interface ZoneListingStats { n: number; per_km2: number | null; rent?: StatQuartiles; rent_per_m2?: StatQuartiles; size?: StatQuartiles; rooms?: StatQuartiles; }
 export interface ZoneStats { listings: number; in_zones: number; min_n: number; zone_count: number; zones: Record<string, ZoneListingStats>; points: [number, number][]; }
 
-/** Background recompute (POST /api/scores/recompute {background: true}): house analyses, then scores. */
+/** Which listings a Recompute covers: new (no score or analysis yet), active (not rejected), all. */
+export type RecomputeScope = 'new' | 'active' | 'all';
+/** A Recompute's dry run (POST /api/scores/recompute {scope, dry: true}): what it would do, nothing written. */
+export interface RecomputePlan { scope: RecomputeScope; listings: number; geocode: number; analyses: number; seconds: number; resrobot: number; }
+/** Background recompute (POST /api/scores/recompute {background: true, scope}): coordinates, house analyses, then scores. */
 export interface RecomputeStatus {
-  running: boolean; phase: 'starting' | 'geocoding' | 'analysing' | 'scoring' | 'done' | null; done: number; total: number;
+  running: boolean; phase: 'starting' | 'geocoding' | 'analysing' | 'scoring' | 'done' | null; done: number; total: number; scope?: RecomputeScope | null;
   analysed: number; failed: number; error?: string | null; started_at?: string | null; finished_at?: string | null;
   result?: { scored: number; rejected: number; geocoded: number; analysed: number; failed: number; config_hash: string } | null;
 }

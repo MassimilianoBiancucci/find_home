@@ -35,6 +35,18 @@ def test_weight_change_changes_config_hash(tmp_repo):
     assert before != after
 
 
+def test_a_retired_commute_group_warns_and_still_loads(tmp_repo):
+    assert load_all(tmp_repo / "config", tmp_repo / "sites").warnings == []
+    apply_ops("profile", [{"op": "add", "path": "/kinds/rent/preferences/commute",
+                           "value": {"enabled": True, "weight": 4, "params": {"good_min": 20}}}],
+              tmp_repo / "config", tmp_repo / "sites")
+    b = load_all(tmp_repo / "config", tmp_repo / "sites")
+    assert len(b.warnings) == 1 and "preferences/commute: ignored" in b.warnings[0]
+    from findhome.domain.scoring import score_listing
+
+    assert "commute" not in score_listing(b, {"listing_kind": "rent", "pet_status": "yes"})["breakdown"]
+
+
 def test_midnight_window_expands_to_ten_slots():
     slots = window_slots({"type": "depart_at", "from": "18:00", "to": "03:00", "step_min": 60})
     assert len(slots) == 10

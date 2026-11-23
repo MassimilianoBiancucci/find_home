@@ -15,15 +15,15 @@ describe('fh-info', () => {
   };
 
   it('opens a popover with the entry title, formula and config keys', () => {
-    const f = make('score.commute');
+    const f = make('score.cost');
     const btn = f.nativeElement.querySelector('button.fh-info-btn') as HTMLButtonElement;
     expect(btn).toBeTruthy();
     btn.click();
     f.detectChanges();
     const pop = f.nativeElement.querySelector('.fh-info-pop') as HTMLElement;
-    expect(pop.textContent).toContain(HELP['score.commute'].title);
+    expect(pop.textContent).toContain(HELP['score.cost'].title);
     expect(pop.querySelector('.fh-info-formula')).toBeTruthy();
-    expect(pop.querySelectorAll('.fh-info-config code').length).toBe(HELP['score.commute'].config!.length);
+    expect(pop.querySelectorAll('.fh-info-config code').length).toBe(HELP['score.cost'].config!.length);
   });
 
   it('opens upwards near the bottom of the screen, within the room above', () => {

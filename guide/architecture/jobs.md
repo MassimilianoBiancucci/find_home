@@ -88,22 +88,26 @@ through the agent's context. [`raw_detail()`](../../backend/src/findhome/jobs/de
 `gone` (the ad is gone), `unread` (the page state could not be read) or `translated` (the run stops). The answer to
 the agent names the fields still missing. For those, the agent reads the page's free text and sends each value with its
 quote (`findhome jobs submit <job_run> <id> --fields-file f.json`,
-[`submit_details()`](../../backend/src/findhome/jobs/details.py#L226)): move-in and contract dates, contract terms,
+[`submit_details()`](../../backend/src/findhome/jobs/details.py#L235)): move-in and contract dates, contract terms,
 deposit, max tenants, other costs, floor, furnishing, sleeping alcove, pets (through the pet precedence, source
 agent). A value without a quote is refused. `--gone` records a missing ad; `findhome jobs post-detail` posts a page's
-data from the CLI when the page could not post (Chrome's local network access, the app down). A Qasa page read also
+data from the CLI when the page could not post (Chrome's local network access, the app down). After each page post and each
+set of quoted values the listing is refreshed at once (the passing ones get their house analysis, then every one
+its score: [`refresh_listings()`](../../backend/src/findhome/rescore.py#L166)), so a move-in date read on the page
+rejects or admits the home without a recompute. A Qasa page read also
 sets the source's ad status (`ad_status_of()` in its `scanner.py`: `Home.status`, or no Home object). Undo
-([`undo_details()`](../../backend/src/findhome/jobs/details.py#L270)) puts back the fields an item changed, only while
+([`undo_details()`](../../backend/src/findhome/jobs/details.py#L281)) puts back the fields an item changed, only while
 the listing still holds the values it wrote.
 
 **The chain.** When a `browser_scan` run's process ends `ok` or `partial`, the launcher starts `listing_details` on
 the passing listings that run saw (`chain_after_scan`, on by default;
-[`chain_after_run()`](../../backend/src/findhome/jobs/details.py#L352)): one agent uses your Chrome at a time, and a
+[`chain_after_run()`](../../backend/src/findhome/jobs/details.py#L363)): one agent uses your Chrome at a time, and a
 details run already open covers it later. Nothing starts when no listing matches.
 
 **Scripted sites.** `listing_details_script` runs in the API process in the background
-([`run_details_script()`](../../backend/src/findhome/jobs/details.py#L304)): each item's page is read by the site's
-scanner, the run closes `ok` when every item is done, and the touched listings are scored.
+([`run_details_script()`](../../backend/src/findhome/jobs/details.py#L315)): each item's page is read by the site's
+scanner, the run closes `ok` when every item is done, and the touched listings are refreshed (analysis of the
+passing ones, then the score).
 
 ## Ad status
 
@@ -111,9 +115,9 @@ Every source (`listing_sources`) has an `ad_status`: `open` (you can apply), `un
 `applications_closed` (page still there, applications over), `rented`, `removed` or `not_found`, with
 `status_checked_at` and `status_evidence` (`{rule, value, http, url_final, …}`); every change is a row of
 `source_status_events` (`from_status`, `to_status`, `evidence`, `actor` scan / job / user), written only when the
-status changes ([`_bulk_ad_status()`](../../backend/src/findhome/db/repo.py#L224)). Nothing is deleted. A listing is
+status changes ([`_bulk_ad_status()`](../../backend/src/findhome/db/repo.py#L231)). Nothing is deleted. A listing is
 **open** while any of its sources is open or unknown, computed per request
-([`AD_OPEN_SQL`](../../backend/src/findhome/db/repo.py#L220)), so a flat let on one site but open on another stays.
+([`AD_OPEN_SQL`](../../backend/src/findhome/db/repo.py#L227)), so a flat let on one site but open on another stays.
 `GET /api/listings` hides closed listings by default (`closed=exclude | include | only`); Candidates has a "Hide
 closed" toggle, a status pill on closed rows and a clock at the end of a row whose status is stale (`ad_stale`:
 still open, but no open source confirmed in `stale_after_days`), the listing page a pill per source (evidence and check time on
@@ -135,7 +139,7 @@ stateDiagram-v2
 ```
 
 How each status is set, cheapest first:
-- **Scans, free** ([`feed_status()`](../../backend/src/findhome/scanning/runner.py#L250)): every source a scan lists is
+- **Scans, free** ([`feed_status()`](../../backend/src/findhome/scanning/runner.py#L249)): every source a scan lists is
   `open`. A site whose scanner reads the whole region in one response (Bostadsförmedlingen: `scanner.feed_ids`) and
   whose `site.yaml` sets `ad_status.feed_complete_min` closes its open or unknown sources missing from a complete
   feed (`feed_missing_status`, `applications_closed`); a feed with errors or fewer ads than the minimum closes
@@ -152,11 +156,11 @@ How each status is set, cheapest first:
   while the source still has what the item set. The rules per site are in the scripts' headers (Samtrygg: HTTP 410
   + badge, 404, JSON-LD availability; Qasa: no Home object, `Home.status`, the overlay text; robots meta is no
   signal).
-- **`listing_status_script` (in-app)**: [`page_status()`](../../backend/src/findhome/jobs/status.py#L115) applies the
+- **`listing_status_script` (in-app)**: [`page_status()`](../../backend/src/findhome/jobs/status.py#L122) applies the
   site's `ad_status` rules (`removed_url`, `box_selector` + `box` prefixes, a deadline in the past) to the listing
   page, following redirects, 3 s apart.
 - **The chain**: when a `listing_details` run ends `ok` or `partial`, the launcher starts `listing_status` on the same
-  sites (`chain_after_details`, on by default; [`chain_status()`](../../backend/src/findhome/jobs/status.py#L183)).
+  sites (`chain_after_details`, on by default; [`chain_status()`](../../backend/src/findhome/jobs/status.py#L194)).
   Scan → details → status, one agent in your Chrome at a time.
 
 ## Where the code lives

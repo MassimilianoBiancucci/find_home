@@ -10,6 +10,7 @@ import { StaleTip } from '../components/stale-tip';
 import { ContractCell } from '../components/contract-cell';
 import { StatusBadge } from '../components/status-badge';
 import { StatusFilter } from '../components/status-filter';
+import { RecomputeButton } from '../components/recompute-button';
 import { CandidateBoard } from './candidate-board';
 import { ListingCard } from '../components/listing-card';
 import { issuesOf } from '../issues';
@@ -35,7 +36,7 @@ type Picker = { mode: 'like' | 'dislike'; tags: Set<string>; note: string } | nu
  */
 @Component({
   selector: 'fh-candidates',
-  imports: [FormsModule, RouterLink, CandidateFilters, ScoreTip, DecimalPipe, DatePipe, PetBadge, SiteLogo, NgTemplateOutlet, AdStatusBadge, IssueTip, StaleTip, ContractCell, CandidateColumns, ListingCard, StatusBadge, StatusFilter, CandidateBoard],
+  imports: [FormsModule, RouterLink, CandidateFilters, ScoreTip, DecimalPipe, DatePipe, PetBadge, SiteLogo, NgTemplateOutlet, AdStatusBadge, IssueTip, StaleTip, ContractCell, CandidateColumns, ListingCard, StatusBadge, StatusFilter, CandidateBoard, RecomputeButton],
   template: `
   <div class="fh-page-head">
     <h1>Candidates</h1>
@@ -58,10 +59,7 @@ type Picker = { mode: 'like' | 'dislike'; tags: Set<string>; note: string } | nu
     <button type="button" class="fh-rej-toggle fh-closed-toggle" [class.on]="fs.hideClosed()" [attr.aria-pressed]="fs.hideClosed()" (click)="toggleClosed()"
       [title]="fs.hideClosed() ? 'Homes whose ad is closed on every site (applications over, let, removed, gone) are hidden: click to show them' : 'Closed ads are shown: click to hide them'">
       <span class="fh-rej-dot"></span>{{ fs.hideClosed() ? 'Closed hidden' : 'Hide closed' }}</button>
-    <button class="btn btn-sm btn-outline-primary" [disabled]="!!recomputing()" (click)="recompute()"
-            title="Every home: its transport and services scores from the exact address (when missing), then all scores">
-      @if (recomputing(); as rc) { <span class="spinner-border spinner-border-sm me-1"></span>{{ recomputeLabel(rc) }} }
-      @else { Recompute scores }</button>
+    <fh-recompute-button [running]="recomputing()" (started)="follow($event)" />
     <span class="small text-body-secondary ms-auto">
       <span class="fh-kbd">j</span>/<span class="fh-kbd">k</span> move · <span class="fh-kbd">←</span>/<span class="fh-kbd">→</span> page · <span class="fh-kbd">⏎</span> open ·
       <span class="fh-kbd">s</span> shortlist · <span class="fh-kbd">l</span> like · <span class="fh-kbd">r</span> reject · <span class="fh-kbd">a</span> archive
@@ -257,7 +255,7 @@ export class CandidatesPage implements OnInit, OnDestroy {
     if (k === 'transport' && l.house_transport != null) return `Transport score of this home, 0-100: access from its exact address + the minutes to your points`
       + (l.house_estimated ? ' · estimate: some minutes come from the Connectivity matrix (compute the transit routes to your points to make them exact)' : ' (ResRobot trips)');
     if (l[k === 'transport' ? 'house_transport' : 'house_services'] != null) return `Services score of this home, 0-100, measured from its exact address (open it for the details)`;
-    return l.zone_id ? 'Not measured yet: press Recompute scores (or open the listing)' : 'Outside the analysed zones: not measured';
+    return l.zone_id ? 'Not measured yet: press Recompute new (or open the listing)' : 'Outside the analysed zones: not measured';
   }
   protected kr = fmtKr; protected num = fmtNum; protected score = fmtScore; protected pet = petClass; protected color = scoreColor;
 
@@ -402,16 +400,8 @@ export class CandidatesPage implements OnInit, OnDestroy {
     this.cursor.set(Math.min(first, Math.max(this.rows().length - 1, 0)));
   }
 
-  /** Every home in the background: missing house analyses (transport, services), then all scores. */
-  recompute(): void {
-    this.api.recomputeAll().subscribe({ next: (st) => this.follow(st), error: (e) => this.error.set(apiError(e)) });
-  }
-  recomputeLabel(st: RecomputeStatus): string {
-    const of = st.total ? ` ${st.done}/${st.total}` : '';
-    return st.phase === 'geocoding' ? `Locating homes${of}` : st.phase === 'analysing' ? `Transport & services${of}`
-      : st.phase === 'scoring' ? `Scoring${of}` : 'Starting…';
-  }
-  private follow(st: RecomputeStatus): void {
+  /** Follow a background recompute (started by the Recompute button, or found running when the page opens). */
+  follow(st: RecomputeStatus): void {
     this.recomputing.set(st);
     clearInterval(this.poll);
     this.poll = setInterval(() => this.api.recomputeStatus().subscribe({

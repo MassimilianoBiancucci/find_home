@@ -24,7 +24,7 @@ you (agent) ──scripts/findhome──▶ local API :8200 ──▶ Postgres �
 2. **Load the history digest first**: `$FINDHOME_RUN_DIR/context/history_digest.md`. Treat everything in
    it as known; do not re-open listings it lists unless the task says so.
 3. **Plan in the scratchpad** (`$FINDHOME_RUN_DIR/scratchpad.md`, sections Goal → Handover). Keep it short.
-4. **Let scripts do the cheap work**: `scripts/findhome scan --all`, `commute`, `scores recompute`,
+4. **Let scripts do the cheap work**: `scripts/findhome scan --all`, `scores recompute`,
    `digest listing`. Read their compact output, never raw pages.
 5. **Use the browser only where scripts cannot** (sites with `fetch.method: agent_browser`, login walls,
    verification of a new site). Follow [prompts/browser_scan.md](prompts/browser_scan.md).

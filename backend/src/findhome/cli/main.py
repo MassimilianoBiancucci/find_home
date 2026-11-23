@@ -81,15 +81,18 @@ def db_migrate(check: bool = typer.Option(False, "--check", help="Exit 1 if migr
 @config_app.command("validate")
 def config_validate():
     """Validate every config/*.yaml and sites/*/site.yaml (schemas + cross-file checks)."""
-    from findhome.config.loader import validate_all
+    from findhome.config.loader import ConfigError, load_all
 
-    errors = validate_all()
-    if errors:
-        typer.secho(f"{len(errors)} problem(s):", fg="red")
-        for e in errors:
+    try:
+        warnings = load_all().warnings
+    except ConfigError as exc:
+        typer.secho(f"{len(exc.errors)} problem(s):", fg="red")
+        for e in exc.errors:
             typer.echo(f"  - {e}")
-        raise typer.Exit(1)
-    typer.secho("config valid", fg="green")
+        raise typer.Exit(1) from exc
+    for w in warnings:
+        typer.secho(f"  ! {w}", fg="yellow")
+    typer.secho("config valid" + (f" ({len(warnings)} warning(s))" if warnings else ""), fg="green")
 
 
 @config_app.command("hash")

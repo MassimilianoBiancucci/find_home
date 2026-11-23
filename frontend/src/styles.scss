@@ -663,6 +663,7 @@ pre.fh-pre {
   border-radius: 7px; padding: 6px 10px; font-size: 0.84rem;
   small { display: block; color: var(--bs-secondary-color); font-size: 0.74rem; line-height: 1.3; }
   &:hover { background: var(--fh-hover); } }
+.fh-recompute-confirm { width: 300px; ul { margin: 0; } }
 .fh-menu-sep { height: 1px; background: var(--bs-border-color); margin: 4px 6px; }
 .fh-menu-head { font-size: 0.68rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--fh-violet); padding: 6px 10px 2px; }
 .fh-menu-models { display: flex; gap: 6px; padding: 4px 10px 8px; }

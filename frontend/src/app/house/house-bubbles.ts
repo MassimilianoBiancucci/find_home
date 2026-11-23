@@ -208,8 +208,6 @@ export class HouseZone {
             <span class="fh-grow">{{ e.label }}</span>
             @if (t && t.minutes != null) {
               <b>{{ t.minutes | number: '1.0-0' }} min</b><span class="fh-badge-ok" title="ResRobot itinerary from this home">exact</span>
-            } @else if (l.listing_commute[e.point_id] != null) {
-              <b>{{ l.listing_commute[e.point_id] | number: '1.0-0' }} min</b><span class="fh-badge-ok" title="The listing's computed commute (Commute table)">computed</span>
             } @else if (e.minutes != null) {
               <b>~{{ e.minutes | number: '1.0-0' }} min</b>
               <span class="fh-badge-est" [title]="estimateTitle(e)">estimate</span>

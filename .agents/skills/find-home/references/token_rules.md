@@ -9,7 +9,7 @@ The point of the tools is that you read **compact, already-structured text**. Bu
 | Evaluations per run | 15 |
 | Listings with images (floor plan/photos) | 5, and only with score ≥ 0.6 |
 | Browser pages per site | `politeness.max_pages_per_run`, max 5 detail pages |
-| Routing calls | `providers.yaml budget.max_routing_calls_per_run`; always `commute --dry-run` first |
+| Routing calls | `providers.yaml budget.max_routing_calls_per_run`; `commute` only when the user asks, and `--dry-run` first |
 
 Never load:
 - raw HTML/JSON of result pages (saved under `data/raw/`; cite the path if needed);

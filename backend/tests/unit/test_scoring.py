@@ -8,7 +8,7 @@ def bundle(tmp_repo):
 
 def test_pet_no_is_hard_excluded(tmp_repo):
     b = bundle(tmp_repo)
-    res = score_listing(b, {"listing_kind": "rent", "pet_status": "no", "rent_sek": 10000}, [])
+    res = score_listing(b, {"listing_kind": "rent", "pet_status": "no", "rent_sek": 10000})
     assert res["total"] is None and "pet_status_exclude" in res["rejected_by"]
 
 
@@ -16,7 +16,7 @@ def test_score_is_weighted_mean_of_available_groups(tmp_repo):
     b = bundle(tmp_repo)
     L = {"listing_kind": "rent", "pet_status": "yes", "has_balcony": True, "floor": 2, "has_elevator": True,
          "size_m2": 60, "rooms_rok": 2, "contract_type": "first_hand", "rent_sek": 15000}
-    res = score_listing(b, L, [])
+    res = score_listing(b, L)
     assert 0 <= res["total"] <= 1
     assert res["breakdown"]["cost"]["score"] is None          # max/ideal rent not set yet (TODO(user))
     assert res["breakdown"]["cat_suitability"]["score"] == 1.0
@@ -24,27 +24,31 @@ def test_score_is_weighted_mean_of_available_groups(tmp_repo):
     assert res["breakdown"]["services"]["score"] is None
 
 
-def test_commute_and_reliability_penalty(tmp_repo):
-    b = bundle(tmp_repo)
-    base = {"listing_kind": "rent", "pet_status": "yes"}
-    steady = [{"point_id": "work-main", "median_min": 25, "p90_min": 27, "spread_min": 2, "window_weight": 1}]
-    shaky = [{"point_id": "work-main", "median_min": 25, "p90_min": 50, "spread_min": 25, "window_weight": 1}]
-    s1 = score_listing(b, base, steady)["breakdown"]["commute"]["score"]
-    s2 = score_listing(b, base, shaky)["breakdown"]["commute"]["score"]
-    assert s1 > s2
-
-
 def test_rooms_and_sovalkov_rule():
     hf = {"min_rooms_rok": 2, "accept_sovalkov": False}
     L = {"rooms_rok": 1, "has_sovalkov": True}
-    assert "min_rooms_rok" in hard_filter_failures(hf, L, [])
-    assert hard_filter_failures({**hf, "accept_sovalkov": True}, L, []) == []
+    assert "min_rooms_rok" in hard_filter_failures(hf, L)
+    assert hard_filter_failures({**hf, "accept_sovalkov": True}, L) == []
 
 
-def test_max_commute_by_category():
-    hf = {"max_commute_min_by_category": {"work": 40}}
-    commute = [{"category": "work", "median_min": 55}]
-    assert hard_filter_failures(hf, {}, commute) == ["max_commute_min_by_category.work"]
+def test_max_commute_by_category_reads_the_reach():
+    hf = {"max_commute_min_by_category": {"work": 60}}
+    assert hard_filter_failures(hf, {}, None, {"work": [(70.0, False)]}) == ["max_commute_min_by_category.work (estimate)"]
+    assert hard_filter_failures(hf, {}, None, {"work": [(50.0, True)]}) == []
+    assert hard_filter_failures(hf, {}, None, {"work": [(70.0, True)]}) == ["max_commute_min_by_category.work"]
+    assert hard_filter_failures(hf, {}, None, {"work": [(70.0, True), (45.0, False)]}) == []   # one point within
+    assert hard_filter_failures(hf, {}) == []                                       # no minutes: not judged
+
+
+def test_the_work_limit_uses_the_listings_reach_never_the_commute_table(tmp_repo):
+    b = bundle(tmp_repo)
+    b.profile.kinds["rent"].hard_filters["max_commute_min_by_category"] = {"work": 60}
+    L = {"listing_kind": "rent", "pet_status": "yes"}
+    far = {"services": 70, "transport": 40.0, "reach": 20, "reach_minutes": {"work-main": [70.0, "stations"]}}
+    assert score_listing(b, L, far)["rejected_by"] == ["max_commute_min_by_category.work (estimate)"]
+    near = {**far, "reach_minutes": {"work-main": [50.0, "house_trip"]}}
+    res = score_listing(b, L, near)
+    assert res["rejected_by"] == [] and "commute" not in res["breakdown"]
 
 
 def test_neighbourhood_from_house_analysis_and_zone(tmp_repo):
@@ -53,13 +57,13 @@ def test_neighbourhood_from_house_analysis_and_zone(tmp_repo):
     prefs["neighbourhood"].enabled = True                   # the example has transport + services instead
     prefs["transport"].enabled = prefs["services"].enabled = False
     L = {"listing_kind": "rent", "pet_status": "yes"}
-    full = score_listing(b, L, [], {"services": 80, "transport": 60, "zone_services": 50})["breakdown"]["neighbourhood"]
+    full = score_listing(b, L, {"services": 80, "transport": 60, "zone_services": 50})["breakdown"]["neighbourhood"]
     assert full["score"] == round(0.5 * 0.8 + 0.3 * 0.6 + 0.2 * 0.5, 3)
     assert "home services 80" in full["why"] and [r["name"] for r in full["detail"]["rows"]] == [
         "home services", "home transport", "zone services"]
-    part = score_listing(b, L, [], {"services": 80, "transport": None, "zone_services": None})["breakdown"]["neighbourhood"]
+    part = score_listing(b, L, {"services": 80, "transport": None, "zone_services": None})["breakdown"]["neighbourhood"]
     assert part["score"] == 0.8                                                     # renormalised to the one part
-    none = score_listing(b, L, [], {"services": None, "transport": None, "zone_services": None})["breakdown"]["neighbourhood"]
+    none = score_listing(b, L, {"services": None, "transport": None, "zone_services": None})["breakdown"]["neighbourhood"]
     assert none["score"] is None
 
 
@@ -101,23 +105,22 @@ def test_transport_and_services_groups_hold_the_commute_and_flag_estimates(tmp_r
     L = {"listing_kind": "rent", "pet_status": "yes"}
     loc = {"services": 70, "transport": 62.0, "transport_access": 50, "reach": 70, "estimated": True, "reach_weight": 0.6,
            "reach_weight_access": 0.4, "reach_rows": [{"name": "Work", "input": "30 min · estimate", "score": 0.75, "weight": 1.0}]}
-    commute = [{"point_id": "work-main", "median_min": 25, "window_weight": 1, "mode": "transit"}]
-    bd = score_listing(b, L, commute, loc)["breakdown"]
+    bd = score_listing(b, L, loc)["breakdown"]
     assert bd["transport"]["score"] == 0.62 and bd["transport"]["estimated"] is True and "estimate" in bd["transport"]["why"]
     assert [r["name"] for r in bd["transport"]["detail"]["rows"]] == ["access", "reach", "· Work"]
     assert bd["services"]["score"] == 0.7 and "estimated" not in bd["services"]
-    assert bd["commute"]["score"] is None and "transport" in bd["commute"]["why"]           # not counted twice
-    no_reach = score_listing(b, L, commute, {**loc, "reach": None, "estimated": False})["breakdown"]
-    assert no_reach["commute"]["score"] is not None and "estimated" not in no_reach["transport"]
+    assert "commute" not in bd                                    # the minutes to your points count once, in transport
+    no_reach = score_listing(b, L, {**loc, "reach": None, "estimated": False})["breakdown"]
+    assert "estimated" not in no_reach["transport"]
 
 
 def test_move_in_slack_edges():
     hf = {"move_in_from": "2027-01-01", "move_in_to": "2027-06-01", "move_in_from_slack_days": 30}
-    fails = lambda d: hard_filter_failures(hf, {"available_from": d}, [])    # noqa: E731
+    fails = lambda d: hard_filter_failures(hf, {"available_from": d})    # noqa: E731
     assert fails("2026-12-02") == []                       # exactly from − 30 days
     assert fails("2026-12-01") == ["move_in_from_slack"]   # one day earlier
     assert fails(None) == []                               # unknown passes (an issue, not a rejection)
-    assert hard_filter_failures({**hf, "move_in_from_slack_days": None}, {"available_from": "2020-01-01"}, []) == []
+    assert hard_filter_failures({**hf, "move_in_from_slack_days": None}, {"available_from": "2020-01-01"}) == []
 
 
 def test_space_blends_rooms_when_an_ideal_is_set():

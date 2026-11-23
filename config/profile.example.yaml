@@ -25,8 +25,8 @@ kinds:
       areas_exclude: []
       contract_types: [first_hand, second_hand, sublet]
       pet_status_exclude: ["no"]    # an explicit "pets not allowed" is a hard exclude; remove if you have no pets
-      max_commute_min_by_category:  # median minutes, any trip of that category
-        work: 60
+      max_commute_min_by_category:  # transit minutes to the nearest point of that category (exact routes, else
+        work: 60                    # the free estimate: the rejection then says "(estimate)")
     preferences:
       cost:
         enabled: true
@@ -36,10 +36,6 @@ kinds:
         enabled: true
         weight: 2
         params: {ideal_size_m2: 55, ideal_rooms_rok: 2}   # rooms count for 30 % (rooms_weight) when set
-      commute:
-        enabled: true
-        weight: 4
-        params: {good_min: 20, bad_min: 60, reliability_spread_penalty_min: 10}
       cat_suitability:
         enabled: true
         weight: 3
@@ -61,7 +57,7 @@ kinds:
         params: {house_services: 0.5, house_transport: 0.3, zone_services: 0.2}   # parts, 0-100 each, renormalised
       transport:
         enabled: true                           # the home's transport score: access + minutes to your points (zone.yaml house.reach)
-        weight: 4                               # holds the commute: the commute group steps aside while this has minutes
+        weight: 4                               # the minutes to your points count here (exact routes, else the estimate)
         params: {}
       services:
         enabled: true                           # the home's services score: walks to groceries, pharmacy, gym, park, vet
