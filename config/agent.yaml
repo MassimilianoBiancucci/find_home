@@ -20,6 +20,10 @@ prices:
 # Candidates list marks their rows with a clock icon.
 ad_status:
   stale_after_days: 7
+pipeline:                     # defaults of the update steps
+  defaults:
+    routes:
+      min_score: 0.70           # exact routes to your points (ResRobot) for homes scoring at or above this
 profiles:
   pet_agent_check:
     label: Browser agent - check pet policies (job)

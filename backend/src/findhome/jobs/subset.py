@@ -5,7 +5,7 @@ from typing import Any
 
 KEYS = ("sites", "origin_sites", "pet_status", "pet_source", "new_since", "passes_hard_filters", "order",
         "short_ids", "exclude_checked_within_days", "status", "missing_fields", "exclude_details_checked_within_days",
-        "agent_run", "ad_status_in", "not_seen_since_last_scan", "status_due")
+        "agent_run", "ad_status_in", "not_seen_since_last_scan", "status_due", "min_score", "reach_estimated")
 # a source the site's last completed scan did not list
 NOT_SEEN_SQL = ("ls.last_seen_at < (SELECT max(sr.started_at) FROM scan_runs sr WHERE sr.site_slug = ls.site_slug "
                 "AND sr.status IN ('ok', 'partial') AND NOT sr.dry_run)")
@@ -83,6 +83,12 @@ def subset_sql(subset: dict[str, Any], config_hash: str, limit: int, stale: int 
         if site_cond:
             params.append(list(subset["sites"]))
         params.append(int(stale if stale is not None else stale_days()))
+    if subset.get("min_score") is not None:            # scoring at or above (under the current config)
+        where.append("s.total >= %s")
+        params.append(float(subset["min_score"]))
+    if subset.get("reach_estimated"):                 # some of the minutes to your points are still estimates
+        where.append("EXISTS (SELECT 1 FROM listing_location ll WHERE ll.listing_id = l.id "
+                     "AND (ll.payload->'scores'->>'estimated')::boolean)")
     if subset.get("exclude_checked_within_days"):
         where.append("(l.pet_checked_at IS NULL OR l.pet_checked_at < now() - make_interval(days => %s))")
         params.append(int(subset["exclude_checked_within_days"]))

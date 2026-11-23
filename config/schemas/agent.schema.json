@@ -206,6 +206,31 @@
           "maximum": 90
         }
       }
+    },
+    "pipeline": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The update pipeline: defaults of each step's settings, used where a site's site.yaml pipeline does not set them.",
+      "properties": {
+        "defaults": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "routes": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Exact routes to your points (ResRobot) for the homes scoring at or above min_score; the others keep the free estimate.",
+              "properties": {
+                "min_score": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "additionalProperties": false,

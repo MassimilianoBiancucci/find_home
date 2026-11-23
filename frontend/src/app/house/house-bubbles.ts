@@ -198,6 +198,11 @@ export class HouseZone {
       </button>
     </div>
     @if (store.error()) { <div class="small text-danger mt-1">{{ store.error() }}</div> }
+    @if (w === 'points' && l.routes?.due && !store.isDone(id(), 'points')) {
+      <div class="fh-routes-due small mb-1">Scores {{ l.routes!.score | number: '1.2-2' }}, at or above the routes threshold
+        ({{ l.routes!.min_score | number: '1.2-2' }}): its exact routes are due but not computed yet. Compute them here, or
+        with the "Exact routes for the best homes" job.</div>
+    }
 
     @if (w === 'points') {
       @for (e of l.estimates; track e.point_id) {
@@ -270,6 +275,7 @@ export class HouseZone {
     .fh-rtab-n { display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 5px; border-radius: 999px; font-size: .7rem;
       background: color-mix(in srgb, currentColor 18%, transparent); }
     .fh-tbtns { margin-bottom: 6px; }
+    .fh-routes-due { color: var(--fh-amber, #b7791f); }
   `],
 })
 export class HouseRoutes {

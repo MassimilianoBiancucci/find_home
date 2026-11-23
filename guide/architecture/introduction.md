@@ -62,7 +62,8 @@ outcomes; [`018_ad_status.sql`](../../backend/migrations/018_ad_status.sql) the 
 [`019_status_due.sql`](../../backend/migrations/019_status_due.sql) the status job's default subset;
 [`020_ui_settings.sql`](../../backend/migrations/020_ui_settings.sql) UI preferences kept in the database (the
 Candidates columns and views); [`021_job_sites.sql`](../../backend/migrations/021_job_sites.sql) a job run's sites
-(`job_runs.sites`, one running execution per job and site, [jobs.md](jobs.md#tables)).
+(`job_runs.sites`, one running execution per job and site, [jobs.md](jobs.md#tables));
+[`022_routes_exact_job.sql`](../../backend/migrations/022_routes_exact_job.sql) the exact routes job.
 [`db/migrate.py`](../../backend/src/findhome/db/migrate.py) applies the SQL files in order and refuses edited ones.
 
 **Config.** YAML under [`config/`](../../config/README.md) and [`sites/`](../../sites/README.md), described in
@@ -336,7 +337,8 @@ glowing round badge (`.fh-btn-nav`). All of these live in [`styles.scss`](../../
   Each button carries its call count from the dry run (no API call); the rows are hoverable. When a tab's dry run
   counts 0 calls (every route cached), its routes load by themselves, without switching the tab
   ([`HouseTravelStore.plan()`](../../frontend/src/app/house/house-travel.store.ts)); the button stays only for what is
-  not cached.
+  not cached. A home scoring at or above the routes threshold whose routes are not computed yet says so above the
+  list (`routes.due`).
 
 **Previous and next home.** The bar on top of the detail page steps through the candidates list in the order you
 last saw it, with its filters, ranges and sort (also `j` / `k`). A home that is not in that list (opened from the map or by URL)

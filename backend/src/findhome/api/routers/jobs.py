@@ -90,6 +90,15 @@ async def job_run(key: str, body: RunIn, conn=Depends(get_conn)):
         _background.add(task)
         task.add_done_callback(_background.discard)
         return {"run": run, "note": "reading the pages in the background, 3 s apart"}
+    if run["kind"] == "inapp" and run["job_key"] == "routes_exact":
+        await conn.commit()
+        from findhome.core.db import pool
+        from findhome.routes_exact import run_routes_job
+
+        task = asyncio.create_task(run_routes_job(pool(), str(run["id"])))
+        _background.add(task)
+        task.add_done_callback(_background.discard)
+        return {"run": run, "note": "asking ResRobot for the routes in the background"}
     if run["kind"] == "inapp":
         return {"run": await service.run_keywords(conn, run["id"])}
     if not run["counts"].get("queued"):

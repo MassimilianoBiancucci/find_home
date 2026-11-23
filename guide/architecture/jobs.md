@@ -12,6 +12,7 @@ evidence, the outcome) that can be undone. Types register in
 | `listing_details` | agent | browser sites: the agent opens each listing's own page; the site's `detail_extract.js` hands the page's data to the app, and the agent adds only what is still missing from the free text, each value with its quote (below) |
 | `listing_details_script` | in-app | scripted sites (Bostadsförmedlingen): reads each listing's page again with the scanner's `enrich`, in the background, 3 s apart, no tokens |
 | `listing_status` | agent | browser sites: the agent opens each listing's page; the site's `status_check.js` hands the app the ad status (open, let, removed, not found) with its evidence and the current price ([below](#ad-status)) |
+| `routes_exact` | in-app | the homes scoring at or above the routes threshold whose minutes to your points are still estimates: one ResRobot itinerary per point, then a new score ([below](#exact-routes-for-the-best-homes)); the preview counts the calls |
 | `listing_status_script` | in-app | scripted sites (Bostadsförmedlingen): reads the page of each listing whose applications closed, to tell a let flat from a removed ad (`ad_status` rules in `site.yaml`), no tokens |
 
 ## Tables
@@ -30,10 +31,12 @@ One filter for every job type ([`subset_sql()`](../../backend/src/findhome/jobs/
 the agent or you checked recently is skipped), `missing_fields` (no move-in, no photos, no description, no street
 number, or a page never read), `exclude_details_checked_within_days` (`attributes.details_checked_at`), `agent_run`
 (the listings a browser scan run saw), `ad_status_in` (a source, on the chosen `sites`, in one of these ad statuses),
-`not_seen_since_last_scan` (a source the site's last completed scan did not list), `status_due` (a source on the
+`not_seen_since_last_scan` (a source the site's last completed scan did not list), `min_score` (scoring at or above,
+under the current config), `reach_estimated` (some minutes to your points are still estimates: the house analysis'
+`scores.estimated`), `status_due` (a source on the
 chosen sites not listed by the last scan, or whose status was last confirmed more than `agent.yaml`
 `ad_status.stale_after_days` ago) and `order` (`score_desc`, `newest`, `oldest`). The first `n`
-matches are frozen into `job_items` when the execution starts ([`create_run()`](../../backend/src/findhome/jobs/service.py#L88));
+matches are frozen into `job_items` when the execution starts ([`create_run()`](../../backend/src/findhome/jobs/service.py#L104));
 `POST /api/jobs/{key}/preview` counts the matches before you start.
 
 **One running execution per job and site.** `create_run()` refuses a new execution while one of the same job runs
@@ -65,10 +68,10 @@ sequenceDiagram
 | Step | Code |
 |---|---|
 | Start, launch the agent | [`POST /api/jobs/{key}/run`](../../backend/src/findhome/api/routers/jobs.py) |
-| Next listing, with a lease | [`next_item()`](../../backend/src/findhome/jobs/service.py#L203) |
-| Record the answer through the pet precedence | [`submit()`](../../backend/src/findhome/jobs/service.py#L248), [`set_pet()`](../../backend/src/findhome/db/repo.py) |
-| Close executions whose agent ended early | [`finalize_agent_runs()`](../../backend/src/findhome/jobs/service.py#L153) |
-| Undo one item | [`undo()`](../../backend/src/findhome/jobs/service.py#L286) |
+| Next listing, with a lease | [`next_item()`](../../backend/src/findhome/jobs/service.py#L219) |
+| Record the answer through the pet precedence | [`submit()`](../../backend/src/findhome/jobs/service.py#L264), [`set_pet()`](../../backend/src/findhome/db/repo.py) |
+| Close executions whose agent ended early | [`finalize_agent_runs()`](../../backend/src/findhome/jobs/service.py#L169) |
+| Undo one item | [`undo()`](../../backend/src/findhome/jobs/service.py#L302) |
 | Prompt and profile | [`pet_agent_check.md`](../../.agents/skills/find-home/prompts/pet_agent_check.md), `pet_agent_check` in `config/agent.yaml` |
 
 `submit` requires a quote for yes, no and ask. An answer that ranks below the listing's current source (your own
@@ -109,7 +112,7 @@ the passing listings that run saw, on that run's site (`chain_after_scan`, on by
 [`chain_after_run()`](../../backend/src/findhome/jobs/details.py#L363)). Nothing starts when no listing matches. A
 step that cannot start (a details run already open on that site) is never only logged: the scan's agent run gets a
 `⚠ details not started: …` line in its summary, shown on the Runs page
-([`note_on_run()`](../../backend/src/findhome/jobs/service.py#L309)); so does a chain that fails.
+([`note_on_run()`](../../backend/src/findhome/jobs/service.py#L325)); so does a chain that fails.
 
 **Scripted sites.** `listing_details_script` runs in the API process in the background
 ([`run_details_script()`](../../backend/src/findhome/jobs/details.py#L315)): each item's page is read by the site's
@@ -170,6 +173,23 @@ How each status is set, cheapest first:
   sites (`chain_after_details`, on by default; [`chain_status()`](../../backend/src/findhome/jobs/status.py#L194)).
   Scan → details → status; a status step that cannot start leaves `⚠ status not started: …` on the details run.
 
+## Exact routes for the best homes
+
+Every home is scored with the free estimate of its minutes to your points. The ones scoring at or above the routes
+threshold (`config/agent.yaml` `pipeline.defaults.routes.min_score`, 0.70) deserve exact minutes:
+[`compute_routes()`](../../backend/src/findhome/routes_exact.py#L57) asks ResRobot for one itinerary per point
+(`trips_to`, cached per ~100 m cell for `routing_ttl_days`, so a neighbour's routes are free), refreshes the house
+scores (the reach turns exact) and scores the homes again. The second score is the true one and may fall below the
+threshold. It never spends more than `providers.yaml` `budget.max_routing_calls_per_run`: a home whose calls would
+pass the budget is left for later. With `dry` it only counts the calls.
+
+The `routes_exact` job ([`022_routes_exact_job.sql`](../../backend/migrations/022_routes_exact_job.sql)) runs it in
+the background, one home per item ([`run_routes_job()`](../../backend/src/findhome/routes_exact.py#L103)): subset
+passing, `reach_estimated`, best first; `min_score` defaults to the threshold when the job sets none. Its preview
+adds `calls`, what the next execution's first `n` homes would spend. Items record the score before and after;
+there is nothing to undo (the routes are only more data). The listing page's Routes card says when a home is at or
+above the threshold with its routes still to compute (`GET .../location` → `routes.due`).
+
 ## Where the code lives
 
 | Concern | File |
@@ -180,6 +200,7 @@ How each status is set, cheapest first:
 | Details jobs: page posts, free-text values, undo, the chain | [`jobs/details.py`](../../backend/src/findhome/jobs/details.py) |
 | Status jobs: page posts, the page rules, undo, the chain | [`jobs/status.py`](../../backend/src/findhome/jobs/status.py) |
 | Ad status storage and the open rule | [`db/repo.py`](../../backend/src/findhome/db/repo.py) (`set_ad_status`, `mark_seen_open`, `close_missing`) |
+| Exact routes: the step and its job | [`routes_exact.py`](../../backend/src/findhome/routes_exact.py) |
 | API | [`api/routers/jobs.py`](../../backend/src/findhome/api/routers/jobs.py) |
 | CLI | `findhome jobs list|next|submit` in [`cli/main.py`](../../backend/src/findhome/cli/main.py) |
 | Tests | [`tests/db/test_jobs.py`](../../backend/tests/db/test_jobs.py) |

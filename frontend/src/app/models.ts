@@ -201,6 +201,10 @@ export interface JobSubset {
   ad_status_in?: AdStatus[];
   /** Listings with a source the site's last completed scan did not list. */
   not_seen_since_last_scan?: boolean;
+  /** Scoring at or above (routes_exact; unset: the routes threshold of agent.yaml). */
+  min_score?: number | null;
+  /** Some of the minutes to your points are still estimates. */
+  reach_estimated?: boolean;
 }
 export interface JobSettings { subset: JobSubset; n: number; launcher?: Launcher; /** Agent jobs: model alias (haiku | sonnet | opus); the profile's default when unset. */ model?: string; }
 export interface JobRunBrief { id: string; status: string; counts: Record<string, number>; started_at: string; finished_at?: string | null; agent_run_id?: string | null; }
@@ -226,6 +230,8 @@ export interface JobItem {
 export interface JobRunDetail extends JobRun { items: JobItem[]; }
 export interface JobPreview {
   count: number; n: number;
+  /** routes_exact: the ResRobot calls this run's first n homes would spend (cached trips are free). */
+  calls?: number;
   items: { short_id: string; title?: string | null; area?: string | null; origin_site?: string | null; pet_status: PetStatus; pet_source?: PetSource | null; score?: number | null }[];
 }
 /** POST /api/jobs/{key}/run: in-app jobs finish at once; agent jobs also start an agent run (vscode → open_url). */
@@ -413,6 +419,8 @@ export interface HouseLocation {
   station_walks: Record<string, number>;
   stations: Record<string, { name: string | null; group: string | null; lat: number; lon: number }>;
   estimates: HouseEstimate[];
+  /** The routes threshold: a home scoring at or above it gets exact routes; `due` while it still has estimates. */
+  routes?: { min_score: number; score: number | null; due: boolean };
   zone_index: (Pick<ZoneIndices, 'transport' | 'services' | 'combined' | 'services_detail' | 'derivation' | 'density' | 'choice_within_min' | 'measured'>
     & { percentiles: Record<IndexKey, number | null> }) | null;
   insights: { sets: Insight[]; points: Insight[] };

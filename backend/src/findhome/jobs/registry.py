@@ -44,6 +44,12 @@ TYPES: dict[str, JobType] = {
         "listing_status_script", "inapp", "Ad status check by script",
         "For sites the app may read by script (Bostadsförmedlingen): reads the page of each chosen listing whose "
         "applications closed, to tell a let flat from a removed ad (site.yaml ad_status rules). No tokens.", max_n=200),
+    "routes_exact": JobType(
+        "routes_exact", "inapp", "Exact routes for the best homes",
+        "For each chosen home scoring at or above the routes threshold (agent.yaml pipeline.defaults.routes.min_score), "
+        "asks ResRobot for one itinerary to each of your points (cached per ~100 m, so neighbours share them) and "
+        "scores the home again with the exact minutes instead of the estimate. The preview counts the calls first.",
+        max_n=200),
 }
 
 

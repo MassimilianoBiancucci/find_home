@@ -64,6 +64,16 @@ async def update_settings(conn, key: str, settings: dict) -> dict:
     return await get_job(conn, key)
 
 
+def _with_defaults(settings: dict, job: dict) -> dict:
+    """Settings a job type takes from the config when its own leave them unset (routes_exact: the routes threshold)."""
+    if job["type"] == "routes_exact" and (settings.get("subset") or {}).get("min_score") is None:
+        from findhome.api.state import bundle
+        from findhome.routes_exact import min_score
+
+        return {**settings, "subset": {**(settings.get("subset") or {}), "min_score": min_score(bundle())}}
+    return settings
+
+
 def _validate(settings: dict, job: dict) -> None:
     subset_sql(settings.get("subset") or {}, "x", 1)                 # raises on unknown keys
     n = int(settings.get("n") or 1)
@@ -77,11 +87,17 @@ def _validate(settings: dict, job: dict) -> None:
 
 async def preview(conn, key: str, config_hash: str, settings: dict | None = None) -> dict:
     job = await get_job(conn, key)
-    s = {**job["settings"], **(settings or {})}
+    s = _with_defaults({**job["settings"], **(settings or {})}, job)
     _validate(s, job)
     sql, params = subset_sql(s.get("subset") or {}, config_hash, 100000)
     rows = await _all(conn, sql, params)
-    return {"count": len(rows), "n": int(s.get("n") or 1), "items": rows[:20]}
+    out = {"count": len(rows), "n": int(s.get("n") or 1), "items": rows[:20]}
+    if job["type"] == "routes_exact":                 # what the next execution (its first n) would spend
+        from findhome.api.state import bundle
+        from findhome.routes_exact import preview_calls
+
+        out["calls"] = await preview_calls(conn, bundle(), rows[:out["n"]])
+    return out
 
 
 # ── runs ────────────────────────────────────────────────────
@@ -91,7 +107,7 @@ async def create_run(conn, key: str, config_hash: str, settings: dict | None = N
     job = await get_job(conn, key)
     if not job["enabled"]:
         raise JobError(f"job '{key}' is disabled")
-    s = {**job["settings"], **(settings or {})}
+    s = _with_defaults({**job["settings"], **(settings or {})}, job)
     _validate(s, job)
     sites = sorted(set((s.get("subset") or {}).get("sites") or [])) or None       # None: every site
     busy = await _one(conn, """SELECT id, sites FROM job_runs WHERE job_key = %s AND status = 'running'

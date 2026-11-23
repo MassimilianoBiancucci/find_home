@@ -90,6 +90,17 @@ export const parseIds = (t: string) => t.split(/[\s,;]+/).map((x) => x.trim().to
         <input id="js-hard" class="form-check-input" type="checkbox" [ngModel]="!!sub.passes_hard_filters" (ngModelChange)="set('passes_hard_filters', $event)" />
         <label class="form-check-label small" for="js-hard">passes the hard filters</label></div></div>
   </div>
+  @if (j.type === 'routes_exact') {
+    <div class="row g-2">
+      <div class="col-6 fh-field"><label for="js-min">Score at least</label>
+        <input id="js-min" type="number" min="0" max="1" step="0.05" class="form-control form-control-sm" [ngModel]="sub.min_score ?? null"
+               (ngModelChange)="set('min_score', $event === null || $event === '' ? null : +$event)" placeholder="threshold (0.70)" /></div>
+      <div class="col-6 fh-field d-flex align-items-end">
+        <div class="form-check form-switch mb-1">
+          <input id="js-est" class="form-check-input" type="checkbox" [ngModel]="!!sub.reach_estimated" (ngModelChange)="set('reach_estimated', $event)" />
+          <label class="form-check-label small" for="js-est">minutes still estimated</label></div></div>
+    </div>
+  }
   <div class="fh-field"><label for="js-ids">Only these listings (optional)</label>
     <input id="js-ids" class="form-control form-control-sm fh-mono" placeholder="L-AB12, L-CD34" [ngModel]="ids()"
            (ngModelChange)="ids.set($event); set('short_ids', parseIds($event))" /></div>
@@ -98,7 +109,8 @@ export const parseIds = (t: string) => t.split(/[\s,;]+/).map((x) => x.trim().to
     <div class="d-flex align-items-center gap-3">
       <div><div class="fh-preview-count">{{ preview()?.count ?? '…' }}</div><div class="small text-body-secondary">match</div></div>
       <div class="flex-grow-1 small">
-        @if (preview(); as p) { This run takes <b>{{ take() }}</b> of them{{ p.count > form().n ? ' (N)' : '' }}, {{ orderLabel() }}. }
+        @if (preview(); as p) { This run takes <b>{{ take() }}</b> of them{{ p.count > form().n ? ' (N)' : '' }}, {{ orderLabel() }}.
+          @if (p.calls != null) { It asks ResRobot <b>{{ p.calls }} call{{ p.calls === 1 ? '' : 's' }}</b> (cached routes are free). } }
         @if (previewError()) { <div class="text-danger">{{ previewError() }}</div> }
       </div>
     </div>

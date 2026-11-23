@@ -21,7 +21,7 @@ checklist: [personal_data.md](../principles/personal_data.md); setup: [`config/R
 | [`poi.yaml`](../../config/poi.yaml) | nearby-service categories (OSM tags, radius, walking threshold, map icon and colour) |
 | [`tags.yaml`](../../config/tags.yaml) | lifecycle statuses (per kind) and feedback reason tags. You set a home's status by hand; `new` stays until you change it (and glows on the map); `on_hold` is a home you want but cannot apply for yet; `assigned_elsewhere` one you applied for that went to someone else, kept apart from your own `rejected` (which feeds the agent's dislikes). Every change is a listing event with its time, the base for application statistics. The UI shows them with spaces (`TagsStore.statusLabel()`) |
 | [`providers.yaml`](../../config/providers.yaml) | routing, geocoding, POI providers, mode priority, budget, cache, prefilter, map style |
-| [`agent.yaml`](../../config/agent.yaml) | agent profiles the app starts (browser scan, onboarding, pet job, scan, evaluate): command, prompt, parameters, allowed tools, launchers ([agent_contract.md](agent_contract.md#runs)) |
+| [`agent.yaml`](../../config/agent.yaml) | agent profiles the app starts (browser scan, onboarding, pet job, scan, evaluate): command, prompt, parameters, allowed tools, launchers ([agent_contract.md](agent_contract.md#runs)); `pipeline.defaults`, the update steps' defaults (`routes.min_score`, [jobs.md](jobs.md#exact-routes-for-the-best-homes)) |
 | [`pet_rules.yaml`](../../config/pet_rules.yaml) | pet wording rules per language ([pets.md](pets.md)); applied at ingest, not part of the config hash |
 | [`geo.yaml`](../../config/geo.yaml) | geodata region (municipalities) and dataset sources for `data/geo/` |
 | `search_area.yaml` (personal; [example](../../config/search_area.example.yaml)) | the search area: weighted pieces, erasers, buffer (edited in Map → Area) |
@@ -336,7 +336,7 @@ mode edits the pieces and saves them through the config writer. Its Zones bubble
 **Clear zones**.
 
 A **reach piece** is a zones piece (`source: reach`) that follows a rule saved with it
-([`AreaReach`](../../backend/src/findhome/config/models.py#L188), `reach: {from, max_min, window, exclude_estimates}`):
+([`AreaReach`](../../backend/src/findhome/config/models.py#L189), `reach: {from, max_min, window, exclude_estimates}`):
 the zones within `max_min` minutes of transit from one point or the weighted mix (`from: weighted`), in one travel
 period (`window`; absent: every period, weighted), optionally without straight-line estimates. The **Reach** tool adds
 one; its rule is set on its card in Area pieces (From chips, Travel period, Within slider, Exclude estimates), which
@@ -559,7 +559,7 @@ flowchart TD
 - **insight lines** ([`insights()`](../../backend/src/findhome/zone/house.py#L418)): each set's walk against the zone median, and each point's minutes (the
   exact route when computed, else the estimate: the reach's minutes) against the zone and as "better than N % of zones".
 
-`POST /api/listings/{id}/transit` ([`transit()`](../../backend/src/findhome/api/routers/house.py#L173)) is the only call that uses ResRobot. It is triggered
+`POST /api/listings/{id}/transit` ([`transit()`](../../backend/src/findhome/api/routers/house.py#L181)) is the only call that uses ResRobot. It is triggered
 by the two buttons of the Routes card (one per tab): `which=points` for your points
 ([`point_destinations()`](../../backend/src/findhome/domain/probe.py#L134)), `which=services` for the nearest target of each service set, reached on a
 weekday at `house.services_depart` (`all`, the default, does both). Itineraries go through [`trips_to()`](../../backend/src/findhome/domain/probe.py#L162) and are cached in `routing_cache` per ~100 m
@@ -661,7 +661,7 @@ flowchart LR
 |---|---|
 | Scripted scan (it reads the pages itself) | [`scan_site()`](../../backend/src/findhome/scanning/runner.py#L196) |
 | A details page post, the agent's quoted values | [`raw_detail()`](../../backend/src/findhome/jobs/details.py#L170), [`submit_details()`](../../backend/src/findhome/jobs/details.py#L235) |
-| Exact routes to your points | [`transit()`](../../backend/src/findhome/api/routers/house.py#L173) |
+| Exact routes to your points: the button, the step for homes ≥ the threshold | [`transit()`](../../backend/src/findhome/api/routers/house.py#L181), [`compute_routes()`](../../backend/src/findhome/routes_exact.py#L57) |
 | Recompute | [`recompute()`](../../backend/src/findhome/api/routers/scoring.py#L77), [`_recompute_all()`](../../backend/src/findhome/api/routers/scoring.py#L115) |
 
 Callers whose own write must stand (a details read, a scan) go through

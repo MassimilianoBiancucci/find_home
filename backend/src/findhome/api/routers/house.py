@@ -144,8 +144,16 @@ async def location(short_id: str, conn=Depends(get_conn)):
     except za.MissingData:
         zone_index = None
     scores = await house_scores_for(conn, b, L, house, coords, est=est)
+    from findhome.routes_exact import min_score
+
+    total = await (await conn.execute("SELECT total FROM scores WHERE listing_id = %s AND config_hash = %s",
+                                      (L["id"], b.config_hash))).fetchone()
+    threshold = min_score(b)
+    routes = {"min_score": threshold, "score": None if not total or total["total"] is None else float(total["total"]),
+              "due": bool(total and total["total"] is not None and float(total["total"]) >= threshold
+                          and scores.get("estimated"))}
     return {**house, "listing": {"short_id": L["short_id"], "lat": float(L["lat"]), "lon": float(L["lon"])},
-            "scores": scores, "estimates": est, "zone_index": zone_index,
+            "scores": scores, "estimates": est, "zone_index": zone_index, "routes": routes,
             "insights": zh.insights(house, (zone_index or {}).get("services_detail"), est, zone_minutes, all_zones,
                                     exact)}
 
