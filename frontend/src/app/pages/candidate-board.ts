@@ -19,6 +19,10 @@ const PEEK = 58;
 const DECK_PAGE = 120;
 /** How far a card opens by its distance (in cards) from the one under the pointer. */
 const OPEN = [1, 0.45, 0.15];
+/** A tucked card leans back like a file in a drawer (deg); the one under the pointer stands up. */
+const TILT = 16;
+/** How far the card under the pointer is pulled out towards you (px). */
+const LIFT = 26;
 
 /**
  * Candidates as a board: one column per workflow status (tags.yaml, in order), each home a card. Drag a card to
@@ -49,10 +53,10 @@ const OPEN = [1, 0.45, 0.15];
             @if (c.terminal) { <button type="button" class="fh-col-x" (click)="unfold(c.status)" title="Fold this column">‹</button> }
           </header>
           @let deck = c.rows.length > stackFrom;
-          <div class="fh-col-body" [class.deck]="deck" (mousemove)="deck && deckMove($event, c.status)" (mouseleave)="deckLeave(c.status)">
+          <div class="fh-col-body" [class.deck]="deck" (mousemove)="deck && deckMove($event)" (mouseleave)="deck && deckLeave($event)">
             @for (r of c.rows.slice(0, limit(c.status, deck)); track r.short_id; let k = $index) {
               <article class="fh-bcard" draggable="true" [class.dragging]="dragging() === r.short_id" [attr.data-id]="r.short_id"
-                [style.margin-top.px]="deck ? deckMargin(c.status, c.rows, k) : null" [class.opened]="deck && reveal(c.status, k) === 1"
+                [attr.data-k]="k" [style.margin-top.px]="deck ? tuck(c.rows, k) : null"
                 (dragstart)="dragStart($event, r)" (dragend)="dragging.set(null); over.set(null)" (dblclick)="open.emit(r)">
                 <div class="fh-bcard-hero" [class.nophoto]="!r.photo_urls.length">
                   @if (r.photo_urls.length) { <img [src]="r.photo_urls[0]" alt="" loading="lazy" draggable="false" /> }
@@ -122,15 +126,17 @@ const OPEN = [1, 0.45, 0.15];
     .fh-bcard:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--tone) 65%, transparent);
       box-shadow: 0 0 0 2px color-mix(in srgb, var(--tone) 22%, transparent), 0 10px 22px -10px var(--tone); }
     .fh-bcard.dragging { opacity: .45; }
-    /* the deck: each card tucked under the next, showing its top strip; the card under the pointer slides open and
-       its neighbours half open, so moving along the column deals the cards like a magician's fan */
-    .fh-col-body.deck { gap: 0; }
-    .fh-col-body.deck .fh-bcard { position: relative; transition: margin-top .32s cubic-bezier(.2,.8,.2,1), transform .25s,
-      box-shadow .25s, opacity .15s, border-color .15s;
-      box-shadow: 0 -6px 14px -8px rgba(0,0,0,.65), 0 3px 12px -6px rgba(0,0,0,.5); }
-    .fh-col-body.deck .fh-bcard:hover { transform: none; }
-    .fh-col-body.deck .fh-bcard.opened { transform: translateX(-3px) scale(1.015); z-index: 2;
-      box-shadow: 0 0 0 2px color-mix(in srgb, var(--tone) 35%, transparent), 0 14px 28px -12px var(--tone); }
+    /* the deck, like files in an archive drawer: each card tucked under the next, leaning back, its top strip showing;
+       the card under the finger stands up and is pulled out, its neighbours half up. Only transforms move (the GPU
+       animates them): the tucking margins are fixed after render, so a move never recomputes the column's layout. */
+    .fh-col-body.deck { gap: 0; padding-bottom: 40px; }
+    .fh-col-body.deck .fh-bcard { position: relative; transform-origin: 50% 0;
+      transform: perspective(900px) rotateX(${TILT}deg);
+      transition: transform .3s cubic-bezier(.2,.8,.2,1), box-shadow .3s, border-color .2s;
+      box-shadow: 0 -8px 16px -10px rgba(0,0,0,.75), 0 3px 12px -6px rgba(0,0,0,.5); }
+    .fh-col-body.deck .fh-bcard:hover { transform: perspective(900px) rotateX(${TILT}deg); }
+    .fh-col-body.deck .fh-bcard.opened { z-index: 2; border-color: color-mix(in srgb, var(--tone) 70%, transparent);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--tone) 35%, transparent), 0 18px 30px -14px var(--tone), 0 -8px 16px -10px rgba(0,0,0,.75); }
     @media (prefers-reduced-motion: reduce) { .fh-col-body.deck .fh-bcard { transition: none; } }
     .fh-bcard-hero { position: relative; height: 128px; background: #1d1d24; }
     .fh-bcard-hero img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -211,12 +217,12 @@ export class CandidateBoard {
   protected limit(s: string, deck: boolean): number { return this.shown()[s] ?? (deck ? DECK_PAGE : PAGE); }
 
   // ── the deck ───────────────────────────────────────────
-  /** The card under the pointer, per column. */
-  protected focus = signal<{ status: string; index: number } | null>(null);
   /** Each card's own height (its margin aside), measured after each render, by short id. */
   private heights = signal<Record<string, number>>({});
   private host = inject(ElementRef<HTMLElement>);
   private frame = 0;
+  /** The card under the pointer, per deck (its column body). */
+  private dealt = new WeakMap<HTMLElement, number | null>();
 
   constructor() {
     afterRenderEffect(() => {
@@ -232,32 +238,41 @@ export class CandidateBoard {
       if (changed) this.heights.set({ ...old, ...next });
     });
   }
-  /** How open card k is: 1 under the pointer, less for its neighbours, 0 (tucked) for the rest. */
-  protected reveal(status: string, k: number): number {
-    const f = this.focus();
-    return f && f.status === status ? (OPEN[Math.abs(k - f.index)] ?? 0) : 0;
+  /** Card k slides up over the card before it, leaving its top strip showing (fixed: unfolding moves transforms only). */
+  protected tuck(rows: Listing[], k: number): number {
+    return k === 0 ? 0 : -Math.max(0, (this.heights()[rows[k - 1].short_id] ?? 300) - PEEK);
   }
-  /** Card k slides up over the card before it, leaving that card's strip visible, as much as that card is closed. */
-  protected deckMargin(status: string, rows: Listing[], k: number): number {
-    if (k === 0) return 0;
-    const h = this.heights()[rows[k - 1].short_id] ?? 300;
-    return -Math.max(0, h - PEEK) * (1 - this.reveal(status, k - 1));
-  }
-  /** The pointer moves over a deck: the card it is on opens (once per frame). */
-  protected deckMove(ev: MouseEvent, status: string): void {
+  /** The pointer moves over a deck: the card it is on (from the event, no measuring) opens, once it changes. */
+  protected deckMove(ev: MouseEvent): void {
     if (this.dragging()) return;
-    const body = ev.currentTarget as HTMLElement, y = ev.clientY;
+    const card = (ev.target as Element).closest<HTMLElement>('.fh-bcard');
+    const body = ev.currentTarget as HTMLElement;
+    if (!card || !body.contains(card)) return;
+    const k = Number(card.dataset['k']);
+    if (this.dealt.get(body) === k) return;
+    this.dealt.set(body, k);
     cancelAnimationFrame(this.frame);
-    this.frame = requestAnimationFrame(() => {
-      let index = 0;
-      body.querySelectorAll<HTMLElement>('.fh-bcard').forEach((el, i) => { if (el.getBoundingClientRect().top <= y) index = i; });
-      const f = this.focus();
-      if (!f || f.status !== status || f.index !== index) this.focus.set({ status, index });
-    });
+    this.frame = requestAnimationFrame(() => this.deal(body, k));
   }
-  protected deckLeave(status: string): void {
+  protected deckLeave(ev: MouseEvent): void {
+    const body = ev.currentTarget as HTMLElement;
+    this.dealt.set(body, null);
     cancelAnimationFrame(this.frame);
-    if (this.focus()?.status === status) this.focus.set(null);
+    this.frame = requestAnimationFrame(() => this.deal(body, null));
+  }
+  /**
+   * Deals the deck around card `focus` (null: all tucked): every card after an opened one moves down by the part of it
+   * that opened, and stands up as much as it is open. Writes transforms only (heights come from the last render).
+   */
+  private deal(body: HTMLElement, focus: number | null): void {
+    const h = this.heights();
+    let shift = 0;
+    body.querySelectorAll<HTMLElement>(':scope > .fh-bcard').forEach((el, k) => {
+      const open = focus == null ? 0 : (OPEN[Math.abs(k - focus)] ?? 0);
+      el.style.transform = `perspective(900px) translate3d(0, ${shift}px, ${open * LIFT}px) rotateX(${TILT * (1 - open)}deg)`;
+      el.classList.toggle('opened', open === 1);
+      shift += Math.max(0, (h[el.dataset['id']!] ?? 300) - PEEK) * open;
+    });
   }
   protected dragStart(ev: DragEvent, r: Listing): void {
     ev.dataTransfer?.setData('text/plain', r.short_id);

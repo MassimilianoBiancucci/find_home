@@ -162,9 +162,12 @@ rent, size, move-in and access, coloured like the table; badges for pets, contra
 lift, balcony, issues); dragging a card to
 another column sets its status (the same call as the keys, logged with its time); the terminal statuses are folded to
 narrow columns that still take a drop; a column shows 40 cards, then **Show more**; the status filter hides columns.
-A column with more than 10 cards is a **deck**: each card tucked under the next with its top strip showing (photo, id,
-score); the card under the pointer slides open and its neighbours half open (`OPEN`), from each card's measured height
-(`deckMargin()`), so moving along the column deals the cards out and folds them back; 120 cards before Show more.
+A column with more than 10 cards is a **deck**, like files in an archive drawer: each card tucked under the next and
+leaning back, its top strip showing (photo, id, score); the card under the pointer stands up and is pulled out, its
+neighbours half up (`OPEN`), so moving along the column deals the cards out and folds them back; 120 cards before Show
+more. Only transforms move: the tucking margins (`tuck()`) come from the heights measured after each render, the card
+under the pointer is found from the event (no measuring), and `deal()` writes the transforms in one animation frame,
+outside Angular's change detection, only when that card changes.
 The server applies the search, the scope chips, **Hide rejected** (a red badge: filled
 while rejected homes show, outlined while they are hidden) and **Hide closed** (amber, the same way: homes whose ad
 is closed on every site). While rejected homes are hidden, **Show move-in misses** (cyan, the same way) brings back
