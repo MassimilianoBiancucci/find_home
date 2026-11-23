@@ -21,6 +21,7 @@ import { ApiService, apiError } from '../services/api.service';
 import { CandidateOrderStore } from '../services/candidate-order.store';
 import { SitesStore } from '../services/sites.store';
 import { TagsStore } from '../services/tags.store';
+import { statusTone } from '../components/status-badge';
 
 @Component({
   selector: 'fh-detail',
@@ -45,8 +46,10 @@ import { TagsStore } from '../services/tags.store';
       @if (x.issues?.length) { <fh-issue-tip mode="icon" [issues]="x.issues!" /> }
       <fh-pet-badge prefix="pets " [status]="x.listing.pet_status" [source]="x.listing.pet_source" [evidence]="x.listing.pet_evidence" />
       @if (x.listing.origin_site) { <fh-site-logo [slug]="x.listing.origin_site" [withName]="true" [title]="'First published on ' + sites.name(x.listing.origin_site)" /> }
-      <select class="form-select form-select-sm fh-status-select" title="Status" aria-label="Status" [ngModel]="x.listing.status" (ngModelChange)="setStatus($event)">
-        @for (s of tags.statuses(); track s) { <option [value]="s">{{ tags.statusLabel(s) }}</option> }
+      <select class="form-select form-select-sm fh-status-select" title="Status" aria-label="Status" [ngModel]="x.listing.status" (ngModelChange)="setStatus($event)"
+        [style.border-color]="statusTone(x.listing.status)" [style.box-shadow]="'0 0 0 3px ' + statusTone(x.listing.status) + '33'"
+        [style.color]="statusTone(x.listing.status)">
+        @for (s of tags.statuses(); track s) { <option [value]="s" [style.color]="statusTone(s)">{{ tags.statusLabel(s) }}</option> }
       </select>
       @if (x.listing.canonical_url) { <a class="fh-btn-glow" [href]="x.listing.canonical_url" target="_blank" rel="noopener">Open on site ↗</a> }
     }
@@ -389,6 +392,7 @@ export class DetailPage {
   protected descOpen = signal(false);
   protected polarityTone = (p: string) => (p === 'like' ? 't-yes' : p === 'dislike' ? 't-no' : 't-unknown');
   protected tags = inject(TagsStore);
+  protected statusTone = statusTone;
   protected sites = inject(SitesStore);
   protected petAnswers = ['yes', 'no', 'ask'] as const;
   protected petNote = '';

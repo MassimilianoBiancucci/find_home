@@ -8,6 +8,9 @@ import { AdStatusBadge } from '../components/ad-status-badge';
 import { IssueTip } from '../components/issue-tip';
 import { StaleTip } from '../components/stale-tip';
 import { ContractCell } from '../components/contract-cell';
+import { StatusBadge } from '../components/status-badge';
+import { StatusFilter } from '../components/status-filter';
+import { CandidateBoard } from './candidate-board';
 import { ListingCard } from '../components/listing-card';
 import { issuesOf } from '../issues';
 import { ScoreTip } from '../components/score-tip';
@@ -32,14 +35,17 @@ type Picker = { mode: 'like' | 'dislike'; tags: Set<string>; note: string } | nu
  */
 @Component({
   selector: 'fh-candidates',
-  imports: [FormsModule, RouterLink, CandidateFilters, ScoreTip, DecimalPipe, DatePipe, PetBadge, SiteLogo, NgTemplateOutlet, AdStatusBadge, IssueTip, StaleTip, ContractCell, CandidateColumns, ListingCard],
+  imports: [FormsModule, RouterLink, CandidateFilters, ScoreTip, DecimalPipe, DatePipe, PetBadge, SiteLogo, NgTemplateOutlet, AdStatusBadge, IssueTip, StaleTip, ContractCell, CandidateColumns, ListingCard, StatusBadge, StatusFilter, CandidateBoard],
   template: `
   <div class="fh-page-head">
     <h1>Candidates</h1>
-    <select class="form-select form-select-sm w-auto" [(ngModel)]="status" (ngModelChange)="load()">
-      <option value="">all statuses</option>
-      @for (s of tags.statuses(); track s) { <option [value]="s">{{ tags.statusLabel(s) }}</option> }
-    </select>
+    <div class="fh-view-switch" role="group" aria-label="View">
+      <button type="button" [class.on]="view() === 'table'" [attr.aria-pressed]="view() === 'table'" (click)="setView('table')" title="The list, one row per home">▤ Table</button>
+      <button type="button" [class.on]="view() === 'board'" [attr.aria-pressed]="view() === 'board'" (click)="setView('board')"
+        title="A board: one column per status, drag a home to change its status (homes that pass your hard filters)">▥ Board</button>
+    </div>
+    <fh-status-filter [statuses]="tags.statuses()" [terminal]="terminal()" [counts]="statusCounts()"
+      [selected]="fs.statuses()" (selectedChange)="fs.setStatuses($event)" />
     <input #search class="form-control form-control-sm w-auto" placeholder="search (/)" [(ngModel)]="q" (keyup.enter)="load()" />
     <button type="button" class="fh-rej-toggle" [class.on]="fs.hideRejected()" [attr.aria-pressed]="fs.hideRejected()" (click)="toggleRejected()"
       [title]="fs.hideRejected() ? 'Rejected homes are hidden: click to show them' : 'Rejected homes are shown: click to hide them'">
@@ -89,6 +95,11 @@ type Picker = { mode: 'like' | 'dislike'; tags: Set<string>; note: string } | nu
   @if (!all().length && !loading()) {
     <div class="fh-empty">No listings yet. Ingest the sample with
       <code>scripts/findhome ingest listings -f backend/tests/fixtures/listings_sample.json</code>, or run a scan from Sites.</div>
+  } @else if (view() === 'board') {
+    <fh-candidate-board [rows]="boardRows()" [statuses]="tags.statuses()" [terminal]="terminal()" [visible]="fs.statuses()"
+      (move)="setStatus($event.row, $event.status)" (open)="open($event)" />
+    <div class="small text-body-secondary mt-1">The homes that pass your hard filters, {{ boardRows().length }} with the current filters.
+      Drag a card to another column to change its status; double-click it to open the home. The end statuses are folded at the right.</div>
   } @else {
     <ng-template #pager>
       <div class="fh-pager">
@@ -137,7 +148,7 @@ type Picker = { mode: 'like' | 'dislike'; tags: Set<string>; note: string } | nu
                 </td> }
                 @case ('transport') { <td class="fh-idx" [style.color]="idx(r.house_transport)" [title]="houseTitle(r, 'transport')">{{ int(r.house_transport) }}@if (r.house_estimated) { <i class="fh-est-dot inline"></i> }</td> }
                 @case ('services') { <td class="fh-idx" [style.color]="idx(r.house_services)" [title]="houseTitle(r, 'services')">{{ int(r.house_services) }}</td> }
-                @case ('status') { <td>{{ tags.statusLabel(r.status) }}</td> }
+                @case ('status') { <td><fh-status-badge [status]="r.status" [soft]="true" /></td> }
                 @case ('area') { <td>@if (r.origin_site) { <fh-site-logo class="me-1" [slug]="r.origin_site" [title]="originTip(r)" /> }{{ r.area }} <span class="text-body-secondary small">{{ r.address_raw }}</span></td> }
                 @case ('move_in') { <td class="text-nowrap" [style.color]="mv?.colour" [title]="mv?.title ?? (r.available_from ? '' : 'The ad gives no move-in date')">
                   {{ r.available_from ? (r.available_from | date: 'd MMM y') : '–' }}</td> }
@@ -201,7 +212,28 @@ export class CandidatesPage implements OnInit, OnDestroy {
   /** The homes from the server (status, search, scope and "hide rejected" applied); `rows` adds the ranges and the sort. */
   protected all = signal<Listing[]>([]);
   protected fs = inject(CandidateFiltersStore);
-  protected rows = computed(() => sortRows(applyAll(this.all(), this.fs.filters(), this.fs.cats()), this.fs.sort()));
+  /** The homes after the ranges, chips and sort, every status. */
+  private sorted = computed(() => sortRows(applyAll(this.all(), this.fs.filters(), this.fs.cats()), this.fs.sort()));
+  /** The table's rows: `sorted` with the status filter (empty: every status). */
+  protected rows = computed(() => {
+    const st = this.fs.statuses();
+    return st.length ? this.sorted().filter((r) => st.includes(r.status)) : this.sorted();
+  });
+  /** The board's cards: the homes that pass your hard filters (its columns follow the status filter). */
+  protected boardRows = computed(() => this.sorted().filter((r) => !r.rejected_by?.length));
+  /** How many homes have each status (with the other filters), for the status filter. */
+  protected statusCounts = computed(() => {
+    const out: Record<string, number> = {};
+    for (const r of (this.view() === 'board' ? this.boardRows() : this.sorted())) out[r.status] = (out[r.status] ?? 0) + 1;
+    return out;
+  });
+  protected terminal = computed(() => this.tags.config()?.terminal_statuses ?? ['rejected', 'archived']);
+  /** Table or board, kept in this browser. */
+  protected view = signal<'table' | 'board'>(readView());
+  protected setView(v: 'table' | 'board'): void {
+    this.view.set(v);
+    try { localStorage.setItem('fh.candidates.view', v); } catch { /* storage unavailable */ }
+  }
   private layout = inject(LayoutService);
   private filtersTpl = viewChild.required<TemplateRef<unknown>>('filtersTpl');
   private columnsTpl = viewChild.required<TemplateRef<unknown>>('columnsTpl');
@@ -213,7 +245,6 @@ export class CandidatesPage implements OnInit, OnDestroy {
   protected pageRows = computed(() => this.rows().slice(this.page() * this.pageSize(), (this.page() + 1) * this.pageSize()));
   protected recomputing = signal<RecomputeStatus | null>(null);
   private poll?: ReturnType<typeof setInterval>;
-  protected status = '';
   protected q = '';
   protected values = inject(ValueScaleStore);
   /** The row under the mouse and where its hover card goes (shown after a short pause). */
@@ -348,7 +379,7 @@ export class CandidatesPage implements OnInit, OnDestroy {
   /** Reloads; `pulse` opens the Filters charts for a moment so they animate to the new homes. */
   load(pulse = false): void {
     this.loading.set(true);
-    this.api.listings({ status: this.status || undefined, q: this.q || undefined, includeRejected: !this.fs.hideRejected(),
+    this.api.listings({ q: this.q || undefined, includeRejected: !this.fs.hideRejected(),
       closed: this.fs.hideClosed() ? 'exclude' : 'include', moveInMisses: this.fs.hideRejected() && this.fs.moveInMisses(),
       origin: this.origin() || undefined, site: this.site() || undefined, scanRun: this.scanRun() || undefined }).subscribe({
       next: (res) => {
@@ -424,7 +455,7 @@ export class CandidatesPage implements OnInit, OnDestroy {
     });
   }
 
-  private setStatus(r: Listing, status: string): void {
+  protected setStatus(r: Listing, status: string): void {
     const prev = r.status;
     this.all.update((rows) => rows.map((x) => (x.short_id === r.short_id ? { ...x, status } : x)));
     this.api.setStatus(r.short_id, status).subscribe({
@@ -457,6 +488,10 @@ export class CandidatesPage implements OnInit, OnDestroy {
       default: return;
     }
   }
+}
+
+function readView(): 'table' | 'board' {
+  try { return localStorage.getItem('fh.candidates.view') === 'board' ? 'board' : 'table'; } catch { return 'table'; }
 }
 
 function readPageSize(): number {

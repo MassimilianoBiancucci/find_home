@@ -126,6 +126,12 @@ export function sortRows(rows: Listing[], s: Sort): Listing[] {
 
 // ── State shared by the list, its Filters bubble and the listing page ───────────────────────────────────────
 
+const STATUSES_KEY = 'fh.candidates.statuses';
+function readList(key: string): string[] {
+  try { const v = JSON.parse(localStorage.getItem(key) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; }
+  catch { return []; }
+}
+
 /** Filters, sort and "hide rejected" of the candidates list: kept while you open homes and come back. */
 @Injectable({ providedIn: 'root' })
 export class CandidateFiltersStore {
@@ -137,6 +143,12 @@ export class CandidateFiltersStore {
   readonly hideClosed = signal(true);
   /** With rejected homes hidden: also show those rejected only by the move-in window (too early or too late). */
   readonly moveInMisses = signal(false);
+  /** The workflow statuses shown (Candidates' status filter); empty means all. Kept in this browser. */
+  readonly statuses = signal<string[]>(readList(STATUSES_KEY));
+  setStatuses(v: string[]): void {
+    this.statuses.set(v);
+    try { localStorage.setItem(STATUSES_KEY, JSON.stringify(v)); } catch { /* storage unavailable */ }
+  }
   /** The list's homes before the ranges (server filters and "hide rejected" applied): the bubble's distributions. */
   readonly base = signal<Listing[]>([]);
   /** Set for a moment when the list reloads after "hide rejected": the charts open and animate to the new data. */

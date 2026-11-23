@@ -151,7 +151,24 @@ The Candidates **Contract** column shows only the type, with an orange dot on a 
 terms the ad states (extension yes or no, guaranteed, notice) with its wording.
 
 **Candidates list.** [`candidates.ts`](../../frontend/src/app/pages/candidates.ts) is the triage table (keys in
-its header). The server applies the status, the search, the scope chips, **Hide rejected** (a red badge: filled
+its header), or a board (**Table / Board**, kept in the browser). Workflow statuses are coloured badges
+([`fh-status-badge`](../../frontend/src/app/components/status-badge.ts): a hue per status, its meaning on hover), and
+the status filter is a dropdown of checkboxes ([`fh-status-filter`](../../frontend/src/app/components/status-filter.ts):
+a count per status, **All**, **Active** = every status but the terminal ones, **only** one; kept in the browser,
+applied in the page). The **board** ([`candidate-board.ts`](../../frontend/src/app/pages/candidate-board.ts)) shows
+the homes that pass your hard filters as cards in one column per status, in `tags.yaml` order (each card: the first
+photo with the id, the glowing score, the origin site and the photo count on it; area, address and zone; four tiles,
+rent, size, move-in and access, coloured like the table; badges for pets, contract with the fixed-term dot, floor,
+lift, balcony, issues); dragging a card to
+another column sets its status (the same call as the keys, logged with its time); the terminal statuses are folded to
+narrow columns that still take a drop; a column shows 40 cards, then **Show more**; the status filter hides columns.
+A column with more than 10 cards is a **deck**, like files in an archive drawer: each card tucked under the next and
+leaning back, its top strip showing (photo, id, score); the card under the pointer stands up and is pulled out, its
+neighbours half up (`OPEN`), so moving along the column deals the cards out and folds them back; 120 cards before Show
+more. Only transforms move: the tucking margins (`tuck()`) come from the heights measured after each render, the card
+under the pointer is found from the event (no measuring), and `deal()` writes the transforms in one animation frame,
+outside Angular's change detection, only when that card changes.
+The server applies the search, the scope chips, **Hide rejected** (a red badge: filled
 while rejected homes show, outlined while they are hidden) and **Hide closed** (amber, the same way: homes whose ad
 is closed on every site). While rejected homes are hidden, **Show move-in misses** (cyan, the same way) brings back
 the homes rejected only by the move-in window (`move_in_to`, `move_in_from_slack`; `GET /api/listings?move_in_misses=true`),

@@ -9,6 +9,7 @@ import { AD_STATUS_LABEL, AdStatusBadge } from './ad-status-badge';
 import { PetBadge } from './pet-badge';
 import { SiteLogo } from './site-logo';
 import { ZoneMinimap } from './zone-minimap';
+import { StatusBadge } from './status-badge';
 
 /** Score groups in plain words (profile.yaml preferences). */
 const GROUP_LABEL: Record<string, string> = {
@@ -34,7 +35,7 @@ const REASON: Record<string, string> = {
 @Component({
   selector: 'fh-listing-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, DecimalPipe, PetBadge, SiteLogo, ZoneMinimap, AdStatusBadge],
+  imports: [DatePipe, DecimalPipe, PetBadge, SiteLogo, ZoneMinimap, AdStatusBadge, StatusBadge],
   template: `
     @let t = listing();
     <fh-zone-minimap [lat]="t?.lat" [lon]="t?.lon" [zoneId]="t?.zone_id" [zoneName]="t?.zone_name" [height]="150" />
@@ -98,7 +99,7 @@ const REASON: Record<string, string> = {
           <span class="fh-lc-k">Origin</span><span class="fh-lc-v"><fh-site-logo [slug]="t.origin_site" [withName]="true" /></span>
         }
         <span class="fh-lc-k">Seen</span>
-        <span class="fh-lc-v">{{ t.first_seen_at | date: 'd MMM y' }} <span class="fh-lc-dim">· {{ t.status.replaceAll('_', ' ') }}</span></span>
+        <span class="fh-lc-v">{{ t.first_seen_at | date: 'd MMM y' }} <fh-status-badge class="ms-1" [status]="t.status" [soft]="true" /></span>
         @if (t.rejected_by?.length) {
           <span class="fh-lc-k">Rejected</span>
           <span class="fh-lc-v fh-lc-wrap">@for (r of t.rejected_by!; track r) { <span class="fh-lc-chip bad" [title]="r">{{ reason(r) }}</span> }</span>
