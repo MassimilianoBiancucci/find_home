@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, afterRenderEffect, computed, inject, input, output, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { fmtKr, fmtNum, fmtScore, scoreColor } from '../format';
@@ -11,12 +11,22 @@ import { StatusBadge, statusTone } from '../components/status-badge';
 
 /** How many cards a column shows before "Show more" (a busy first column stays light). */
 const PAGE = 40;
+/** A column with more cards than this becomes a deck: cards tucked under each other, unfolding under the pointer. */
+const STACK_FROM = 10;
+/** A tucked card's visible strip, px: the top of its photo with the id and the score. */
+const PEEK = 58;
+/** A deck shows more cards before "Show more": they take little room. */
+const DECK_PAGE = 120;
+/** How far a card opens by its distance (in cards) from the one under the pointer. */
+const OPEN = [1, 0.45, 0.15];
 
 /**
  * Candidates as a board: one column per workflow status (tags.yaml, in order), each home a card. Drag a card to
  * another column to change its status (the same call as the list's keys; logged with its time). The end statuses
  * (rejected, archived, assigned elsewhere) are folded to narrow columns that still take a dropped card; click one to
- * unfold it. Only homes that pass your hard filters are on the board.
+ * unfold it. Only homes that pass your hard filters are on the board. A column with more than 10 cards is a deck:
+ * each card tucked under the next with its top strip showing; the one under the pointer slides open, its neighbours
+ * half open.
  */
 @Component({
   selector: 'fh-candidate-board',
@@ -38,9 +48,11 @@ const PAGE = 40;
             <span class="fh-col-count">{{ c.rows.length }}</span>
             @if (c.terminal) { <button type="button" class="fh-col-x" (click)="unfold(c.status)" title="Fold this column">‹</button> }
           </header>
-          <div class="fh-col-body">
-            @for (r of c.rows.slice(0, shown()[c.status] ?? page); track r.short_id) {
-              <article class="fh-bcard" draggable="true" [class.dragging]="dragging() === r.short_id"
+          @let deck = c.rows.length > stackFrom;
+          <div class="fh-col-body" [class.deck]="deck" (mousemove)="deck && deckMove($event, c.status)" (mouseleave)="deckLeave(c.status)">
+            @for (r of c.rows.slice(0, limit(c.status, deck)); track r.short_id; let k = $index) {
+              <article class="fh-bcard" draggable="true" [class.dragging]="dragging() === r.short_id" [attr.data-id]="r.short_id"
+                [style.margin-top.px]="deck ? deckMargin(c.status, c.rows, k) : null" [class.opened]="deck && reveal(c.status, k) === 1"
                 (dragstart)="dragStart($event, r)" (dragend)="dragging.set(null); over.set(null)" (dblclick)="open.emit(r)">
                 <div class="fh-bcard-hero" [class.nophoto]="!r.photo_urls.length">
                   @if (r.photo_urls.length) { <img [src]="r.photo_urls[0]" alt="" loading="lazy" draggable="false" /> }
@@ -75,8 +87,8 @@ const PAGE = 40;
                 </div>
               </article>
             }
-            @if (c.rows.length > (shown()[c.status] ?? page)) {
-              <button type="button" class="fh-col-more" (click)="more(c.status)">Show {{ c.rows.length - (shown()[c.status] ?? page) }} more</button>
+            @if (c.rows.length > limit(c.status, deck)) {
+              <button type="button" class="fh-col-more" (click)="more(c.status, deck)">Show {{ c.rows.length - limit(c.status, deck) }} more</button>
             }
             @if (!c.rows.length) { <div class="fh-col-empty">Drop a home here</div> }
           </div>
@@ -110,6 +122,16 @@ const PAGE = 40;
     .fh-bcard:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--tone) 65%, transparent);
       box-shadow: 0 0 0 2px color-mix(in srgb, var(--tone) 22%, transparent), 0 10px 22px -10px var(--tone); }
     .fh-bcard.dragging { opacity: .45; }
+    /* the deck: each card tucked under the next, showing its top strip; the card under the pointer slides open and
+       its neighbours half open, so moving along the column deals the cards like a magician's fan */
+    .fh-col-body.deck { gap: 0; }
+    .fh-col-body.deck .fh-bcard { position: relative; transition: margin-top .32s cubic-bezier(.2,.8,.2,1), transform .25s,
+      box-shadow .25s, opacity .15s, border-color .15s;
+      box-shadow: 0 -6px 14px -8px rgba(0,0,0,.65), 0 3px 12px -6px rgba(0,0,0,.5); }
+    .fh-col-body.deck .fh-bcard:hover { transform: none; }
+    .fh-col-body.deck .fh-bcard.opened { transform: translateX(-3px) scale(1.015); z-index: 2;
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--tone) 35%, transparent), 0 14px 28px -12px var(--tone); }
+    @media (prefers-reduced-motion: reduce) { .fh-col-body.deck .fh-bcard { transition: none; } }
     .fh-bcard-hero { position: relative; height: 128px; background: #1d1d24; }
     .fh-bcard-hero img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .fh-bcard-hero::after { content: ''; position: absolute; inset: 0; pointer-events: none;
@@ -182,7 +204,61 @@ export class CandidateBoard {
   protected unfold(s: string): void {
     this.unfolded.update((set) => { const n = new Set(set); n.has(s) ? n.delete(s) : n.add(s); return n; });
   }
-  protected more(s: string): void { this.shown.update((m) => ({ ...m, [s]: (m[s] ?? PAGE) + PAGE })); }
+  protected more(s: string, deck = false): void {
+    this.shown.update((m) => ({ ...m, [s]: this.limit(s, deck) + (deck ? DECK_PAGE : PAGE) }));
+  }
+  protected stackFrom = STACK_FROM;
+  protected limit(s: string, deck: boolean): number { return this.shown()[s] ?? (deck ? DECK_PAGE : PAGE); }
+
+  // ── the deck ───────────────────────────────────────────
+  /** The card under the pointer, per column. */
+  protected focus = signal<{ status: string; index: number } | null>(null);
+  /** Each card's own height (its margin aside), measured after each render, by short id. */
+  private heights = signal<Record<string, number>>({});
+  private host = inject(ElementRef<HTMLElement>);
+  private frame = 0;
+
+  constructor() {
+    afterRenderEffect(() => {
+      this.columns(); this.shown(); this.unfolded();
+      const next: Record<string, number> = {};
+      let changed = false;
+      const old = this.heights();
+      for (const el of (this.host.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('.fh-col-body.deck .fh-bcard')) {
+        const id = el.dataset['id']!, h = el.offsetHeight;
+        next[id] = h;
+        if (old[id] !== h) changed = true;
+      }
+      if (changed) this.heights.set({ ...old, ...next });
+    });
+  }
+  /** How open card k is: 1 under the pointer, less for its neighbours, 0 (tucked) for the rest. */
+  protected reveal(status: string, k: number): number {
+    const f = this.focus();
+    return f && f.status === status ? (OPEN[Math.abs(k - f.index)] ?? 0) : 0;
+  }
+  /** Card k slides up over the card before it, leaving that card's strip visible, as much as that card is closed. */
+  protected deckMargin(status: string, rows: Listing[], k: number): number {
+    if (k === 0) return 0;
+    const h = this.heights()[rows[k - 1].short_id] ?? 300;
+    return -Math.max(0, h - PEEK) * (1 - this.reveal(status, k - 1));
+  }
+  /** The pointer moves over a deck: the card it is on opens (once per frame). */
+  protected deckMove(ev: MouseEvent, status: string): void {
+    if (this.dragging()) return;
+    const body = ev.currentTarget as HTMLElement, y = ev.clientY;
+    cancelAnimationFrame(this.frame);
+    this.frame = requestAnimationFrame(() => {
+      let index = 0;
+      body.querySelectorAll<HTMLElement>('.fh-bcard').forEach((el, i) => { if (el.getBoundingClientRect().top <= y) index = i; });
+      const f = this.focus();
+      if (!f || f.status !== status || f.index !== index) this.focus.set({ status, index });
+    });
+  }
+  protected deckLeave(status: string): void {
+    cancelAnimationFrame(this.frame);
+    if (this.focus()?.status === status) this.focus.set(null);
+  }
   protected dragStart(ev: DragEvent, r: Listing): void {
     ev.dataTransfer?.setData('text/plain', r.short_id);
     if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'move';
