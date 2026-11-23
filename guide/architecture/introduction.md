@@ -156,7 +156,10 @@ its header), or a board (**Table / Board**, kept in the browser). Workflow statu
 the status filter is a dropdown of checkboxes ([`fh-status-filter`](../../frontend/src/app/components/status-filter.ts):
 a count per status, **All**, **Active** = every status but the terminal ones, **only** one; kept in the browser,
 applied in the page). The **board** ([`candidate-board.ts`](../../frontend/src/app/pages/candidate-board.ts)) shows
-the homes that pass your hard filters as cards in one column per status, in `tags.yaml` order; dragging a card to
+the homes that pass your hard filters as cards in one column per status, in `tags.yaml` order (each card: the first
+photo with the id, the glowing score, the origin site and the photo count on it; area, address and zone; four tiles,
+rent, size, move-in and access, coloured like the table; badges for pets, contract with the fixed-term dot, floor,
+lift, balcony, issues); dragging a card to
 another column sets its status (the same call as the keys, logged with its time); the terminal statuses are folded to
 narrow columns that still take a drop; a column shows 40 cards, then **Show more**; the status filter hides columns.
 The server applies the search, the scope chips, **Hide rejected** (a red badge: filled

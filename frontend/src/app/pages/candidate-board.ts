@@ -1,7 +1,9 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { fmtKr, fmtNum, fmtScore, scoreColor } from '../format';
+import { indexColour } from '../house/house-bubbles';
+import { ValueScaleStore } from '../value-scale';
 import { Listing } from '../models';
 import { PetBadge } from '../components/pet-badge';
 import { SiteLogo } from '../components/site-logo';
@@ -38,28 +40,38 @@ const PAGE = 40;
           </header>
           <div class="fh-col-body">
             @for (r of c.rows.slice(0, shown()[c.status] ?? page); track r.short_id) {
-              <article class="fh-card" draggable="true" [class.dragging]="dragging() === r.short_id"
+              <article class="fh-bcard" draggable="true" [class.dragging]="dragging() === r.short_id"
                 (dragstart)="dragStart($event, r)" (dragend)="dragging.set(null); over.set(null)" (dblclick)="open.emit(r)">
-                <div class="fh-card-top">
-                  @if (r.photo_urls.length) { <img class="fh-card-photo" [src]="r.photo_urls[0]" alt="" loading="lazy" draggable="false" /> }
-                  <div class="fh-card-main">
-                    <div class="fh-card-ids">
-                      <a class="fh-id-badge" [routerLink]="['/candidates', r.short_id]" draggable="false">{{ r.short_id }}</a>
-                      @if (r.origin_site) { <fh-site-logo [slug]="r.origin_site" /> }
-                      <span class="fh-card-score" [style.background]="color(r.score)">{{ score(r.score) }}</span>
-                    </div>
-                    <div class="fh-card-where" [title]="r.address_raw ?? ''">{{ r.area }}<span> · {{ r.address_raw }}</span></div>
+                <div class="fh-bcard-hero" [class.nophoto]="!r.photo_urls.length">
+                  @if (r.photo_urls.length) { <img [src]="r.photo_urls[0]" alt="" loading="lazy" draggable="false" /> }
+                  @else { <span class="fh-bcard-nophoto">no photo</span> }
+                  <a class="fh-id-badge fh-bcard-id" [routerLink]="['/candidates', r.short_id]" draggable="false">{{ r.short_id }}</a>
+                  <span class="fh-bcard-score" [style.--sc]="color(r.score)" title="Score">{{ score(r.score) }}</span>
+                  @if (r.origin_site) { <fh-site-logo class="fh-bcard-site" [slug]="r.origin_site" /> }
+                  @if (r.photo_urls.length > 1) { <span class="fh-bcard-pics" title="Photos">▣ {{ r.photo_urls.length }}</span> }
+                </div>
+                <div class="fh-bcard-body">
+                  <div class="fh-bcard-where" [title]="r.address_raw ?? ''">{{ r.area }}</div>
+                  <div class="fh-bcard-addr" [title]="r.address_raw ?? ''">{{ r.address_raw }}@if (r.zone_name && r.zone_name !== r.area) {<span> · {{ r.zone_name }}</span>}</div>
+                  @let rr = values.rate(r, 'rent_sek'); @let rs = values.rate(r, 'size_m2'); @let mv = values.moveIn(r);
+                  <div class="fh-bcard-tiles">
+                    <div class="fh-bcard-tile" [style.--c]="rr?.colour" [title]="(rr?.title ?? '') || kr(r.rent_sek)"><span>Rent, kr</span><b>{{ rent(r.rent_sek) }}</b></div>
+                    <div class="fh-bcard-tile" [style.--c]="rs?.colour" [title]="rs?.title ?? ''"><span>Size</span><b>{{ num(r.size_m2, ' m²') }}</b>
+                      <small>{{ num(r.rooms_rok) }} rok</small></div>
+                    <div class="fh-bcard-tile" [style.--c]="mv?.colour" [title]="mv?.title ?? ''"><span>Move in</span>
+                      <b>{{ r.available_from ? (r.available_from | date: 'd MMM') : '?' }}</b></div>
+                    <div class="fh-bcard-tile access" title="Transport and services from the exact address, 0-100"><span>Access</span>
+                      <b><i [style.color]="idx(r.house_transport)">{{ int(r.house_transport) || '–' }}</i><em>/</em><i [style.color]="idx(r.house_services)">{{ int(r.house_services) || '–' }}</i></b></div>
                   </div>
-                </div>
-                <div class="fh-card-facts">
-                  <b>{{ kr(r.rent_sek) }}</b><span>{{ num(r.size_m2, ' m²') }}</span><span>{{ num(r.rooms_rok) }} rok</span>
-                  <span [title]="'Move in'">{{ r.available_from ? (r.available_from | date: 'd MMM') : 'move-in ?' }}</span>
-                </div>
-                <div class="fh-card-badges">
-                  <fh-pet-badge [status]="r.pet_status" [source]="r.pet_source" [evidence]="r.pet_evidence" />
-                  @if (r.contract_type) { <span class="fh-card-chip">{{ r.contract_type.replace('_', '-') }}@if (r.contract_end) {<i class="fh-card-end" title="Fixed term"></i>}</span> }
-                  @if (r.issue_codes?.length) { <span class="fh-card-chip warn" [title]="r.issue_codes!.length + ' issues'">⚠ {{ r.issue_codes!.length }}</span> }
-                  @if (r.ad_open === false) { <span class="fh-card-chip bad">ad closed</span> }
+                  <div class="fh-bcard-badges">
+                    <fh-pet-badge [status]="r.pet_status" [source]="r.pet_source" [evidence]="r.pet_evidence" prefix="pets " />
+                    @if (r.contract_type) { <span class="fh-bcard-chip contract" [title]="r.contract_end ? 'Fixed term, until ' + r.contract_end : 'No end date given'">{{ r.contract_type.replace('_', '-') }}@if (r.contract_end) {<i class="fh-bcard-end"></i>}</span> }
+                    @if (r.floor != null) { <span class="fh-bcard-chip">floor {{ r.floor }}</span> }
+                    @if (r.has_elevator) { <span class="fh-bcard-chip yes">lift</span> }
+                    @if (r.has_balcony) { <span class="fh-bcard-chip yes">balcony</span> }
+                    @if (r.issue_codes?.length) { <span class="fh-bcard-chip warn" [title]="r.issue_codes!.length + ' issues'">⚠ {{ r.issue_codes!.length }}</span> }
+                    @if (r.ad_open === false) { <span class="fh-bcard-chip bad">ad closed</span> }
+                  </div>
                 </div>
               </article>
             }
@@ -74,7 +86,7 @@ const PAGE = 40;
   </div>`,
   styles: [`
     .fh-board { display: flex; gap: 10px; align-items: stretch; overflow-x: auto; padding: 2px 2px 10px; min-height: 60vh; }
-    .fh-col { flex: 0 0 272px; width: 272px; min-width: 0; display: flex; flex-direction: column; max-height: calc(100vh - 190px); border-radius: 14px;
+    .fh-col { flex: 0 0 312px; width: 312px; min-width: 0; display: flex; flex-direction: column; max-height: calc(100vh - 190px); border-radius: 14px;
       background: color-mix(in srgb, var(--tone) 6%, var(--bs-body-bg)); border: 1px solid color-mix(in srgb, var(--tone) 30%, var(--bs-border-color));
       border-top: 3px solid var(--tone); transition: box-shadow .15s, background .15s; }
     .fh-col.over { box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 35%, transparent), 0 0 22px -6px var(--tone);
@@ -92,28 +104,46 @@ const PAGE = 40;
       border: 1.5px dashed color-mix(in srgb, var(--tone) 45%, transparent); border-radius: 10px; }
     .fh-col-more { border: 1px dashed color-mix(in srgb, var(--tone) 55%, transparent); background: transparent; border-radius: 10px;
       padding: 5px; font-size: .78rem; font-weight: 600; color: var(--tone); }
-    .fh-card { min-width: 0; padding: 8px 9px; border-radius: 11px; background: var(--bs-body-bg); cursor: grab; font-size: .78rem;
-      border: 1px solid var(--bs-border-color); box-shadow: 0 2px 8px -4px rgba(0,0,0,.4); transition: transform .12s, box-shadow .15s, opacity .15s; }
-    .fh-card:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--tone) 55%, transparent);
-      box-shadow: 0 6px 16px -8px var(--tone); }
-    .fh-card.dragging { opacity: .45; }
-    .fh-card-top { display: flex; gap: 8px; }
-    .fh-card-photo { width: 52px; height: 52px; flex: none; object-fit: cover; border-radius: 8px; }
-    .fh-card-main { min-width: 0; flex: 1; }
-    .fh-card-ids { display: flex; align-items: center; gap: 6px; }
-    .fh-card-ids .fh-id-badge { font-size: .72rem; padding: 0 7px; }
-    .fh-card-score { margin-left: auto; padding: 0 7px; border-radius: 999px; color: #fff; font-weight: 800; font-size: .74rem;
-      box-shadow: 0 0 8px -1px currentColor; text-shadow: 0 1px 1px rgba(0,0,0,.3); }
-    .fh-card-where { margin-top: 4px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .fh-card-where span { font-weight: 400; color: var(--bs-secondary-color); }
-    .fh-card-facts { display: flex; flex-wrap: wrap; gap: 2px 9px; margin-top: 6px; color: var(--bs-secondary-color); }
-    .fh-card-facts b { color: var(--bs-body-color); }
-    .fh-card-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; align-items: center; }
-    .fh-card-chip { display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 999px; font-size: .7rem; font-weight: 600;
+    .fh-bcard { flex: none; min-width: 0; border-radius: 13px; overflow: hidden; background: var(--bs-body-bg); cursor: grab; font-size: .8rem;
+      border: 1px solid color-mix(in srgb, var(--tone) 22%, var(--bs-border-color)); box-shadow: 0 3px 12px -6px rgba(0,0,0,.5);
+      transition: transform .12s, box-shadow .15s, opacity .15s, border-color .15s; }
+    .fh-bcard:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--tone) 65%, transparent);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--tone) 22%, transparent), 0 10px 22px -10px var(--tone); }
+    .fh-bcard.dragging { opacity: .45; }
+    .fh-bcard-hero { position: relative; height: 128px; background: #1d1d24; }
+    .fh-bcard-hero img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .fh-bcard-hero::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+      background: linear-gradient(180deg, rgba(0,0,0,.45) 0%, rgba(0,0,0,0) 34%, rgba(0,0,0,0) 62%, rgba(0,0,0,.55) 100%); }
+    .fh-bcard-hero.nophoto { height: 64px; background: linear-gradient(135deg, color-mix(in srgb, var(--tone) 35%, #1d1d24), #1d1d24 70%); }
+    .fh-bcard-nophoto { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: .72rem; color: rgba(255,255,255,.5); }
+    .fh-bcard-id { position: absolute; z-index: 1; left: 8px; top: 8px; font-size: .74rem; padding: 0 8px; }
+    .fh-bcard-score { position: absolute; z-index: 1; right: 8px; top: 7px; padding: 1px 9px; border-radius: 999px; color: #fff; font-weight: 800;
+      font-size: .82rem; background: var(--sc); text-shadow: 0 1px 1px rgba(0,0,0,.35);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--sc) 35%, transparent), 0 0 14px -2px var(--sc); }
+    .fh-bcard-site { position: absolute; z-index: 1; left: 8px; bottom: 7px; }
+    .fh-bcard-pics { position: absolute; z-index: 1; right: 8px; bottom: 7px; padding: 0 7px; border-radius: 999px; font-size: .68rem;
+      font-weight: 700; color: #fff; background: rgba(0,0,0,.55); }
+    .fh-bcard-body { padding: 8px 10px 10px; }
+    .fh-bcard-where { font-weight: 700; font-size: .88rem; color: var(--bs-emphasis-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .fh-bcard-addr { font-size: .74rem; color: var(--bs-secondary-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .fh-bcard-tiles { display: grid; grid-template-columns: minmax(0, 1.2fr) repeat(3, minmax(0, 1fr)); gap: 4px; margin-top: 8px; }
+    .fh-bcard-tile { min-width: 0; padding: 3px 5px 4px; border-radius: 8px; border: 1px solid var(--bs-border-color);
+      border-top: 2px solid var(--c, var(--fh-violet-soft)); background: color-mix(in srgb, var(--c, transparent) 7%, transparent); }
+    .fh-bcard-tile span { display: block; font-size: .58rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+      color: var(--bs-secondary-color); }
+    .fh-bcard-tile b { display: block; font-size: .8rem; font-weight: 800; color: var(--c, var(--bs-body-color)); white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis; }
+    .fh-bcard-tile small { display: block; font-size: .66rem; color: var(--bs-secondary-color); }
+    .fh-bcard-tile.access b { display: flex; gap: 2px; align-items: baseline; }
+    .fh-bcard-tile.access i { font-style: normal; } .fh-bcard-tile.access em { font-style: normal; font-weight: 400; color: var(--bs-secondary-color); }
+    .fh-bcard-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; align-items: center; }
+    .fh-bcard-chip { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; border-radius: 999px; font-size: .7rem; font-weight: 600;
       border: 1px solid var(--bs-border-color); color: var(--bs-secondary-color); }
-    .fh-card-chip.warn { color: #111; border-color: #f5b800; background: linear-gradient(135deg, #fff27a, #ffd400); }
-    .fh-card-chip.bad { color: var(--fh-bad); border-color: color-mix(in srgb, var(--fh-bad) 50%, transparent); }
-    .fh-card-end { width: 7px; height: 7px; border-radius: 50%; background: #ff9f1a; box-shadow: 0 0 5px #ff9f1a; }
+    .fh-bcard-chip.contract { color: #19b8e6; border-color: color-mix(in srgb, #19b8e6 55%, transparent); background: rgba(25,184,230,.08); }
+    .fh-bcard-chip.yes { color: var(--fh-good); border-color: color-mix(in srgb, var(--fh-good) 50%, transparent); background: rgba(31,157,85,.08); }
+    .fh-bcard-chip.warn { color: #111; border-color: #f5b800; background: linear-gradient(135deg, #fff27a, #ffd400); }
+    .fh-bcard-chip.bad { color: var(--fh-bad); border-color: color-mix(in srgb, var(--fh-bad) 50%, transparent); }
+    .fh-bcard-end { width: 7px; height: 7px; border-radius: 50%; background: #ff9f1a; box-shadow: 0 0 5px #ff9f1a; }
   `],
 })
 export class CandidateBoard {
@@ -134,6 +164,12 @@ export class CandidateBoard {
   protected over = signal<string | null>(null);
   protected tone = statusTone;
   protected kr = fmtKr; protected num = fmtNum; protected score = fmtScore; protected color = scoreColor;
+  /** The table's colours for rent, size and move-in. */
+  protected values = inject(ValueScaleStore);
+  protected idx = indexColour;
+  /** "7 235": the rent without its unit (the tile says kr). */
+  protected rent = (v: number | null | undefined) => (v == null ? '?' : Math.round(v).toLocaleString('sv-SE'));
+  protected int = (v: number | null | undefined) => (v == null ? '' : Math.round(v));
 
   protected columns = computed(() => {
     const vis = this.visible(), term = this.terminal();
