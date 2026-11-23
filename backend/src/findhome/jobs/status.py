@@ -214,9 +214,11 @@ async def chain_status(conn, agent_run_id: str) -> dict | None:
         return None
     try:
         jr = await service.create_run(conn, "listing_status", bundle.config_hash, settings)
-    except JobError as exc:                          # e.g. a status run is already open
-        log.info("status job not chained after %s: %s", agent_run_id, exc)
-        return None
+    except JobError as exc:                          # e.g. a status run is already open on this site: never silent
+        log.warning("status job not chained after %s: %s", agent_run_id, exc)
+        await service.note_on_run(conn, agent_run_id, f"status not started: {exc}")
+        await conn.commit()
+        return {"refused": str(exc)}
     await conn.commit()
     agent = await launcher.start(bundle, "listing_status", service.agent_params(jr), "cli")
     await service.link_agent_run(conn, jr["id"], agent["id"])

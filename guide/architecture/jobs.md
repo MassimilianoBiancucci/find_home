@@ -19,7 +19,7 @@ evidence, the outcome) that can be undone. Types register in
 | Table | Holds |
 |---|---|
 | `jobs` | `key`, `type`, `label`, `settings` (`subset`, `n` per execution, `launcher`, `model`, `chain_after_scan`, `chain_after_details`), `enabled`; seeded by [`013_jobs.sql`](../../backend/migrations/013_jobs.sql), [`017_listing_details_job.sql`](../../backend/migrations/017_listing_details_job.sql) and [`018_ad_status.sql`](../../backend/migrations/018_ad_status.sql) |
-| `job_runs` | one execution: `status` running / ok / partial / error / cancelled, the frozen `settings`, `counts` by outcome, `agent_run_id` |
+| `job_runs` | one execution: `status` running / ok / partial / error / cancelled, the frozen `settings`, `sites` (the subset's sites, `NULL` = every site; [`021_job_sites.sql`](../../backend/migrations/021_job_sites.sql)), `counts` by outcome, `agent_run_id` |
 | `job_items` | one listing of one execution: `state` queued / leased / done / undone / skipped, `before`, `after`, `evidence`, `page_url`, `outcome` changed / unchanged / conflict / skipped / error / gone / unread / translated, `note`, `usage` (the tokens the agent spent on it) |
 
 ## The subset
@@ -35,6 +35,11 @@ chosen sites not listed by the last scan, or whose status was last confirmed mor
 `ad_status.stale_after_days` ago) and `order` (`score_desc`, `newest`, `oldest`). The first `n`
 matches are frozen into `job_items` when the execution starts ([`create_run()`](../../backend/src/findhome/jobs/service.py#L88));
 `POST /api/jobs/{key}/preview` counts the matches before you start.
+
+**One running execution per job and site.** `create_run()` refuses a new execution while one of the same job runs
+on an overlapping set of sites (`job_runs.sites`; no sites means every site), so Qasa's and Samtrygg's details or
+status runs go side by side while a second run on the same site is refused with the site's name. The launcher
+already allows one agent per profile and site, or per job run.
 
 ## An agent execution
 
@@ -60,10 +65,10 @@ sequenceDiagram
 | Step | Code |
 |---|---|
 | Start, launch the agent | [`POST /api/jobs/{key}/run`](../../backend/src/findhome/api/routers/jobs.py) |
-| Next listing, with a lease | [`next_item()`](../../backend/src/findhome/jobs/service.py#L196) |
-| Record the answer through the pet precedence | [`submit()`](../../backend/src/findhome/jobs/service.py#L241), [`set_pet()`](../../backend/src/findhome/db/repo.py) |
-| Close executions whose agent ended early | [`finalize_agent_runs()`](../../backend/src/findhome/jobs/service.py#L146) |
-| Undo one item | [`undo()`](../../backend/src/findhome/jobs/service.py#L279) |
+| Next listing, with a lease | [`next_item()`](../../backend/src/findhome/jobs/service.py#L203) |
+| Record the answer through the pet precedence | [`submit()`](../../backend/src/findhome/jobs/service.py#L248), [`set_pet()`](../../backend/src/findhome/db/repo.py) |
+| Close executions whose agent ended early | [`finalize_agent_runs()`](../../backend/src/findhome/jobs/service.py#L153) |
+| Undo one item | [`undo()`](../../backend/src/findhome/jobs/service.py#L286) |
 | Prompt and profile | [`pet_agent_check.md`](../../.agents/skills/find-home/prompts/pet_agent_check.md), `pet_agent_check` in `config/agent.yaml` |
 
 `submit` requires a quote for yes, no and ask. An answer that ranks below the listing's current source (your own
@@ -100,9 +105,11 @@ sets the source's ad status (`ad_status_of()` in its `scanner.py`: `Home.status`
 the listing still holds the values it wrote.
 
 **The chain.** When a `browser_scan` run's process ends `ok` or `partial`, the launcher starts `listing_details` on
-the passing listings that run saw (`chain_after_scan`, on by default;
-[`chain_after_run()`](../../backend/src/findhome/jobs/details.py#L363)): one agent uses your Chrome at a time, and a
-details run already open covers it later. Nothing starts when no listing matches.
+the passing listings that run saw, on that run's site (`chain_after_scan`, on by default;
+[`chain_after_run()`](../../backend/src/findhome/jobs/details.py#L363)). Nothing starts when no listing matches. A
+step that cannot start (a details run already open on that site) is never only logged: the scan's agent run gets a
+`⚠ details not started: …` line in its summary, shown on the Runs page
+([`note_on_run()`](../../backend/src/findhome/jobs/service.py#L309)); so does a chain that fails.
 
 **Scripted sites.** `listing_details_script` runs in the API process in the background
 ([`run_details_script()`](../../backend/src/findhome/jobs/details.py#L315)): each item's page is read by the site's
@@ -161,7 +168,7 @@ How each status is set, cheapest first:
   page, following redirects, 3 s apart.
 - **The chain**: when a `listing_details` run ends `ok` or `partial`, the launcher starts `listing_status` on the same
   sites (`chain_after_details`, on by default; [`chain_status()`](../../backend/src/findhome/jobs/status.py#L194)).
-  Scan → details → status, one agent in your Chrome at a time.
+  Scan → details → status; a status step that cannot start leaves `⚠ status not started: …` on the details run.
 
 ## Where the code lives
 

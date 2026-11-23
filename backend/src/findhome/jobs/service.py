@@ -86,17 +86,24 @@ async def preview(conn, key: str, config_hash: str, settings: dict | None = None
 
 # ── runs ────────────────────────────────────────────────────
 async def create_run(conn, key: str, config_hash: str, settings: dict | None = None) -> dict:
+    """Freeze the subset into a new execution. Refused while an execution of the same job runs on an overlapping set
+    of sites (no sites = every site), so two sites' runs go side by side."""
     job = await get_job(conn, key)
     if not job["enabled"]:
         raise JobError(f"job '{key}' is disabled")
-    if await _one(conn, "SELECT 1 FROM job_runs WHERE job_key = %s AND status = 'running'", (key,)):
-        raise JobError(f"job '{key}' is already running")
     s = {**job["settings"], **(settings or {})}
     _validate(s, job)
+    sites = sorted(set((s.get("subset") or {}).get("sites") or [])) or None       # None: every site
+    busy = await _one(conn, """SELECT id, sites FROM job_runs WHERE job_key = %s AND status = 'running'
+                               AND (sites IS NULL OR %s::text[] IS NULL OR sites && %s::text[]) LIMIT 1""",
+                      (key, sites, sites))
+    if busy:
+        on = ", ".join(sorted(set(busy["sites"] or []) & set(sites or busy["sites"] or []))) or "every site"
+        raise JobError(f"job '{key}' is already running on {on}")
     sql, params = subset_sql(s.get("subset") or {}, config_hash, int(s.get("n") or 1))
     picked = await _all(conn, sql, params)
-    run = await _one(conn, "INSERT INTO job_runs (job_key, settings, counts) VALUES (%s,%s,%s) RETURNING *",
-                     (key, Jsonb(s), Jsonb({"queued": len(picked)})))
+    run = await _one(conn, "INSERT INTO job_runs (job_key, settings, counts, sites) VALUES (%s,%s,%s,%s) RETURNING *",
+                     (key, Jsonb(s), Jsonb({"queued": len(picked)}), sites))
     for i, r in enumerate(picked):
         await conn.execute("INSERT INTO job_items (job_run_id, listing_id, position) VALUES (%s,%s,%s)",
                            (run["id"], r["id"], i))
@@ -297,3 +304,9 @@ def agent_params(run: dict) -> dict[str, Any]:
     if run["settings"].get("model"):          # the job's chosen model; the profile's default otherwise
         params["model"] = run["settings"]["model"]
     return params
+
+
+async def note_on_run(conn, agent_run_id: str, text: str) -> None:
+    """A warning line on an agent run's summary (shown on the Runs page): e.g. a chained step that could not start."""
+    await conn.execute("UPDATE agent_runs SET summary = coalesce(summary || E'\\n', '') || %s WHERE id = %s",
+                       ("⚠ " + text, agent_run_id))

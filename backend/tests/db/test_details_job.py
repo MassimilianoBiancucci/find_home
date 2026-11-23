@@ -122,7 +122,9 @@ def test_subset_keys_and_the_chain_after_a_browser_scan(client, db_url, monkeypa
     async def go():
         async with await psycopg.AsyncConnection.connect(db_url, row_factory=dict_row) as conn:
             return await details.chain_after_run(conn, scan_run)
-    assert asyncio.run(go()) is None                       # a details run is still open: no second one
+    refused = asyncio.run(go())                            # a details run is still open on every site: refused,
+    assert "already running" in refused["refused"]         # and said on the scan's run (never only logged)
+    assert "⚠ details not started" in _sql(db_url, "SELECT summary FROM agent_runs WHERE id = %s", (scan_run,))[0]["summary"]
     _sql(db_url, "UPDATE job_runs SET status = 'ok' WHERE id = %s", (jr,))
     res = asyncio.run(go())
     assert res and res["items"] == 1 and started[0][0] == "listing_details"

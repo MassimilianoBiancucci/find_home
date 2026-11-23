@@ -87,3 +87,26 @@ def test_agent_protocol_next_submit_undo(client, listings):
     from findhome.core.paths import repo_root
     run_dir = client.get(f"/api/agent-runs/{body['agent']['id']}").json()["run_dir"]
     shutil.rmtree(repo_root() / run_dir, ignore_errors=True)
+
+
+def test_one_running_execution_per_job_and_site(client, listings, db_url):
+    import asyncio
+
+    import psycopg
+    from psycopg.rows import dict_row
+
+    from findhome.api.state import bundle
+    from findhome.jobs.service import JobError, create_run
+
+    async def start(sites):
+        async with await psycopg.AsyncConnection.connect(db_url, row_factory=dict_row) as conn:
+            try:
+                run = await create_run(conn, "listing_details", bundle().config_hash, {"subset": {"sites": sites}})
+                await conn.commit()
+                return run["sites"]
+            except JobError as exc:
+                return str(exc)
+    assert asyncio.run(start(["samtrygg"])) == ["samtrygg"]
+    assert asyncio.run(start(["qasa"])) == ["qasa"]                       # another site: side by side
+    assert "already running on samtrygg" in asyncio.run(start(["samtrygg", "homeq"]))
+    assert "already running" in asyncio.run(start([]))                    # every site overlaps both
