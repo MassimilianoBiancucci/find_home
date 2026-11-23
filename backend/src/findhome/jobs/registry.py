@@ -24,6 +24,12 @@ TYPES: dict[str, JobType] = {
         "The agent opens each chosen listing in your Chrome, finds the exact pet sentence and records yes / no / ask "
         "with the quote (unknown when the page says nothing). Results apply at once; undo per listing.",
         profile="pet_agent_check", max_n=50),
+    "pet_text": JobType(
+        "pet_text", "agent", "Pet policy from the stored descriptions",
+        "The pet wording rules run first on the chosen homes (free). For what they leave unknown, a small model reads "
+        "the descriptions the app already stored, 10 at a time, without a browser, and records yes / no / ask with the "
+        "exact sentence (unknown when the text says nothing). Results apply at once; undo per listing.",
+        profile="pet_text", max_n=200),
     "listing_details": JobType(
         "listing_details", "agent", "Listing details by the agent",
         "The agent opens each chosen listing's page in your Chrome and runs the site's detail_extract.js, which hands "

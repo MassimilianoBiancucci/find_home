@@ -110,3 +110,46 @@ def test_one_running_execution_per_job_and_site(client, listings, db_url):
     assert asyncio.run(start(["qasa"])) == ["qasa"]                       # another site: side by side
     assert "already running on samtrygg" in asyncio.run(start(["samtrygg", "homeq"]))
     assert "already running" in asyncio.run(start([]))                    # every site overlaps both
+
+
+def test_pet_text_rules_first_then_batches_of_stored_text(client, db_url, monkeypatch):
+    from findhome.agentrun import launcher
+
+    res = client.post("/api/ingest/listings", json={"listings": [
+        _listing("11", "Katter är välkomna."),           # the keyword rules decide it: yes
+        _listing("12", "Kan fungera för den med en katt, prata med värden först."),
+        _listing("13", "Ljus trea med balkong."),
+        _listing("14"),                                  # no stored text: not taken
+    ]}).json()
+    sids = [i["short_id"] for i in res["items"]]
+    import psycopg
+
+    with psycopg.connect(db_url, autocommit=True) as c:           # make the rules' answer reach only now
+        c.execute("UPDATE listings SET pet_status = 'unknown', pet_source = NULL, pet_evidence = NULL "
+                  "WHERE short_id = ANY(%s)", (sids,))
+    started = []
+
+    async def fake_start(_b, profile, params, kind):
+        started.append(profile)
+        return {"id": "00000000-0000-0000-0000-00000000abcd", "status": "running"}
+    monkeypatch.setattr(launcher, "start", fake_start)
+    monkeypatch.setattr("findhome.jobs.service.link_agent_run", lambda *a: _noop())
+    subset = {"short_ids": sids, "pet_status": ["unknown"], "has_description": True}
+    pre = client.post("/api/jobs/pet_text/preview", json={"settings": {"subset": subset}}).json()
+    assert pre["count"] == 3                                                  # the one without text is left out
+    run = client.post("/api/jobs/pet_text/run", json={"settings": {"subset": subset}}).json()["run"]
+    assert started == ["pet_text"] and _pet(client, sids[0]) == ("yes", "keywords")
+    batch = client.post(f"/api/job-runs/{run['id']}/next?batch=10").json()["items"]
+    assert {b["short_id"] for b in batch} == set(sids[1:3])                   # the rules' answer is not handed out
+    assert all("description" in b for b in batch) and any("katt" in b["description"] for b in batch)
+    no_quote = client.post(f"/api/job-runs/{run['id']}/submit", json={"short_id": sids[1], "pet": "ask"})
+    assert no_quote.status_code == 422
+    assert client.post(f"/api/job-runs/{run['id']}/submit", json={
+        "short_id": sids[1], "pet": "ask", "evidence": "Kan fungera för den med en katt, prata med värden först."}).status_code == 200
+    assert client.post(f"/api/job-runs/{run['id']}/submit", json={"short_id": sids[2], "pet": "unknown"}).status_code == 200
+    assert client.post(f"/api/job-runs/{run['id']}/next?batch=10").json()["items"] == []
+    assert _pet(client, sids[1]) == ("ask", "agent")
+
+
+async def _noop():
+    return None

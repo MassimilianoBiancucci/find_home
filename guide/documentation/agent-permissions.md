@@ -29,6 +29,9 @@ the Claude desktop browser, or Playwright).
 
 ## Browser agent from the app (`browser_scan`, `site_onboarding`, `pet_agent_check`, `listing_details`)
 
+The `pet_text` profile is the same without the browser: no `--chrome`, and only `Read` plus
+`scripts/findhome run attach|close` and `jobs next|submit` (it reads the descriptions the app hands it).
+
 These profiles in `config/agent.yaml` drive **your** Chrome through the Claude in Chrome extension. Each grants
 its permissions on its own command line, so they affect only that run:
 

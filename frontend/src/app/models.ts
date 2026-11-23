@@ -205,6 +205,8 @@ export interface JobSubset {
   min_score?: number | null;
   /** Some of the minutes to your points are still estimates. */
   reach_estimated?: boolean;
+  /** A stored description to read (pet_text). */
+  has_description?: boolean;
 }
 export interface JobSettings { subset: JobSubset; n: number; launcher?: Launcher; /** Agent jobs: model alias (haiku | sonnet | opus); the profile's default when unset. */ model?: string; }
 export interface JobRunBrief { id: string; status: string; counts: Record<string, number>; started_at: string; finished_at?: string | null; agent_run_id?: string | null; }

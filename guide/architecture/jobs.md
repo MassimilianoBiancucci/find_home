@@ -8,6 +8,7 @@ evidence, the outcome) that can be undone. Types register in
 | Job | Kind | What it does |
 |---|---|---|
 | `pet_keywords` | in-app | re-runs the pet wording rules ([config_and_locations.md](pets.md)) on the subset, e.g. after `config/pet_rules.yaml` changed; never above the agent, the site or you, never resolves a conflict |
+| `pet_text` | agent | the passing homes whose pet policy is `unknown` and that have a stored description: the keyword rules first (free), then a small model (Haiku) reads the stored descriptions 10 at a time, no browser, and records yes / no / ask with the sentence ([below](#the-pet-check-on-stored-descriptions)) |
 | `pet_agent_check` | agent | the agent opens each listing in your Chrome, finds the exact pet sentence and records yes / no / ask with the quote (unknown when the page says nothing); results apply at once |
 | `listing_details` | agent | browser sites: the agent opens each listing's own page; the site's `detail_extract.js` hands the page's data to the app, and the agent adds only what is still missing from the free text, each value with its quote (below) |
 | `listing_details_script` | in-app | scripted sites (Bostadsförmedlingen): reads each listing's page again with the scanner's `enrich`, in the background, 3 s apart, no tokens |
@@ -68,10 +69,10 @@ sequenceDiagram
 | Step | Code |
 |---|---|
 | Start, launch the agent | [`POST /api/jobs/{key}/run`](../../backend/src/findhome/api/routers/jobs.py) |
-| Next listing, with a lease | [`next_item()`](../../backend/src/findhome/jobs/service.py#L219) |
-| Record the answer through the pet precedence | [`submit()`](../../backend/src/findhome/jobs/service.py#L264), [`set_pet()`](../../backend/src/findhome/db/repo.py) |
+| Next listing, with a lease | [`next_item()`](../../backend/src/findhome/jobs/service.py#L257) |
+| Record the answer through the pet precedence | [`submit()`](../../backend/src/findhome/jobs/service.py#L306), [`set_pet()`](../../backend/src/findhome/db/repo.py) |
 | Close executions whose agent ended early | [`finalize_agent_runs()`](../../backend/src/findhome/jobs/service.py#L169) |
-| Undo one item | [`undo()`](../../backend/src/findhome/jobs/service.py#L302) |
+| Undo one item | [`undo()`](../../backend/src/findhome/jobs/service.py#L344) |
 | Prompt and profile | [`pet_agent_check.md`](../../.agents/skills/find-home/prompts/pet_agent_check.md), `pet_agent_check` in `config/agent.yaml` |
 
 `submit` requires a quote for yes, no and ask. An answer that ranks below the listing's current source (your own
@@ -83,6 +84,22 @@ process, exactly as the run drawer's Cancel does, and refuses that run's later `
 409), or when its agent run ends
 first (`partial` with listings left, `error` when the agent failed). The agent run appears on the Runs page with
 the job run nested under it.
+
+## The pet check on stored descriptions
+
+The details jobs store a listing's description in full (`description_excerpt`, up to 10 000 characters), so most pet
+answers need no page: `pet_text` reads that text. When it starts ([`POST /api/jobs/pet_text/run`](../../backend/src/findhome/api/routers/jobs.py)),
+[`keywords_first()`](../../backend/src/findhome/jobs/service.py#L219) runs the wording rules on every queued item
+and closes the ones they decide (note "keyword rules"); the agent (profile `pet_text`, Haiku by default, only
+`findhome run|jobs` commands, no browser) gets the rest with `findhome jobs next <job_run> --batch 10`
+([`next_batch()`](../../backend/src/findhome/jobs/service.py#L245): up to 10 leased items, each with its title and
+description), and submits each with `jobs submit … --pet … --evidence "<sentence>"` as above. Its default subset:
+passing, `pet_status` unknown, `has_description`, not checked in 30 days, best first
+([`023_pet_text_job.sql`](../../backend/migrations/023_pet_text_job.sql)). Prompt:
+[`pet_text.md`](../../.agents/skills/find-home/prompts/pet_text.md).
+
+`pet_agent_check` stays a manual job for what the stored text cannot answer: a home without a stored description,
+or whose page or a document may state the policy (only that job opens the page).
 
 ## The details jobs
 
@@ -112,7 +129,7 @@ the passing listings that run saw, on that run's site (`chain_after_scan`, on by
 [`chain_after_run()`](../../backend/src/findhome/jobs/details.py#L363)). Nothing starts when no listing matches. A
 step that cannot start (a details run already open on that site) is never only logged: the scan's agent run gets a
 `⚠ details not started: …` line in its summary, shown on the Runs page
-([`note_on_run()`](../../backend/src/findhome/jobs/service.py#L325)); so does a chain that fails.
+([`note_on_run()`](../../backend/src/findhome/jobs/service.py#L367)); so does a chain that fails.
 
 **Scripted sites.** `listing_details_script` runs in the API process in the background
 ([`run_details_script()`](../../backend/src/findhome/jobs/details.py#L315)): each item's page is read by the site's

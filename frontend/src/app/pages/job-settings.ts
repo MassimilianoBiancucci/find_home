@@ -90,6 +90,11 @@ export const parseIds = (t: string) => t.split(/[\s,;]+/).map((x) => x.trim().to
         <input id="js-hard" class="form-check-input" type="checkbox" [ngModel]="!!sub.passes_hard_filters" (ngModelChange)="set('passes_hard_filters', $event)" />
         <label class="form-check-label small" for="js-hard">passes the hard filters</label></div></div>
   </div>
+  @if (j.type === 'pet_text') {
+    <div class="form-check form-switch mb-2">
+      <input id="js-desc" class="form-check-input" type="checkbox" [ngModel]="!!sub.has_description" (ngModelChange)="set('has_description', $event)" />
+      <label class="form-check-label small" for="js-desc">has a stored description (the only text this job reads)</label></div>
+  }
   @if (j.type === 'routes_exact') {
     <div class="row g-2">
       <div class="col-6 fh-field"><label for="js-min">Score at least</label>

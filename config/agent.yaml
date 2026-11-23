@@ -57,6 +57,32 @@ profiles:
     launchers: [cli, vscode]
     timeout_min: 40
     env_passthrough: [PATH, HOME, USER, LOGNAME, TMPDIR, LANG]
+  pet_text:
+    label: Agent - pet policy from stored descriptions (job, no browser)
+    kind: job
+    command: claude
+    prompt: >-
+      Use the find-home skill: follow .agents/skills/find-home/prompts/pet_text.md exactly,
+      with job_run={job_run} n={n} run={run_id}.
+    params:
+      job_run: {type: job_run, required: true}
+      n: {type: int, min: 1, max: 200, default: 50}
+      model: {type: choice, choices: [haiku, sonnet, opus], default: haiku, label: Model}
+    allowed_tools:
+      - Read
+      - Bash(scripts/findhome run attach:*)
+      - Bash(scripts/findhome run close:*)
+      - Bash(scripts/findhome jobs next:*)
+      - Bash(scripts/findhome jobs submit:*)
+    max_turns: 8
+    turns_per: {param: n, turns: 2}
+    args: ["-p", "{prompt}", "--model", "{model}", "--strict-mcp-config", "--session-id", "{session_id}",
+           "-n", "findhome-{profile}-{run_short}",
+           "--permission-mode", "dontAsk", "--allowedTools", "{allowed_tools}", "--max-turns", "{max_turns}",
+           "--output-format", "stream-json", "--verbose"]
+    launchers: [cli, vscode]
+    timeout_min: 30
+    env_passthrough: [PATH, HOME, USER, LOGNAME, TMPDIR, LANG]
   listing_details:
     label: Browser agent - read listing pages (details job)
     kind: job

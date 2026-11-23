@@ -404,8 +404,19 @@ def jobs_list():
 
 
 @jobs_app.command("next")
-def jobs_next(job_run: str = typer.Argument(..., help="The job run id from your prompt (job_run=<id>)")):
+def jobs_next(job_run: str = typer.Argument(..., help="The job run id from your prompt (job_run=<id>)"),
+              batch: Optional[int] = typer.Option(None, "--batch", help="Up to N listings at once (pet_text: each "
+                                                                         "with its stored description)")):
     """The next listing of a job run for you to check (nothing left → 'done')."""
+    if batch:
+        items = _api().post(f"/api/job-runs/{job_run}/next?batch={int(batch)}")["items"]
+        if not items:
+            _out({"items": []}, "done: no listing left in this job run")
+            return
+        _out({"items": items}, "\n\n".join(
+            f"=== {it['short_id']}  {it['title'] or ''} · {it['area'] or ''}\n{it.get('description') or '(no text)'}"
+            for it in items) + f"\n\n{items[-1]['left_after_this']} more after these")
+        return
     item = _api().post(f"/api/job-runs/{job_run}/next")["item"]
     if not item:
         _out({"item": None}, "done: no listing left in this job run")

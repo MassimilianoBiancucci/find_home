@@ -101,6 +101,11 @@ async def job_run(key: str, body: RunIn, conn=Depends(get_conn)):
         return {"run": run, "note": "asking ResRobot for the routes in the background"}
     if run["kind"] == "inapp":
         return {"run": await service.run_keywords(conn, run["id"])}
+    decided = await service.keywords_first(conn, run["id"]) if run["job_key"] == "pet_text" else 0
+    left = run["counts"].get("queued", 0) - decided
+    if not left:
+        return {"run": await service._close_run(conn, run["id"], "ok"),
+                "note": f"the keyword rules decided {decided}" if decided else "no listing matches the subset"}
     if not run["counts"].get("queued"):
         return {"run": await service._close_run(conn, run["id"], "ok"), "note": "no listing matches the subset"}
     await conn.commit()                                  # the agent reads the queue through the API
@@ -144,9 +149,12 @@ async def _refuse_cancelled(conn, job_run_id: str) -> None:
 
 
 @router.post("/job-runs/{run_id}/next")
-async def job_next(run_id: str, conn=Depends(get_conn)):
+async def job_next(run_id: str, batch: int | None = None, conn=Depends(get_conn)):
+    """The next listing to check; with `batch`, up to that many at once (`items`)."""
     await _refuse_cancelled(conn, run_id)
     try:
+        if batch:
+            return {"items": await service.next_batch(conn, run_id, batch)}
         return {"item": await service.next_item(conn, run_id)}
     except JobError as exc:
         raise _err(exc) from exc

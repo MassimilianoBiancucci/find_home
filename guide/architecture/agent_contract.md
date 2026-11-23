@@ -36,7 +36,7 @@ Listings are referred to by `short_id` (`L-` + 4 characters without ambiguous le
 |---|---|---|
 | Listings (`ListingIn` list) | `POST /api/ingest/listings` (`run` groups calls into one scan run per site) | `findhome ingest listings -f file.json [--source agent_browser] [--parser <slug>] [--run <id>]` |
 | Evaluations (`EvaluationIn` list) | `POST /api/ingest/evaluations` | `findhome ingest evaluations -f file.json` |
-| Pet check of a job's listing | `POST /api/job-runs/{id}/next`, `POST /api/job-runs/{id}/submit` | `findhome jobs next <job_run>`, `findhome jobs submit <job_run> <short_id> --pet … --evidence "…"` |
+| Pet check of a job's listing | `POST /api/job-runs/{id}/next` (`?batch=N`: up to N at once, `items`), `POST /api/job-runs/{id}/submit` | `findhome jobs next <job_run> [--batch N]`, `findhome jobs submit <job_run> <short_id> --pet … --evidence "…"` |
 | Status | `POST /api/listings/{id}/status` (statuses from `tags.yaml`) | `findhome listings status` |
 | Feedback | `POST /api/listings/{id}/feedback` (tags must exist in `tags.yaml`) | `findhome listings feedback` |
 | Config | YAML files directly, then `findhome config validate`; the UI uses `PATCH`/`PUT /api/config/{name}` | — |

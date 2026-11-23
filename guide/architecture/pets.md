@@ -74,5 +74,5 @@ means adding a pack, not code; the corpus test keeps false positives at zero.
 | Detection | [`pets/detect.py`](../../backend/src/findhome/pets/detect.py) |
 | Precedence, ingest candidate | [`pets/apply.py`](../../backend/src/findhome/pets/apply.py) |
 | Storage | [`012_pets.sql`](../../backend/migrations/012_pets.sql) |
-| Re-checking subsets | [jobs.md](jobs.md) (`pet_keywords`, `pet_agent_check`) |
+| Re-checking subsets | [jobs.md](jobs.md) (`pet_keywords`, `pet_text` on the stored descriptions, `pet_agent_check` on the page) |
 | Tests | [`tests/unit/test_pets.py`](../../backend/tests/unit/test_pets.py) (corpus), [`tests/db/test_pets_db.py`](../../backend/tests/db/test_pets_db.py) |
