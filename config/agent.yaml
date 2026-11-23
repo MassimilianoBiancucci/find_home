@@ -20,10 +20,18 @@ prices:
 # Candidates list marks their rows with a clock icon.
 ad_status:
   stale_after_days: 7
-pipeline:                     # defaults of the update steps
+# The update pipeline of each site (scan → details → pets → status → analysis → routes → score, fixed order): these are
+# the steps' defaults; a site's own `pipeline:` in sites/<slug>/site.yaml turns steps off or changes their settings.
+# The scan, details and status methods default to what the site allows (script when it may be read by script).
+pipeline:
   defaults:
-    routes:
-      min_score: 0.70           # exact routes to your points (ResRobot) for homes scoring at or above this
+    scan:     {on: true, model: sonnet}                           # browser: pages default to the site's default_pages
+    details:  {on: true, model: sonnet, n: 40, refresh_days: 15}  # new or missing data; again only after refresh_days
+    pets:     {on: true, model: haiku, n: 50}                     # stored descriptions, no browser
+    status:   {on: true, model: sonnet, n: 30}                    # due ads: not listed by the scan, or stale
+    analysis: {on: true}                                          # passing homes: house analysis (local), then scores
+    routes:   {on: true, min_score: 0.70}                         # exact routes to your points (ResRobot) at or above
+    score:    {on: true}
 profiles:
   pet_agent_check:
     label: Browser agent - check pet policies (job)

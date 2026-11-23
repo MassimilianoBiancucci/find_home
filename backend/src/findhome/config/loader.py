@@ -269,6 +269,11 @@ def load_all(config_dir: Path | None = None, sites_dir: Path | None = None) -> C
         raise ConfigError(errors)
     parsed = {name: model.model_validate(_jsonable(raw[name])) for name, model in CONFIG_FILES.items()}
     sites = {slug: m.SiteConfig.model_validate(_jsonable(d)) for slug, d in raw_sites.items()}
+    from findhome.pipeline.config import pipeline_errors
+
+    errors += pipeline_errors(parsed["agent"], sites)
+    if errors:
+        raise ConfigError(errors)
     return ConfigBundle(
         **parsed,
         sites=sites,

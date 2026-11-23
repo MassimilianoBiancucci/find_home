@@ -95,13 +95,8 @@ def test_gone_translated_and_quoted_free_text(client, db_url):
     assert client.get(f"/api/listings/{sid}").json()["listing"]["attributes"]["details_checked_at"]   # read: not again
 
 
-def test_subset_keys_and_the_chain_after_a_browser_scan(client, db_url, monkeypatch):
-    import asyncio
-
-    from findhome.agentrun import launcher
-    from findhome.jobs import details
-
-    sid, _run, jr = _setup(client, db_url)
+def test_the_agent_run_subset_takes_what_a_browser_scan_saw(client, db_url):
+    sid, _run, _jr = _setup(client, db_url)
     scan_run = str(uuid.uuid4())
     _sql(db_url, """INSERT INTO agent_runs (id, profile, command, run_dir, started_by, launcher, kind, status, site_slug)
                     VALUES (%s, 'browser_scan', 'claude', 'runs/fictional', 'app', 'cli', 'scan', 'ok', 'samtrygg')""",
@@ -109,28 +104,12 @@ def test_subset_keys_and_the_chain_after_a_browser_scan(client, db_url, monkeypa
     sr = _sql(db_url, """INSERT INTO scan_runs (site_slug, method, trigger, agent_run_id) VALUES
                          ('samtrygg', 'agent_browser', 'agent', %s) RETURNING id""", (scan_run,))[0]["id"]
     _sql(db_url, "UPDATE listing_sources SET scan_run_id = %s", (sr,))
-    started = []
-
-    async def fake_start(_bundle, profile, params, launcher_kind):
-        started.append((profile, params))
-        rid = str(uuid.uuid4())
-        _sql(db_url, """INSERT INTO agent_runs (id, profile, command, run_dir, started_by, launcher, kind, status)
-                        VALUES (%s, %s, 'claude', 'runs/fictional', 'app', 'cli', 'job', 'running')""", (rid, profile))
-        return {"id": rid}
-    monkeypatch.setattr(launcher, "start", fake_start)
-
-    async def go():
-        async with await psycopg.AsyncConnection.connect(db_url, row_factory=dict_row) as conn:
-            return await details.chain_after_run(conn, scan_run)
-    refused = asyncio.run(go())                            # a details run is still open on every site: refused,
-    assert "already running" in refused["refused"]         # and said on the scan's run (never only logged)
-    assert "⚠ details not started" in _sql(db_url, "SELECT summary FROM agent_runs WHERE id = %s", (scan_run,))[0]["summary"]
-    _sql(db_url, "UPDATE job_runs SET status = 'ok' WHERE id = %s", (jr,))
-    res = asyncio.run(go())
-    assert res and res["items"] == 1 and started[0][0] == "listing_details"
-    items = _sql(db_url, """SELECT l.short_id FROM job_items i JOIN listings l ON l.id = i.listing_id
-                            WHERE i.job_run_id = %s""", (res["job_run"],))
-    assert [r["short_id"] for r in items] == [sid]
+    pre = client.post("/api/jobs/listing_details/preview",
+                      json={"settings": {"subset": {"agent_run": scan_run, "sites": ["samtrygg"]}}}).json()
+    assert [r["short_id"] for r in pre["items"]] == [sid]
+    other = client.post("/api/jobs/listing_details/preview",
+                        json={"settings": {"subset": {"agent_run": str(uuid.uuid4())}}}).json()
+    assert other["count"] == 0
 
 
 def test_urls_redacted_by_the_browser_tool_never_shrink_the_gallery(client, db_url):

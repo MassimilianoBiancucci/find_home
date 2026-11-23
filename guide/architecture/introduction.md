@@ -64,7 +64,9 @@ outcomes; [`018_ad_status.sql`](../../backend/migrations/018_ad_status.sql) the 
 Candidates columns and views); [`021_job_sites.sql`](../../backend/migrations/021_job_sites.sql) a job run's sites
 (`job_runs.sites`, one running execution per job and site, [jobs.md](jobs.md#tables));
 [`022_routes_exact_job.sql`](../../backend/migrations/022_routes_exact_job.sql) the exact routes job;
-[`023_pet_text_job.sql`](../../backend/migrations/023_pet_text_job.sql) the pet check on stored descriptions.
+[`023_pet_text_job.sql`](../../backend/migrations/023_pet_text_job.sql) the pet check on stored descriptions;
+[`024_pipeline_runs.sql`](../../backend/migrations/024_pipeline_runs.sql) the update pipelines (`pipeline_runs`, a
+`pipeline_run_id` on scan, agent and job runs; [pipeline.md](pipeline.md)).
 [`db/migrate.py`](../../backend/src/findhome/db/migrate.py) applies the SQL files in order and refuses edited ones.
 
 **Config.** YAML under [`config/`](../../config/README.md) and [`sites/`](../../sites/README.md), described in

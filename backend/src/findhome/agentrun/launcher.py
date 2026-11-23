@@ -362,20 +362,6 @@ async def _finish(run_id: str, status: str, exit_code: int | None, result: dict 
                 await conn.execute("UPDATE agent_runs SET summary = coalesce(summary || E'\\n', '') || %s WHERE id = %s",
                                    ("⚠ " + "; ".join(warnings), run_id))
                 await conn.commit()
-        if status in ("ok", "partial"):              # scan → details job → status job (one agent at a time)
-            from findhome.jobs.details import chain_after_run
-            from findhome.jobs.status import chain_status
-
-            for chain in (chain_after_run, chain_status):   # each starts only after its own profile
-                try:
-                    await chain(conn, run_id)
-                except Exception as exc:  # noqa: BLE001 - the run is done whatever the chain does; say so on it
-                    log.warning("%s after %s failed: %s", chain.__name__, run_id, exc)
-                    await conn.rollback()
-                    from findhome.jobs.service import note_on_run
-
-                    await note_on_run(conn, run_id, f"{chain.__name__} failed: {exc}")
-                    await conn.commit()
 
 
 async def cancel_run(run_id: str) -> dict[str, Any]:

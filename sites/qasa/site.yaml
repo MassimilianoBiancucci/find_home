@@ -18,6 +18,14 @@ brand: {logo: null, colour: "#0b6e4f"}
 scan:
   script: {enabled: false, reason: "qasa.com answers scripted requests with 429 (Vercel bot checkpoint)"}
   browser: {enabled: true, extractor: extract.js, default_pages: 20, max_pages: 20}
+pipeline:                       # the update (findhome update <site>); unset settings: agent.yaml pipeline.defaults
+  scan:     {on: true, method: browser, pages: 20}
+  details:  {on: true, method: agent, n: 40, refresh_days: 15}
+  pets:     {on: true}
+  status:   {on: true, method: agent, n: 30}
+  analysis: {on: true}
+  routes:   {on: true, min_score: 0.70}
+  score:    {on: true}
 platforms: {dotcom: qasa, blocket: blocket-bostad, homeq: homeq}
 risk_note: >-
   robots.txt disallows the filtered find-home URLs and Qasa's terms prohibit systematic collection.

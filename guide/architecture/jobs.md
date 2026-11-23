@@ -20,7 +20,7 @@ evidence, the outcome) that can be undone. Types register in
 
 | Table | Holds |
 |---|---|
-| `jobs` | `key`, `type`, `label`, `settings` (`subset`, `n` per execution, `launcher`, `model`, `chain_after_scan`, `chain_after_details`), `enabled`; seeded by [`013_jobs.sql`](../../backend/migrations/013_jobs.sql), [`017_listing_details_job.sql`](../../backend/migrations/017_listing_details_job.sql) and [`018_ad_status.sql`](../../backend/migrations/018_ad_status.sql) |
+| `jobs` | `key`, `type`, `label`, `settings` (`subset`, `n` per execution, `launcher`, `model`), `enabled`; seeded by [`013_jobs.sql`](../../backend/migrations/013_jobs.sql), [`017_listing_details_job.sql`](../../backend/migrations/017_listing_details_job.sql) and [`018_ad_status.sql`](../../backend/migrations/018_ad_status.sql) |
 | `job_runs` | one execution: `status` running / ok / partial / error / cancelled, the frozen `settings`, `sites` (the subset's sites, `NULL` = every site; [`021_job_sites.sql`](../../backend/migrations/021_job_sites.sql)), `counts` by outcome, `agent_run_id` |
 | `job_items` | one listing of one execution: `state` queued / leased / done / undone / skipped, `before`, `after`, `evidence`, `page_url`, `outcome` changed / unchanged / conflict / skipped / error / gone / unread / translated, `note`, `usage` (the tokens the agent spent on it) |
 
@@ -124,12 +124,8 @@ sets the source's ad status (`ad_status_of()` in its `scanner.py`: `Home.status`
 ([`undo_details()`](../../backend/src/findhome/jobs/details.py#L281)) puts back the fields an item changed, only while
 the listing still holds the values it wrote.
 
-**The chain.** When a `browser_scan` run's process ends `ok` or `partial`, the launcher starts `listing_details` on
-the passing listings that run saw, on that run's site (`chain_after_scan`, on by default;
-[`chain_after_run()`](../../backend/src/findhome/jobs/details.py#L363)). Nothing starts when no listing matches. A
-step that cannot start (a details run already open on that site) is never only logged: the scan's agent run gets a
-`⚠ details not started: …` line in its summary, shown on the Runs page
-([`note_on_run()`](../../backend/src/findhome/jobs/service.py#L367)); so does a chain that fails.
+**In an update.** The pipeline's details step starts this job on its site's passing homes that are new or miss data
+([pipeline.md](pipeline.md)); a manual browser scan chains nothing.
 
 **Scripted sites.** `listing_details_script` runs in the API process in the background
 ([`run_details_script()`](../../backend/src/findhome/jobs/details.py#L315)): each item's page is read by the site's
@@ -166,7 +162,7 @@ stateDiagram-v2
 ```
 
 How each status is set, cheapest first:
-- **Scans, free** ([`feed_status()`](../../backend/src/findhome/scanning/runner.py#L249)): every source a scan lists is
+- **Scans, free** ([`feed_status()`](../../backend/src/findhome/scanning/runner.py#L251)): every source a scan lists is
   `open`. A site whose scanner reads the whole region in one response (Bostadsförmedlingen: `scanner.feed_ids`) and
   whose `site.yaml` sets `ad_status.feed_complete_min` closes its open or unknown sources missing from a complete
   feed (`feed_missing_status`, `applications_closed`); a feed with errors or fewer ads than the minimum closes
@@ -186,9 +182,8 @@ How each status is set, cheapest first:
 - **`listing_status_script` (in-app)**: [`page_status()`](../../backend/src/findhome/jobs/status.py#L122) applies the
   site's `ad_status` rules (`removed_url`, `box_selector` + `box` prefixes, a deadline in the past) to the listing
   page, following redirects, 3 s apart.
-- **The chain**: when a `listing_details` run ends `ok` or `partial`, the launcher starts `listing_status` on the same
-  sites (`chain_after_details`, on by default; [`chain_status()`](../../backend/src/findhome/jobs/status.py#L194)).
-  Scan → details → status; a status step that cannot start leaves `⚠ status not started: …` on the details run.
+- **In an update**: the pipeline's status step starts `listing_status` (or the script) on its site, with this
+  job's subset ([pipeline.md](pipeline.md)).
 
 ## Exact routes for the best homes
 
@@ -214,8 +209,8 @@ above the threshold with its routes still to compute (`GET .../location` → `ro
 | Types | [`jobs/registry.py`](../../backend/src/findhome/jobs/registry.py) |
 | Subset filter | [`jobs/subset.py`](../../backend/src/findhome/jobs/subset.py) |
 | Executions, agent protocol, undo | [`jobs/service.py`](../../backend/src/findhome/jobs/service.py) |
-| Details jobs: page posts, free-text values, undo, the chain | [`jobs/details.py`](../../backend/src/findhome/jobs/details.py) |
-| Status jobs: page posts, the page rules, undo, the chain | [`jobs/status.py`](../../backend/src/findhome/jobs/status.py) |
+| Details jobs: page posts, free-text values, undo | [`jobs/details.py`](../../backend/src/findhome/jobs/details.py) |
+| Status jobs: page posts, the page rules, undo | [`jobs/status.py`](../../backend/src/findhome/jobs/status.py) |
 | Ad status storage and the open rule | [`db/repo.py`](../../backend/src/findhome/db/repo.py) (`set_ad_status`, `mark_seen_open`, `close_missing`) |
 | Exact routes: the step and its job | [`routes_exact.py`](../../backend/src/findhome/routes_exact.py) |
 | API | [`api/routers/jobs.py`](../../backend/src/findhome/api/routers/jobs.py) |

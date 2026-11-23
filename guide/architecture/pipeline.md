@@ -1,0 +1,126 @@
+# Architecture: the update pipeline
+
+An **update** brings one site up to date: find its new and changed listings, read their pages, decide their pet
+policy, check which ads closed, measure the homes, compute exact routes for the best ones and score everything. Each
+site has its own **pipeline**, a fixed sequence of seven steps declared in its `site.yaml`. A step can be turned off
+and has its own settings; the order never changes. The pipeline runs on demand only (`POST /api/sites/{slug}/update`,
+`findhome update <site>`), supervised by the API process, one pipeline at a time per site. See
+[introduction.md](introduction.md) for the components and [jobs.md](jobs.md) for the jobs the steps start.
+
+```mermaid
+flowchart LR
+  S[scan] --> D[details] --> P[pets] --> T[status] --> A[analysis] --> R[routes ≥ min_score] --> C[score]
+```
+
+## The pipeline in `site.yaml`
+
+```yaml
+pipeline:
+  scan:     {on: true, method: browser, pages: 20}
+  details:  {on: true, method: agent, n: 40, refresh_days: 15}
+  pets:     {on: true}
+  status:   {on: true, method: agent, n: 30}
+  analysis: {on: true}
+  routes:   {on: true, min_score: 0.70}
+  score:    {on: true}
+```
+
+A step's settings are `config/agent.yaml` `pipeline.defaults`, overridden key by key by the site's `pipeline:`
+([`site_pipeline()`](../../backend/src/findhome/pipeline/config.py#L30)). The `scan`, `details` and `status` methods
+default to what the site allows: `script` where the site may be read by script (`SiteConfig.script_scan()`), else the
+browser agent; a browser scan's `pages` default to the site's `scan.browser.default_pages`. The site schema
+([`site.schema.json`](../../config/schemas/site.schema.json)) refuses an unknown step or key, and the loader refuses a
+method the site does not allow and a pipeline on an origin-only site
+([`pipeline_errors()`](../../backend/src/findhome/pipeline/config.py#L44)). Bostadsförmedlingen's status step is off:
+its complete feed closes missing ads at every scan.
+
+| Step | What it does | Runs | Costs |
+|---|---|---|---|
+| `scan` | `script`: the scripted scan, which also reads the new passing homes' pages; `browser`: the `browser_scan` agent in your Chrome, `pages` result pages, `model` | a scan run, or an agent run (its scan run gets the pipeline id after it) | requests, or tokens |
+| `details` | the site's passing homes that are new or miss data (`missing_fields`), read again only when their last read is `refresh_days` old; never homes you rejected | `listing_details` (agent) or `listing_details_script` | tokens, or requests |
+| `pets` | `pet_text` on the site's passing homes still `unknown` with a stored description: the keyword rules first, the agent for the rest | `pet_text` | tokens (small model) |
+| `status` | the status job's own subset (due ads: not listed by the last scan, or stale) on the site | `listing_status` (agent) or `listing_status_script` | tokens, or requests |
+| `analysis` | the pipeline's listings: coordinates, the house analysis of the passing ones, then their scores ([`refresh_rows()`](../../backend/src/findhome/rescore.py#L125)) | in the app | free |
+| `routes` | exact routes to your points for the pipeline's homes scoring ≥ `min_score`, then their new scores ([`compute_routes()`](../../backend/src/findhome/routes_exact.py#L57)) | in the app | ResRobot calls |
+| `score` | every listing of the pipeline scored under the current config | in the app | free |
+
+A job step takes the job's own settings (its subset, order, launcher) with the step's overrides: `sites` is always the
+pipeline's site, `n` and `model` come from the step ([`_job_run()`](../../backend/src/findhome/pipeline/steps.py#L12)).
+**The pipeline's listings** are the site's listings seen by its scan or changed since the pipeline started
+([`listings()`](../../backend/src/findhome/pipeline/supervisor.py#L231)).
+
+## Running it
+
+```mermaid
+sequenceDiagram
+  participant UI as Sites page / CLI
+  participant API as /api/sites/{slug}/update
+  participant SV as supervisor (task)
+  participant ST as step
+  participant DB as pipeline_runs
+  UI->>API: POST update
+  API->>DB: insert running (one per site, else 409)
+  API->>SV: start the task
+  loop each enabled step, in order
+    SV->>DB: steps.<step> running
+    SV->>ST: run the step (settings)
+    ST->>ST: start its run (pipeline id on it), wait for its end
+    ST-->>SV: counts, run ids, cost or StepFailed
+    SV->>DB: steps.<step> done / skipped / failed
+  end
+  SV->>DB: ok / partial / failed / cancelled, reason
+```
+
+| Step | Code |
+|---|---|
+| Start, one at a time per site | [`start()`](../../backend/src/findhome/pipeline/supervisor.py#L84) |
+| The steps in order, the failure rule | [`run()`](../../backend/src/findhome/pipeline/supervisor.py#L113) |
+| Each step | [`steps.py`](../../backend/src/findhome/pipeline/steps.py) (`STEP_FNS`) |
+| Wait for an agent step, stuck detection | [`wait_agent()`](../../backend/src/findhome/pipeline/supervisor.py#L199) |
+| The pipeline id on a run | [`link()`](../../backend/src/findhome/pipeline/supervisor.py#L71) |
+| Cancel | [`cancel()`](../../backend/src/findhome/pipeline/supervisor.py#L158) |
+| A run left by a previous process | [`reconcile_stale()`](../../backend/src/findhome/pipeline/supervisor.py#L187) |
+
+- **Agent steps** start their agent through the launcher (CLI launcher), then wait for its run to end, looking every
+  3 s. The launcher's follower and the watchdog ([agent_contract.md](agent_contract.md#runs)) mark the agent run;
+  `ok` and `partial` count as done (`partial` makes the pipeline `partial`), anything else fails the step with the
+  run's status and summary. A run that has not ended 10 minutes after its profile's `timeout_min` is cancelled and
+  the step fails as stuck. The agent's cost is added to the step (`cost_usd`).
+- **In-app steps** (scripted scan and jobs, analysis, routes, score) run inside the supervisor's task.
+- **A step with nothing to do** is `skipped` with a note ("nothing to read", "nothing due"); its job run closes `ok`.
+- **On failure** the finished steps' work stays (each step writes whole records), the site's next steps are
+  `not_run`, and the pipeline run is `failed` with `<step>: <reason>` and the count of new listings left unread; the
+  next update's details step finds them (new or missing data), so no flag is needed. Other sites are not affected.
+- **Cancel** (`POST /api/pipelines/{id}/cancel`) cancels the running step's agent run (as the Runs page's Cancel does)
+  or job run; the next steps do not start.
+- **One at a time per site.** A unique index allows one `running` pipeline run per site; a second Update is refused
+  (409) with the running one's id and step. Two sites update side by side: the jobs allow one running execution per
+  job and site ([jobs.md](jobs.md#the-subset)).
+
+## Records
+
+`pipeline_runs` ([`024_pipeline_runs.sql`](../../backend/migrations/024_pipeline_runs.sql)): `site_slug`, `status`
+running / ok / partial / failed / cancelled, `trigger`, `settings` (the effective pipeline when it started), `steps`
+(per step: `state` waiting / off / running / done / skipped / failed / cancelled / not_run, `started_at`,
+`finished_at`, `counts`, `note`, `reason`, `agent_run`, `job_run`, `scan_run`, `cost_usd`, `agent_status`), `reason`.
+`scan_runs`, `agent_runs` and `job_runs` carry a nullable `pipeline_run_id`: a step's runs are the usual rows, one per
+step, grouped by that id.
+
+API ([`api/routers/pipelines.py`](../../backend/src/findhome/api/routers/pipelines.py)): `POST /api/sites/{slug}/update`,
+`GET /api/pipelines?site=` (newest first, with the step order and what each step costs), `GET /api/pipelines/{id}`
+(the run, its steps and its scan, agent and job runs), `POST /api/pipelines/{id}/cancel`. CLI:
+`findhome update <site> [--wait]` ([`update()`](../../backend/src/findhome/cli/main.py#L160)).
+
+A manual scan (Scan or Browser agent on the Sites page, `findhome scan`) starts only the scan: nothing is chained
+after it. The jobs run by hand from the Jobs page as before.
+
+## Where the code lives
+
+| Concern | Code |
+|---|---|
+| Effective settings, validation, the threshold | [`pipeline/config.py`](../../backend/src/findhome/pipeline/config.py) |
+| Supervisor | [`pipeline/supervisor.py`](../../backend/src/findhome/pipeline/supervisor.py) |
+| Steps | [`pipeline/steps.py`](../../backend/src/findhome/pipeline/steps.py) |
+| API | [`api/routers/pipelines.py`](../../backend/src/findhome/api/routers/pipelines.py) |
+| Defaults | [`config/agent.yaml`](../../config/agent.yaml) `pipeline.defaults` |
+| Tests | [`tests/db/test_pipeline.py`](../../backend/tests/db/test_pipeline.py), [`tests/config/test_config.py`](../../backend/tests/config/test_config.py) |

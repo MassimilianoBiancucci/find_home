@@ -149,6 +149,35 @@ def serve(port: int = 8200, reload: bool = False):
     uvicorn.run("findhome.api.main:app", host="127.0.0.1", port=port, reload=reload)
 
 
+# ── update ──────────────────────────────────────────────────
+def _pipeline_line(p: dict) -> str:
+    steps = " → ".join(f"{k} {(p['steps'].get(k) or {}).get('state', '?')}" for k in
+                       ("scan", "details", "pets", "status", "analysis", "routes", "score"))
+    return f"{p['site_slug']} {str(p['id'])[:8]} {p['status']}: {steps}" + (f"\n  {p['reason']}" if p.get("reason") else "")
+
+
+@app.command()
+def update(site: str = typer.Argument(..., help="Site slug"),
+           wait: bool = typer.Option(False, "--wait", help="Follow it until it ends (one line per change)")):
+    """Run a site's update pipeline (scan → details → pets → status → analysis → routes → score, as its site.yaml
+    says). Prints the pipeline id; --wait follows it."""
+    import time
+
+    api = _api()
+    p = api.post(f"/api/sites/{site}/update", {})["pipeline"]
+    typer.echo(f"{site}: pipeline {p['id']} started")
+    last = None
+    while wait:
+        p = api.get(f"/api/pipelines/{p['id']}")
+        line = _pipeline_line(p)
+        if line != last:
+            typer.echo(line)
+            last = line
+        if p["status"] != "running":
+            break
+        time.sleep(5)
+
+
 # ── scan ────────────────────────────────────────────────────
 @app.command()
 def scan(site: str = typer.Argument(..., help="Site slug or --all"),

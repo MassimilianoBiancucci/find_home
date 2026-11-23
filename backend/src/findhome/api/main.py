@@ -23,6 +23,7 @@ from findhome.api.routers import geo as geo_router
 from findhome.api.routers import geocode as geocode_router
 from findhome.api.routers import house as house_router
 from findhome.api.routers import map as map_router
+from findhome.api.routers import pipelines as pipelines_router
 from findhome.api.routers import probe as probe_router
 from findhome.api.routers import ui_settings as ui_settings_router
 from findhome.api.routers import zone as zone_router
@@ -91,6 +92,11 @@ async def lifespan(app: FastAPI):
     from findhome.agentrun.launcher import watchdog
 
     run_watchdog = asyncio.create_task(watchdog())
+    if not db_error:                    # an update the previous process was supervising cannot go on: say so
+        from findhome.pipeline.supervisor import reconcile_stale
+
+        with contextlib.suppress(Exception):
+            await reconcile_stale()
     try:
         yield
     finally:
@@ -143,5 +149,6 @@ async def health():
 
 
 for r in (config_router, listings, ingest, scoring, digest, sites, runs, jobs, map_router, geocode_router, geo_router,
-          probe_router, connectivity_router, zone_router, house_router, files_router, ui_settings_router):
+          probe_router, connectivity_router, zone_router, house_router, files_router, ui_settings_router,
+          pipelines_router):
     app.include_router(r.router)

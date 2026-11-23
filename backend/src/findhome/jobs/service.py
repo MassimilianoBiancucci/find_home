@@ -362,9 +362,3 @@ def agent_params(run: dict) -> dict[str, Any]:
     if run["settings"].get("model"):          # the job's chosen model; the profile's default otherwise
         params["model"] = run["settings"]["model"]
     return params
-
-
-async def note_on_run(conn, agent_run_id: str, text: str) -> None:
-    """A warning line on an agent run's summary (shown on the Runs page): e.g. a chained step that could not start."""
-    await conn.execute("UPDATE agent_runs SET summary = coalesce(summary || E'\\n', '') || %s WHERE id = %s",
-                       ("⚠ " + text, agent_run_id))

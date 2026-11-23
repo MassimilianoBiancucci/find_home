@@ -117,3 +117,21 @@ def test_writer_styles_inserted_values(tmp_repo):
     assert "&id" not in text and "*id" not in text
     assert '{type: arrive_by, from: "08:00", to: "09:00"}' in text
     assert "modes: [walk]" in text
+
+
+def test_a_pipeline_with_an_unknown_step_or_a_disallowed_method_is_refused(tmp_repo):
+    path = tmp_repo / "sites" / "qasa" / "site.yaml"
+    text = path.read_text()
+    path.write_text(text.replace("scan:     {on: true, method: browser, pages: 20}",
+                                 "scan:     {on: true, method: script}"))
+    errors = validate_all(tmp_repo / "config", tmp_repo / "sites")
+    assert any("pipeline/scan/method: script not allowed" in e for e in errors)
+    path.write_text(text.replace("  score:    {on: true}\n", "  score:    {on: true}\n  later:    {on: true}\n", 1))
+    assert any("later" in e for e in validate_all(tmp_repo / "config", tmp_repo / "sites"))
+    path.write_text(text)
+    from findhome.pipeline.config import site_pipeline
+
+    b = load_all(tmp_repo / "config", tmp_repo / "sites")
+    bf = site_pipeline(b, "bostadsformedlingen")
+    assert bf["scan"]["method"] == "script" and bf["status"]["on"] is False and bf["details"]["n"] == 50
+    assert site_pipeline(b, "qasa")["pets"] == {"on": True, "model": "haiku", "n": 50}

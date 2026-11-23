@@ -17,13 +17,13 @@ from findhome.domain.probe import point_destinations, trips_to, uncached_trips
 from findhome.providers.base import LatLon
 
 log = logging.getLogger(__name__)
-DEFAULT_MIN_SCORE = 0.70
 
 
-def min_score(b) -> float:
-    """The routes threshold: agent.yaml pipeline.defaults.routes.min_score (0.70 when unset)."""
-    defaults = ((b.agent.pipeline or {}).get("defaults") or {}).get("routes") or {}
-    return float(defaults.get("min_score", DEFAULT_MIN_SCORE))
+def min_score(b, site: str | None = None) -> float:
+    """The routes threshold: the site pipeline's routes step, else agent.yaml pipeline.defaults (0.70)."""
+    from findhome.pipeline.config import min_score as threshold
+
+    return threshold(b, site)
 
 
 async def candidates(conn, b, threshold: float, ids: list[Any] | None = None) -> list[dict]:

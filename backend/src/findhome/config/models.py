@@ -263,6 +263,7 @@ class SiteConfig(_Base):
     role: Literal["scanned", "origin"] = "scanned"
     brand: dict[str, Any] = Field(default_factory=dict)
     scan: dict[str, Any] = Field(default_factory=dict)
+    pipeline: dict[str, Any] = Field(default_factory=dict)    # the update steps (findhome/pipeline)
     platforms: dict[str, str] = Field(default_factory=dict)
     risk_note: str | None = None
     local_filter: dict[str, Any] = Field(default_factory=dict)

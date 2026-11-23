@@ -357,39 +357,3 @@ async def run_details_script(pool, run_id: str) -> None:
         await refresh_quietly(conn, [it["listing_id"] for it in items], f"details job {run_id}")
         await _close_run(conn, run_id, "ok")
         await conn.commit()
-
-
-# ── the chain after a browser scan ──────────────────────────
-async def chain_after_run(conn, agent_run_id: str) -> dict | None:
-    """When a browser scan run ends ok or partial, start the details job on the passing listings that run saw (if the
-    job's chain_after_scan is on and there is anything to read). One agent uses your Chrome at a time, so it starts only
-    after the scan's process has ended."""
-    from findhome.agentrun import launcher
-    from findhome.config.store import get_store
-    from findhome.jobs import service
-
-    run = await _one(conn, "SELECT id, profile, status, site_slug FROM agent_runs WHERE id = %s", (agent_run_id,))
-    if not run or run["profile"] != "browser_scan" or run["status"] not in ("ok", "partial") or not run["site_slug"]:
-        return None
-    job = await service.get_job(conn, "listing_details")
-    if not job["enabled"] or not job["settings"].get("chain_after_scan", True):
-        return None
-    bundle = get_store().bundle
-    subset = {**(job["settings"].get("subset") or {}), "agent_run": str(run["id"]), "sites": [run["site_slug"]]}
-    settings = {**job["settings"], "subset": subset}
-    pre = await service.preview(conn, "listing_details", bundle.config_hash, settings)
-    if not pre["count"]:
-        return None
-    try:
-        jr = await service.create_run(conn, "listing_details", bundle.config_hash, settings)
-    except JobError as exc:                          # e.g. a details run is already open on this site: never silent
-        log.warning("details job not chained after %s: %s", agent_run_id, exc)
-        await service.note_on_run(conn, agent_run_id, f"details not started: {exc}")
-        await conn.commit()
-        return {"refused": str(exc)}
-    await conn.commit()
-    agent = await launcher.start(bundle, "listing_details", service.agent_params(jr), "cli")
-    await service.link_agent_run(conn, jr["id"], agent["id"])
-    await conn.commit()
-    log.info("details job %s chained after scan run %s (%d listings)", jr["id"], agent_run_id, pre["count"])
-    return {"job_run": str(jr["id"]), "agent_run": agent["id"], "items": pre["count"]}

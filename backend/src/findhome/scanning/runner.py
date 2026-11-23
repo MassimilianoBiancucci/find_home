@@ -243,6 +243,8 @@ async def scan_site(conn, bundle: ConfigBundle, slug: str, dry_run: bool = False
                                    {k: v for k, v in summary.items() if k not in ("filters", "short_ids_new")},
                                    "; ".join(stats.errors) or None, pages=stats.pages)
     summary["seconds"] = round(time.monotonic() - t0, 1)
+    if run_id:
+        summary["scan_run"] = str(run_id)
     return summary
 
 

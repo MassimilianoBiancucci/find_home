@@ -25,6 +25,14 @@ scan:
     extractor: extract.js
     default_pages: 20
     max_pages: 20               # the whole Stockholm set (259 on 2026-11-16, 24 per page: 11 pages) fits the cap
+pipeline:                       # the update (findhome update <site>); unset settings: agent.yaml pipeline.defaults
+  scan:     {on: true, method: browser, pages: 20}
+  details:  {on: true, method: agent, n: 40, refresh_days: 15}
+  pets:     {on: true}
+  status:   {on: true, method: agent, n: 30}
+  analysis: {on: true}
+  routes:   {on: true, min_score: 0.70}
+  score:    {on: true}
 last_verified: '2026-11-19 (search by URL: /RentalObject/NewSearch?place=Stockholm&sort=newest&page=N, 24 cards per page)'
 fetch:
   order: [api, http, playwright, agent_browser]
