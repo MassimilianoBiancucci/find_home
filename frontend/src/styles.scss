@@ -1001,3 +1001,9 @@ a.fh-chipf { text-decoration: none; }
 .fh-lc-sv { display: inline-flex; align-items: center; b { min-width: 1.4em; text-align: right; } }
 .fh-lc-led { display: inline-flex; align-items: center; justify-content: center; width: 9px; margin-left: 2px;
   .fh-est-dot { margin: 0; position: static; } }
+
+// Candidates: Table / Board, the same segmented pill as the map modes
+.fh-view-switch { display: inline-flex; border: 1px solid var(--bs-border-color); border-radius: 999px; padding: 2px; background: var(--fh-sub);
+  button { border: 0; background: transparent; padding: 2px 12px; border-radius: 999px; font-size: .82rem; font-weight: 600;
+    color: var(--bs-secondary-color); white-space: nowrap;
+    &.on { background: var(--fh-accent-fill); color: var(--fh-on-accent); box-shadow: 0 0 0 1px var(--fh-violet); } } }
