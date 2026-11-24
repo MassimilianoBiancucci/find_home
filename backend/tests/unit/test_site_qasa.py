@@ -154,6 +154,10 @@ def test_listing_page_detail_mapping():
     assert a["open_ended"] and a["qasa_status"] == "normal" and a["pets_flag"]["value"] is True
     assert a["floorplans"] == [{"url": "https://img.invalid/p.jpg", "kind": "image"}]
     assert "furnished" not in out and a["furnishing_raw"] == "partially_furnished"
+    for raw, value in (("fully_furnished", True), ("Möblerad", True), ("Omöblerad", False)):
+        assert mod.detail_to_listing({"listing": True, "furnishing": raw, "traits": []})["furnished"] is value
+    partly = mod.detail_to_listing({"listing": True, "furnishing": "partially_furnished", "traits": []})
+    assert "furnished" not in partly and partly["attributes"]["furnishing_raw"] == "partially_furnished"
     unfurnished = mod.detail_to_listing({"listing": True, "furnishing": "unfurnished", "traits": []})
     assert unfurnished["furnished"] is False
     assert a["move_in_raw"] == "2027-01-01 → Tillsvidare"
