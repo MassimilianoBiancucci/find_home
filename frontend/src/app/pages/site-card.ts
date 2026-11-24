@@ -1,12 +1,13 @@
-import { ChangeDetectionStrategy, Component, OnChanges, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { LaunchButton } from '../components/launch-button';
-import { PagesStepper } from '../components/pages-stepper';
+import { PipelineStrip } from '../components/pipeline-strip';
 import { Popover } from '../components/popover';
 import { SiteLogo } from '../components/site-logo';
 import { StatusChip } from '../components/status-chip';
 import { Site } from '../models';
+import { STEP_INFO, elapsed, pipelineCost, runningStep } from '../pipeline-format';
 import { countsText, fmtAgo } from '../run-format';
 import { ApiService, apiError } from '../services/api.service';
 import { ToastService } from '../services/toast.service';
@@ -19,14 +20,14 @@ export const lastScanError = (s: Site): string | null => s.last_error ?? (s.last
 
 /**
  * One site as a fixed-size card (styles: .fh-site-card). Every section has its own fixed slot: header, chips,
- * capabilities, counts, last scan, notes, actions pinned at the bottom. Long text is clamped in its slot and
+ * capabilities, counts, last update, notes, actions pinned at the bottom (Update and Show pipeline). Long text is clamped in its slot and
  * readable in full by click (fh-popover); errors show as a chip that opens the full text. A disabled action says
  * why in the capability row, never a silently greyed button.
  */
 @Component({
   selector: 'fh-site-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, LaunchButton, PagesStepper, Popover, SiteLogo, StatusChip],
+  imports: [DatePipe, RouterLink, LaunchButton, PipelineStrip, Popover, SiteLogo, StatusChip],
   template: `
   @let s = site();
   @let sc = s.scan;
@@ -96,13 +97,21 @@ export const lastScanError = (s: Site): string | null => s.last_error ?? (s.last
         <b>{{ s.known_listings ?? 0 }}</b><span>found here</span></a>
       <a class="fh-stat" [routerLink]="['/candidates']" [queryParams]="{ origin: s.slug }" title="Homes first published on this site (wherever they were found)">
         <b>{{ s.origin_listings ?? 0 }}</b><span>published here</span></a>
-      <div class="fh-stat" title="New homes in the last scan"><b>{{ s.last_counts?.new ?? '–' }}</b><span>new last scan</span></div>
+      <div class="fh-stat" title="New homes found by the last update's scan"><b>{{ lastNew() ?? s.last_counts?.new ?? '–' }}</b><span>new last update</span></div>
     </div>
 
-    <!-- 5 last scan -->
+    <!-- 5 last update (its steps in miniature), else the last scan -->
     <div class="fh-slot-last">
-      <span class="text-body-secondary">Last scan</span>
-      @if (s.last_scan_at) {
+      @if (s.last_pipeline; as p) {
+        <span class="text-body-secondary">Update</span>
+        <fh-status-chip [status]="p.status" [label]="step() ? stepLabel(step()!) + ' · ' + since(p.steps[step()!]?.started_at) : null"
+                        [title]="p.reason ?? null" />
+        <fh-pipeline-strip [run]="p" />
+        <span [title]="p.started_at | date: 'medium'">{{ ago(p.started_at) }}</span>
+        @if (cost()) { <span class="fh-mono">\${{ cost().toFixed(2) }}</span> }
+        <a class="ms-auto flex-none" [routerLink]="['/runs']" [queryParams]="{ pipeline: p.id }">details →</a>
+      } @else if (s.last_scan_at) {
+        <span class="text-body-secondary">Last scan</span>
         @if (error()) {
           <fh-popover kind="chip" tone="bad" label="Last scan failed" heading="Last scan error" [width]="420">
             <div style="white-space:pre-wrap">{{ error() }}</div></fh-popover>
@@ -110,7 +119,7 @@ export const lastScanError = (s: Site): string | null => s.last_error ?? (s.last
         <span [title]="s.last_scan_at | date: 'medium'">{{ ago(s.last_scan_at) }}</span>
         @if (lastCounts()) { <span class="fh-mono text-truncate">{{ lastCounts() }}</span> }
         @if (s.last_scan_id) { <a class="ms-auto flex-none" [routerLink]="['/runs']" [queryParams]="{ scan: s.last_scan_id }">details →</a> }
-      } @else { <span class="text-body-secondary fst-italic">{{ s.role === 'origin' ? '– (origin only)' : 'no scan yet' }}</span> }
+      } @else { <span class="text-body-secondary fst-italic">{{ s.role === 'origin' ? '– (origin only)' : 'no update yet' }}</span> }
     </div>
 
     <!-- 6 notes -->
@@ -124,67 +133,67 @@ export const lastScanError = (s: Site): string | null => s.last_error ?? (s.last
       @if (s.role === 'origin') {
         <a class="btn btn-sm btn-outline-secondary" [routerLink]="['/candidates']" [queryParams]="{ origin: s.slug }">Its homes in Candidates →</a>
       } @else {
-        <!-- a 2 × 2 grid: the same four slots on every card, every control the same height -->
-        <div class="fh-foot-grid">
-          <button class="btn btn-sm btn-primary" [disabled]="!sc?.script?.enabled || !!busy()" (click)="scan(false)"
-                  [title]="sc?.script?.enabled ? 'Scripted scan now' : 'Not available: ' + sc?.script?.reason">
-            @if (busy() === 'scan') { <span class="spinner-border spinner-border-sm me-1"></span> }Scan (script)</button>
-          <button class="btn btn-sm btn-outline-secondary" [disabled]="!sc?.script?.enabled || !!busy()" (click)="scan(true)"
-                  [title]="sc?.script?.enabled ? 'One page, nothing stored' : 'Not available: ' + sc?.script?.reason">
-            @if (busy() === 'dry') { <span class="spinner-border spinner-border-sm me-1"></span> }Dry run</button>
-          <fh-pages-stepper [(value)]="pages" [max]="sc?.browser?.max_pages || 1"
-                            [disabled]="!sc?.browser?.enabled || (sc?.browser?.max_pages || 1) <= 1"
-                            [title]="!sc?.browser?.enabled ? 'No browser scan for this site'
-                                     : (sc?.browser?.max_pages || 1) <= 1 ? 'This site has a single result page (see its notes): one page per scan'
-                                     : 'Result pages the agent reads (up to ' + sc?.browser?.max_pages + ')'" />
-          @if (!sc?.browser?.enabled && canOnboard()) {
-            <fh-launch-button label="Onboard" profile="site_onboarding" [params]="{ site: s.slug }" defaultLauncher="vscode" errorMode="toast"
-                              [launchers]="['vscode', 'cli']" variant="outline" [block]="true" (started)="launched.emit()" />
-          } @else {
-            <fh-launch-button label="Browser agent" profile="browser_scan" [params]="{ site: s.slug, pages: pages() }" errorMode="toast"
-                              [block]="true" [disabled]="!sc?.browser?.enabled || !!live()"
-                              [reason]="!sc?.browser?.enabled ? 'Not available: ' + sc?.browser?.reason : live() ? 'A run is already in progress for this site' : null"
-                              (started)="launched.emit()" />
-          }
-        </div>
+        @if (canOnboard()) {
+          <fh-launch-button label="Onboard" profile="site_onboarding" [params]="{ site: s.slug }" defaultLauncher="vscode" errorMode="toast"
+                            [launchers]="['vscode', 'cli']" variant="outline" [block]="true" (started)="launched.emit()" />
+        } @else if (s.update) {
+          <div class="fh-update-row">
+            @if (step()) {
+              <button type="button" class="fh-btn-ghost t-bad" [disabled]="busy()" (click)="cancel()" title="Stop this update: its running step is cancelled, the next steps do not start">
+                @if (busy()) { <span class="spinner-border spinner-border-sm"></span> }Cancel</button>
+            } @else {
+              <button type="button" class="fh-btn-glow" [disabled]="busy() || !!live()" (click)="update()"
+                      [title]="live() ? 'A run is already in progress for this site' : 'Run the update: ' + stepsText()">
+                @if (busy()) { <span class="spinner-border spinner-border-sm"></span> }Update</button>
+            }
+            <a class="fh-btn-ghost" [routerLink]="['/sites', s.slug, 'pipeline']" title="The steps of this site's update, their settings and their last run">Show pipeline</a>
+          </div>
+        }
       }
     </div>
   </article>`,
 })
-export class SiteCard implements OnChanges {
+export class SiteCard {
   private api = inject(ApiService);
   private toast = inject(ToastService);
   readonly site = input.required<Site>();
   readonly via = input<Site | null>(null);
   readonly live = input<LiveRun | null>(null);
-  /** A scan finished or an agent started: the page reloads the sites and starts polling. */
+  /** An update started or was cancelled, or an agent started: the page reloads the sites and starts polling. */
   readonly launched = output<void>();
-  protected busy = signal<'' | 'scan' | 'dry'>('');
-  protected pages = signal(1);
+  protected busy = signal(false);
   protected lastCounts = computed(() => countsText(this.site().last_counts));
   protected error = computed(() => lastScanError(this.site()));
   protected canOnboard = computed(() => this.site().role !== 'origin' && ['unverified', 'broken'].includes(this.site().status));
+  /** The running step of the site's update, or null. */
+  protected step = computed(() => runningStep(this.site().last_pipeline));
+  protected lastNew = computed(() => this.site().last_pipeline?.steps?.scan?.counts?.['new'] ?? null);
+  protected cost = computed(() => pipelineCost(this.site().last_pipeline));
+  protected stepsText = computed(() => {
+    const st = this.site().last_pipeline?.settings;
+    return Object.entries(STEP_INFO).filter(([k]) => !st || (st as Record<string, { on?: boolean }>)[k]?.on !== false).map(([, v]) => v.label.toLowerCase()).join(' → ');
+  });
+  protected stepLabel = (k: keyof typeof STEP_INFO) => STEP_INFO[k].label;
+  protected since = (iso?: string) => elapsed(iso);
   protected ago = (iso: string) => fmtAgo(iso);
-  private seeded = '';
 
-  ngOnChanges(): void {
-    const s = this.site();
-    if (this.seeded !== s.slug) { this.seeded = s.slug; this.pages.set(s.scan?.browser?.default_pages ?? 1); }
+
+  update(): void {
+    this.busy.set(true);
+    const name = this.site().name;
+    this.api.updateSite(this.site().slug).subscribe({
+      next: () => { this.busy.set(false); this.toast.show(`Update · ${name} started`, 'good', 5000); this.launched.emit(); },
+      error: (e) => { this.busy.set(false); this.toast.show(`Update · ${name} refused`, 'bad', 12000, apiError(e)); },
+    });
   }
 
-  /** The result goes to a toast (the card keeps its size); the card's last-scan slot updates on reload. */
-  scan(dry: boolean): void {
-    this.busy.set(dry ? 'dry' : 'scan');
-    const name = this.site().name;
-    this.api.scan(this.site().slug, dry).subscribe({
-      next: (r) => {
-        this.busy.set('');
-        const failed = r.results.some((x) => x.error);
-        this.toast.show(`${dry ? 'Dry run' : 'Scan'} · ${name}${failed ? ' failed' : ' done'}`, failed ? 'bad' : 'good', 10000,
-          r.results.map((x) => x.line).join('\n'));
-        this.launched.emit();
-      },
-      error: (e) => { this.busy.set(''); this.toast.show(`${dry ? 'Dry run' : 'Scan'} · ${name} refused`, 'bad', 12000, apiError(e)); },
+  cancel(): void {
+    const p = this.site().last_pipeline;
+    if (!p) return;
+    this.busy.set(true);
+    this.api.cancelPipeline(p.id).subscribe({
+      next: () => { this.busy.set(false); this.toast.show(`Update · ${this.site().name} cancelled`, 'info', 5000); this.launched.emit(); },
+      error: (e) => { this.busy.set(false); this.toast.show('Cancel refused', 'bad', 8000, apiError(e)); },
     });
   }
 }

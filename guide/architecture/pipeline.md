@@ -97,6 +97,20 @@ sequenceDiagram
   (409) with the running one's id and step. Two sites update side by side: the jobs allow one running execution per
   job and site ([jobs.md](jobs.md#the-subset)).
 
+## The pipeline page
+
+`/sites/<slug>/pipeline` ([`site-pipeline.ts`](../../frontend/src/app/pages/site-pipeline.ts)), opened by a site card's
+**Show pipeline**: the seven steps as boxes in their colours, joined by arrows, left to right. Each box has its switch
+(an off step is dimmed, its arrows dashed), its settings as fields (method among those the site allows, model for agent
+steps, pages, per run, again after N days, the routes threshold) and what it costs. While an update runs, its boxes
+light up step by step (state, elapsed time, counts, reason), from `GET /api/pipelines/{id}` every 3 s. **Save**
+writes the `pipeline:` section of `site.yaml` (`PUT /api/sites/{slug}/pipeline`): each step's switch and method, and
+only the settings that differ from the defaults ([`toOwn()`](../../frontend/src/app/pages/site-pipeline.ts#L21)),
+through [`apply_site_ops()`](../../backend/src/findhome/config/writer.py#L161), which keeps the file's comments and
+validates the whole config set on a copy first (a disallowed method is refused, the file stays). **Reset to defaults**
+removes the section. **Show YAML** shows the section Save writes. `GET /api/sites/{slug}/pipeline` returns the
+effective steps, the site's own section, the defaults, the methods the site allows and its latest run.
+
 ## Records
 
 `pipeline_runs` ([`024_pipeline_runs.sql`](../../backend/migrations/024_pipeline_runs.sql)): `site_slug`, `status`
@@ -111,8 +125,8 @@ API ([`api/routers/pipelines.py`](../../backend/src/findhome/api/routers/pipelin
 (the run, its steps and its scan, agent and job runs), `POST /api/pipelines/{id}/cancel`. CLI:
 `findhome update <site> [--wait]` ([`update()`](../../backend/src/findhome/cli/main.py#L160)).
 
-A manual scan (Scan or Browser agent on the Sites page, `findhome scan`) starts only the scan: nothing is chained
-after it. The jobs run by hand from the Jobs page as before.
+A manual scan (`findhome scan`, `POST /api/scans`, the `browser_scan` agent started from the Runs page) starts only
+the scan: nothing is chained after it. The jobs run by hand from the Jobs page as before.
 
 ## Where the code lives
 

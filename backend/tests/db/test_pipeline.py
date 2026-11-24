@@ -172,3 +172,46 @@ def test_the_real_steps_with_fake_agents(client, db_url, monkeypatch):
     assert s["routes"]["counts"]["calls"] == 0 and s["score"]["counts"]["scored"] == 2
     assert {r["profile"] for r in p["agent_runs"]} >= {"browser_scan", "listing_details", "pet_text"}
     assert all(j["job_key"] in ("listing_details", "pet_text", "listing_status") for j in p["job_runs"])
+
+
+def test_the_pipeline_page_reads_and_saves_site_yaml(client):
+    from findhome.config.store import get_store
+
+    got = client.get("/api/sites/qasa/pipeline").json()
+    assert got["order"] == list(STEPS) and got["methods"]["scan"] == ["browser"] and got["methods"]["details"] == ["agent"]
+    assert got["steps"]["pets"]["model"] == "haiku" and got["own"]["scan"]["pages"] == 20
+    new = {**got["own"], "pets": {"on": False}, "routes": {"on": True, "min_score": 0.8}}
+    saved = client.put("/api/sites/qasa/pipeline", json={"pipeline": new}).json()
+    assert saved["steps"]["pets"]["on"] is False and saved["steps"]["routes"]["min_score"] == 0.8
+    text = (get_store().sdir / "qasa" / "site.yaml").read_text()
+    assert "pets: {on: false}" in text and "risk_note:" in text            # the rest of the file is kept
+    bad = client.put("/api/sites/qasa/pipeline", json={"pipeline": {**new, "scan": {"on": True, "method": "script"}}})
+    assert bad.status_code == 422 and "script not allowed" in bad.json()["detail"]
+    assert "pets: {on: false}" in (get_store().sdir / "qasa" / "site.yaml").read_text()   # refused: file unchanged
+    reset = client.put("/api/sites/qasa/pipeline", json={"pipeline": None}).json()
+    assert reset["own"] == {} and reset["steps"]["pets"]["on"] is True
+
+
+def test_runs_filter_by_pipeline(client, stub, db_url):
+    import uuid
+
+    _ran, behave = stub
+    rid = str(uuid.uuid4())
+
+    async def agent(ctx, cfg):
+        from findhome.pipeline.supervisor import link
+
+        _sql(db_url, """INSERT INTO agent_runs (id, profile, command, run_dir, started_by, launcher, kind, status)
+                        VALUES (%s, 'browser_scan', 'claude', 'runs/x', 'app', 'cli', 'scan', 'ok')""", (rid,))
+        await link("agent_runs", rid, ctx.pid)
+        return {}
+    behave["scan"] = agent
+    pid = _wait(client, client.post("/api/sites/qasa/update").json()["pipeline"]["id"])["id"]
+    _sql(db_url, """INSERT INTO agent_runs (profile, command, run_dir, started_by, launcher, kind, status)
+                    VALUES ('browser_scan', 'claude', 'runs/y', 'app', 'cli', 'scan', 'ok')""")
+    t = client.get(f"/api/runs?pipeline={pid}").json()
+    assert [a["id"] for a in t["agent_runs"]] == [rid] and [p["id"] for p in t["pipelines"]] == [pid]
+    assert len(client.get("/api/runs").json()["agent_runs"]) == 2
+    sites = {s["slug"]: s for s in client.get("/api/sites").json()["items"]}
+    assert sites["qasa"]["last_pipeline"]["id"] == pid and sites["qasa"]["update"] is True
+    assert sites["blocket-bostad"]["update"] is False

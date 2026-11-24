@@ -85,6 +85,8 @@ export class SitesPage implements OnInit {
   protected ready = computed(() => this.store.sites().filter((s) => siteGroup(s) === 'ready'));
   protected pending = computed(() => this.store.sites().filter((s) => siteGroup(s) === 'pending'));
   protected other = computed(() => this.store.sites().filter((s) => siteGroup(s) === 'other'));
+  /** Some site's update is running (its card shows the running step). */
+  protected updating = computed(() => this.store.sites().some((s) => s.last_pipeline?.status === 'running'));
   protected scriptable = computed(() => this.store.sites().filter((s) => s.role !== 'origin' && s.scan?.script?.enabled).length);
   private timer?: ReturnType<typeof setTimeout>;
 
@@ -98,7 +100,7 @@ export class SitesPage implements OnInit {
     });
   }
 
-  /** Live run chips: poll every 5 s only while something runs (or waits for you in VS Code). */
+  /** Live run chips and updates: poll every 5 s only while something runs (or waits for you in VS Code). */
   poll(): void {
     clearTimeout(this.timer);
     this.api.runs({ limit: 20 }).subscribe({
@@ -106,8 +108,9 @@ export class SitesPage implements OnInit {
         const had = this.live().size;
         const live = liveBySite(t);
         this.live.set(live);
-        if (had && live.size < had) this.load();                 // a run ended: fresh counts and last scan
-        if (live.size) this.timer = setTimeout(() => this.poll(), 5000);
+        const updating = (t.pipelines ?? []).some((p) => p.status === 'running') || this.updating();
+        if ((had && live.size < had) || updating) this.load();   // a run ended or an update moves: fresh cards
+        if (live.size || updating) this.timer = setTimeout(() => this.poll(), 5000);
       },
       error: () => {},
     });

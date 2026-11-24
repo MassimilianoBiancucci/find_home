@@ -32,6 +32,9 @@ def _logo_file(slug: str, name: str | None):
 async def list_sites(conn=Depends(get_conn)):
     b = bundle()
     rows = {r["slug"]: r for r in await repo.list_sites(conn)}
+    last_pipe = {r["site_slug"]: r for r in await (await conn.execute(
+        """SELECT DISTINCT ON (site_slug) id, site_slug, status, steps, reason, started_at, finished_at
+           FROM pipeline_runs ORDER BY site_slug, started_at DESC""")).fetchall()}
     counts = {r["slug"]: r for r in await repo.site_listing_counts(conn)}
     out = []
     for slug, s in sorted(b.sites.items()):
@@ -50,7 +53,9 @@ async def list_sites(conn=Depends(get_conn)):
                     "known_listings": c.get("found", 0), "origin_listings": c.get("origin", 0),
                     "last_scan_at": r.get("last_scan_at"), "last_error": r.get("last_error"),
                     "last_counts": r.get("last_counts"), "last_scan_status": r.get("last_status"),
-                    "last_scan_id": r.get("last_run_id")})
+                    "last_scan_id": r.get("last_run_id"),
+                    "update": s.role != "origin" and s.status == "active" and (script_ok or browser_ok),
+                    "last_pipeline": last_pipe.get(slug)})
     return {"items": out}
 
 

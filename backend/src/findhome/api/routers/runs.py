@@ -87,9 +87,10 @@ async def backfill_inbox():
 
 @router.get("/runs")
 async def list_runs(limit: int = 50, site: str | None = None, status: str | None = None, kind: str | None = None,
-                    conn=Depends(get_conn)):
-    """Timeline: agent runs with their scan runs and job runs nested, plus scan runs no agent produced."""
-    return await runs_repo.timeline(conn, min(limit, 200), site, status, kind)
+                    pipeline: str | None = None, conn=Depends(get_conn)):
+    """Timeline: agent runs with their scan runs and job runs nested, plus scan runs no agent produced, and the
+    update pipelines (`pipeline`: only that pipeline's runs)."""
+    return await runs_repo.timeline(conn, min(limit, 200), site, status, kind, pipeline)
 
 
 @router.get("/runs/scan/{run_id}")

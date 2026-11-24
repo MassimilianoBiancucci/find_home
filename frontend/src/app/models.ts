@@ -130,6 +130,8 @@ export interface Site {
   known_listings?: number; origin_listings?: number;
   last_scan_at?: string | null; last_error?: string | null;
   last_counts?: ScanCounts | null; last_scan_status?: string | null; last_scan_id?: string | null;
+  /** The site has an update pipeline (active and scanned), and its latest run. */
+  update?: boolean; last_pipeline?: PipelineRun | null;
 }
 
 export interface ScanCounts {
@@ -180,7 +182,31 @@ export interface ScanRun {
 }
 export interface ScanRunListing { short_id: string; title?: string | null; area?: string | null; origin_site?: string | null; pet_status: PetStatus; first_seen_at: string; found_here: boolean; }
 export interface ScanRunDetail extends ScanRun { listings: ScanRunListing[]; }
-export interface RunsTimeline { agent_runs: AgentRun[]; scan_runs: ScanRun[]; }
+export interface RunsTimeline { agent_runs: AgentRun[]; scan_runs: ScanRun[]; pipelines?: PipelineRun[]; }
+
+// ── Update pipelines (one per site: scan → details → pets → status → analysis → routes → score) ─────────────
+export type PipelineStepKey = 'scan' | 'details' | 'pets' | 'status' | 'analysis' | 'routes' | 'score';
+export const PIPELINE_STEPS: PipelineStepKey[] = ['scan', 'details', 'pets', 'status', 'analysis', 'routes', 'score'];
+/** A step's settings (site.yaml pipeline, over agent.yaml pipeline.defaults). */
+export interface PipelineStepSettings { on?: boolean; method?: string; model?: string; pages?: number; n?: number; refresh_days?: number; min_score?: number; }
+export type PipelineStepState = 'waiting' | 'off' | 'running' | 'done' | 'skipped' | 'failed' | 'cancelled' | 'not_run';
+/** What a step of a pipeline run did. */
+export interface PipelineStepRun {
+  state: PipelineStepState; started_at?: string; finished_at?: string; counts?: Record<string, number>; note?: string; reason?: string;
+  agent_run?: string; job_run?: string; scan_run?: string; cost_usd?: number; agent_status?: string; summary?: string;
+}
+export interface PipelineRun {
+  id: string; site_slug: string; status: 'running' | 'ok' | 'partial' | 'failed' | 'cancelled'; trigger?: string; reason?: string | null;
+  steps: Partial<Record<PipelineStepKey, PipelineStepRun>>; settings?: Partial<Record<PipelineStepKey, PipelineStepSettings>>;
+  started_at: string; finished_at?: string | null; duration_s?: number | null;
+}
+/** GET /api/sites/{slug}/pipeline: what the pipeline page edits. */
+export interface SitePipeline {
+  site: string; name: string; order: PipelineStepKey[];
+  steps: Record<PipelineStepKey, PipelineStepSettings>; own: Partial<Record<PipelineStepKey, PipelineStepSettings>>;
+  defaults: Record<PipelineStepKey, PipelineStepSettings>; methods: { scan: string[]; details: string[]; status: string[] };
+  costs: Record<PipelineStepKey, string>; pages_max: number; last: PipelineRun | null;
+}
 
 export interface ProfileParam { type: string; required?: boolean; min?: number; max?: number; default?: unknown; site_needs?: string; from_site?: string; choices?: string[]; label?: string; }
 export interface AgentProfile {

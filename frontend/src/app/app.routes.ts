@@ -14,6 +14,7 @@ export const routes: Routes = [
   ] },
   { path: 'locations', title: 'Locations · find_home', loadComponent: () => import('./pages/locations').then((m) => m.LocationsPage) },
   { path: 'sites', title: 'Sites · find_home', loadComponent: () => import('./pages/sites').then((m) => m.SitesPage) },
+  { path: 'sites/:slug/pipeline', title: 'Pipeline · find_home', loadComponent: () => import('./pages/site-pipeline').then((m) => m.SitePipelinePage) },
   { path: 'runs', title: 'Runs · find_home', loadComponent: () => import('./pages/runs').then((m) => m.RunsPage) },
   { path: 'jobs', title: 'Jobs · find_home', loadComponent: () => import('./pages/jobs').then((m) => m.JobsPage) },
   { path: 'jobs/:key', title: 'Job · find_home', loadComponent: () => import('./pages/job').then((m) => m.JobPage) },

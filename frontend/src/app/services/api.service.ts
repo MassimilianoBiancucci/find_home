@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import type { MapSettings } from '../pages/map/map-state.service';
 import {
-  RecomputeStatus, RecomputeScope, RecomputePlan,
+  RecomputeStatus, RecomputeScope, RecomputePlan, PipelineRun, SitePipeline, PipelineStepKey, PipelineStepSettings,
   AddressSuggestion, AgentProfile, AgentRun, AgentStart, Job, JobPreview, JobRun, JobRunDetail, JobRunStart, JobSettings, Launcher,
   RunsTimeline, ScanRunDetail, AreaResult, AreaState, CommuteRow, ConfigFile, ConfigStatus, ConnectivityJob, ConnectivityMatrix, ConnectivityMinutes,
   ConnectivityPlan, ConnectivityRoutes, ConnectivityScope,
@@ -66,8 +66,19 @@ export class ApiService {
       { site, dry_run: dryRun, max_pages: maxPages ?? (dryRun ? 1 : null), trigger: 'app' });
   }
 
-  runs(f: { limit?: number; site?: string; status?: string; kind?: string } = {}) {
+  /** Start a site's update pipeline. */
+  updateSite(slug: string) { return this.http.post<{ pipeline: PipelineRun }>(`/api/sites/${slug}/update`, {}); }
+  pipelineRun(id: string) { return this.http.get<PipelineRun>(`/api/pipelines/${id}`); }
+  cancelPipeline(id: string) { return this.http.post<{ status: string }>(`/api/pipelines/${id}/cancel`, {}); }
+  sitePipeline(slug: string) { return this.http.get<SitePipeline>(`/api/sites/${slug}/pipeline`); }
+  /** Write the site's pipeline section to its site.yaml (null: back to the defaults). */
+  saveSitePipeline(slug: string, pipeline: Partial<Record<PipelineStepKey, PipelineStepSettings>> | null) {
+    return this.http.put<{ steps: SitePipeline['steps']; own: SitePipeline['own'] }>(`/api/sites/${slug}/pipeline`, { pipeline });
+  }
+
+  runs(f: { limit?: number; site?: string; status?: string; kind?: string; pipeline?: string } = {}) {
     let p = new HttpParams().set('limit', String(f.limit ?? 50));
+    if (f.pipeline) p = p.set('pipeline', f.pipeline);
     if (f.site) p = p.set('site', f.site);
     if (f.status) p = p.set('status', f.status);
     if (f.kind) p = p.set('kind', f.kind);

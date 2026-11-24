@@ -7,14 +7,71 @@ POST /api/pipelines/{id}/cancel  stop it: the running step's run is cancelled, t
 """
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 
 from findhome.api.state import bundle
 from findhome.core.db import get_conn
 from findhome.pipeline import supervisor
-from findhome.pipeline.config import COSTS, STEPS
+from findhome.pipeline.config import COSTS, STEPS, defaults, site_pipeline
 
 router = APIRouter(prefix="/api", tags=["pipelines"])
+
+
+class PipelineIn(BaseModel):
+    pipeline: dict[str, Any] | None = None      # None: remove the site's own section (back to the defaults)
+
+
+def _methods(site) -> dict[str, list[str]]:
+    script = site.script_scan()[0]
+    browser = site.browser_scan()[0]
+    return {"scan": [m for m, ok in (("script", script), ("browser", browser)) if ok],
+            "details": ["script", "agent"] if script else ["agent"],
+            "status": ["script", "agent"] if script else ["agent"]}
+
+
+@router.get("/sites/{slug}/pipeline")
+async def site_pipeline_get(slug: str, conn=Depends(get_conn)):
+    """The site's pipeline: each step's effective settings, the site's own section, the defaults, the methods the
+    site allows, what each step costs, and its latest run."""
+    b = bundle()
+    site = b.sites.get(slug)
+    if site is None:
+        raise HTTPException(404, "unknown site")
+    last = await (await conn.execute("SELECT * FROM pipeline_runs WHERE site_slug = %s ORDER BY started_at DESC LIMIT 1",
+                                     (slug,))).fetchone()
+    return {"site": slug, "name": site.name, "order": list(STEPS), "steps": site_pipeline(b, slug),
+            "own": site.pipeline or {}, "defaults": defaults(b.agent), "methods": _methods(site), "costs": COSTS,
+            "pages_max": site.browser_pages()[1], "last": last}
+
+
+@router.put("/sites/{slug}/pipeline")
+async def site_pipeline_put(slug: str, body: PipelineIn):
+    """Write the site's `pipeline:` section to sites/<slug>/site.yaml (comments kept, validated first)."""
+    from findhome.config.loader import ConfigError
+    from findhome.config.store import get_store
+    from findhome.config.writer import apply_site_ops
+
+    store = get_store()
+    site = bundle().sites.get(slug)
+    if site is None:
+        raise HTTPException(404, "unknown site")
+    if body.pipeline is None:
+        ops = [{"op": "remove", "path": "/pipeline"}] if site.pipeline else []
+    else:
+        ops = [{"op": "add", "path": "/pipeline", "value": {k: body.pipeline[k] for k in STEPS if k in body.pipeline}}]
+        unknown = set(body.pipeline) - set(STEPS)
+        if unknown:
+            raise HTTPException(422, f"unknown step(s) {sorted(unknown)}")
+    try:
+        if ops:
+            apply_site_ops(slug, ops, store.cdir, store.sdir)
+    except ConfigError as exc:
+        raise HTTPException(422, "; ".join(exc.errors)) from exc
+    store.reload()
+    return {"steps": site_pipeline(bundle(), slug), "own": bundle().sites[slug].pipeline or {}}
 
 
 @router.post("/sites/{slug}/update")

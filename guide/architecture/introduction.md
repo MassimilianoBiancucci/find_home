@@ -238,12 +238,16 @@ flowchart LR
 **Sites, Runs and Jobs.** [`sites.ts`](../../frontend/src/app/pages/sites.ts) shows one fixed-size
 [`site-card`](../../frontend/src/app/pages/site-card.ts) per site (scannable, to onboard, then a collapsed
 origin-only section): status and role chips, one row per scan method with the reason when it is off, counts that
-open Candidates filtered by site or origin, the last scan, and the actions (scripted scan, dry run, browser agent
-with a pages stepper, onboarding). Long text and errors stay behind a click
+open Candidates filtered by site or origin, the last update (its status, the running step and its time, its steps in
+miniature: [`fh-pipeline-strip`](../../frontend/src/app/components/pipeline-strip.ts); else the last scan), and the
+actions: **Update** (glowing; Cancel while it runs) and **Show pipeline**, or Onboard for a site to onboard
+([pipeline.md](pipeline.md#the-pipeline-page)). Long text and errors stay behind a click
 ([`fh-popover`](../../frontend/src/app/components/popover.ts)), so cards never grow.
 [`runs.ts`](../../frontend/src/app/pages/runs.ts) is the run timeline with filters and a drawer
 ([`run-drawer.ts`](../../frontend/src/app/pages/run-drawer.ts): handover, counts, cost, permission denials, live log,
-listings of a scan run); `?agent=`, `?scan=` and `?job=` open a run directly. [`jobs.ts`](../../frontend/src/app/pages/jobs.ts)
+listings of a scan run); `?agent=`, `?scan=` and `?job=` open a run directly. Above the timeline, **Updates** lists
+the pipeline runs (one line each); **Its runs** filters the page to one update (`?pipeline=`) and lists its steps,
+each with a link to the run it started. [`jobs.ts`](../../frontend/src/app/pages/jobs.ts)
 lists the jobs; [`job.ts`](../../frontend/src/app/pages/job.ts) shows a job's executions and items (before → after,
 evidence, undo) with the settings panel ([`job-settings.ts`](../../frontend/src/app/pages/job-settings.ts): subset,
 live match count, N, launcher). Agent launches go through

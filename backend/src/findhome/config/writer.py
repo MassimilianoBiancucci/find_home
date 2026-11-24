@@ -156,3 +156,30 @@ def apply_ops(name: str, ops: list[dict[str, Any]], config_dir: Path | None = No
     text = buf.getvalue()
     write_text(name, text, cdir, sites_dir)
     return text
+
+
+def apply_site_ops(slug: str, ops: list[dict[str, Any]], config_dir: Path | None = None,
+                   sites_dir: Path | None = None) -> str:
+    """Apply ops to sites/<slug>/site.yaml, keeping comments; the whole config set is validated on a copy first (the
+    site schema and the pipeline rules), then the file is replaced atomically. Returns the new text."""
+    cdir, sdir = Path(config_dir or default_config_dir()), Path(sites_dir or default_sites_dir())
+    path = sdir / slug / "site.yaml"
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", slug) or not path.is_file():
+        raise ValueError(f"unknown site '{slug}'")
+    y = _rt_yaml()
+    doc = y.load(path.read_text(encoding="utf-8"))
+    apply_ops_to_doc(doc, ops)
+    buf = io.StringIO()
+    y.dump(doc, buf)
+    text = buf.getvalue()
+    with tempfile.TemporaryDirectory(prefix="fh-sites-") as tmp:
+        tmp_sites = Path(tmp) / "sites"
+        shutil.copytree(sdir, tmp_sites, ignore=shutil.ignore_patterns("*.js", "*.md", "*.png", "*.svg", "probe",
+                                                                         "reports", "__pycache__"))
+        (tmp_sites / slug / "site.yaml").write_text(text, encoding="utf-8")
+        errors = validate_all(cdir, tmp_sites)
+    if errors:
+        raise ConfigError(errors)
+    _atomic_write(path, text)
+    return text
+
