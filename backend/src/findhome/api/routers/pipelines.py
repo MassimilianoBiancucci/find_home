@@ -1,6 +1,8 @@
 """Update pipelines: one per site (scan → details → pets → status → analysis → routes → score).
 
 POST /api/sites/{slug}/update    start the site's pipeline (refused while one of the site's runs)
+POST /api/update-all             every active site's pipeline at once, under one update id
+GET  /api/updates/{update_id}    the pipelines of one Update all
 GET  /api/pipelines?site=        recent pipeline runs, newest first
 GET  /api/pipelines/{id}         one run with its steps and the scan, agent and job runs it started
 POST /api/pipelines/{id}/cancel  stop it: the running step's run is cancelled, the next steps do not start
@@ -81,6 +83,21 @@ async def update(slug: str):
     except supervisor.PipelineError as exc:
         raise HTTPException(409, str(exc)) from exc
     return {"pipeline": row}
+
+
+@router.post("/update-all")
+async def update_all():
+    """Every active site's update at once; sites already updating are reported under `skipped`."""
+    return await supervisor.start_all(bundle())
+
+
+@router.get("/updates/{update_id}")
+async def update_run(update_id: str, conn=Depends(get_conn)):
+    rows = await (await conn.execute("SELECT * FROM pipeline_runs WHERE update_id::text = %s ORDER BY site_slug",
+                                     (update_id,))).fetchall()
+    if not rows:
+        raise HTTPException(404, "unknown update")
+    return {"update_id": update_id, "pipelines": rows}
 
 
 @router.get("/pipelines")

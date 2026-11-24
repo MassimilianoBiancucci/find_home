@@ -215,3 +215,28 @@ def test_runs_filter_by_pipeline(client, stub, db_url):
     sites = {s["slug"]: s for s in client.get("/api/sites").json()["items"]}
     assert sites["qasa"]["last_pipeline"]["id"] == pid and sites["qasa"]["update"] is True
     assert sites["blocket-bostad"]["update"] is False
+
+
+def test_update_all_starts_every_site_together_and_reports_the_running_ones(client, stub):
+    from findhome.pipeline import supervisor
+
+    _ran, behave = stub
+    gate: dict = {"open": False}
+
+    async def slow(ctx, cfg):
+        while not gate["open"] and ctx.pid not in supervisor._cancelled:
+            await asyncio.sleep(0.02)
+        return {"counts": {"new": 2}}
+    behave["scan"] = slow
+    one = client.post("/api/sites/qasa/update").json()["pipeline"]["id"]       # already updating: reported
+    res = client.post("/api/update-all").json()
+    started = {p["site_slug"] for p in res["pipelines"]}
+    assert started == {"samtrygg", "bostadsformedlingen"} and [s["site"] for s in res["skipped"]] == ["qasa"]
+    assert "already updating" in res["skipped"][0]["reason"]
+    running = client.get(f"/api/updates/{res['update_id']}").json()["pipelines"]
+    assert len(running) == 2 and all(p["status"] == "running" for p in running)          # side by side
+    gate["open"] = True
+    done = [_wait(client, p["id"]) for p in res["pipelines"]] + [_wait(client, one)]
+    assert all(p["status"] == "ok" for p in done)
+    assert sum(p["steps"]["scan"]["counts"]["new"] for p in done[:2]) == 4
+    assert client.get("/api/updates/00000000-0000-0000-0000-000000000000").status_code == 404

@@ -157,23 +157,36 @@ def _pipeline_line(p: dict) -> str:
 
 
 @app.command()
-def update(site: str = typer.Argument(..., help="Site slug"),
+def update(site: Optional[str] = typer.Argument(None, help="Site slug (or --all)"),
+           all_: bool = typer.Option(False, "--all", help="Every active site at once (Update all)"),
            wait: bool = typer.Option(False, "--wait", help="Follow it until it ends (one line per change)")):
     """Run a site's update pipeline (scan → details → pets → status → analysis → routes → score, as its site.yaml
-    says). Prints the pipeline id; --wait follows it."""
+    says), or every site's at once with --all. Prints the pipeline ids; --wait follows them."""
     import time
 
     api = _api()
-    p = api.post(f"/api/sites/{site}/update", {})["pipeline"]
-    typer.echo(f"{site}: pipeline {p['id']} started")
-    last = None
-    while wait:
-        p = api.get(f"/api/pipelines/{p['id']}")
-        line = _pipeline_line(p)
-        if line != last:
-            typer.echo(line)
-            last = line
-        if p["status"] != "running":
+    if all_ or site in ("all", "--all"):
+        res = api.post("/api/update-all", {})
+        ids = [p["id"] for p in res["pipelines"]]
+        typer.echo(f"update {res['update_id']}: " + ", ".join(p["site_slug"] for p in res["pipelines"]) + " started"
+                   + "".join(f"\n  skipped {s['site']}: {s['reason']}" for s in res["skipped"]))
+    elif site:
+        ids = [api.post(f"/api/sites/{site}/update", {})["pipeline"]["id"]]
+        typer.echo(f"{site}: pipeline {ids[0]} started")
+    else:
+        typer.secho("give a site slug or --all", fg="red")
+        raise typer.Exit(2)
+    last: dict[str, str] = {}
+    while wait and ids:
+        running = False
+        for pid in ids:
+            p = api.get(f"/api/pipelines/{pid}")
+            line = _pipeline_line(p)
+            if line != last.get(pid):
+                typer.echo(line)
+                last[pid] = line
+            running = running or p["status"] == "running"
+        if not running:
             break
         time.sleep(5)
 

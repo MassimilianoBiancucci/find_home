@@ -81,7 +81,13 @@ def now() -> str:
 
 
 # ── start, run, cancel ─────────────────────────────────────
-async def start(bundle, slug: str, trigger: str = "app") -> dict[str, Any]:
+def updatable(bundle) -> list[str]:
+    """The sites an update can run on: active, scanned, with a scan method (Update all takes them all)."""
+    return [slug for slug, s in sorted(bundle.sites.items())
+            if s.role != "origin" and s.status == "active" and (s.script_scan()[0] or s.browser_scan()[0])]
+
+
+async def start(bundle, slug: str, trigger: str = "app", update_id: str | None = None) -> dict[str, Any]:
     """Start the site's pipeline; refused while one of the site's pipelines runs (with its progress)."""
     import psycopg
 
@@ -95,8 +101,8 @@ async def start(bundle, slug: str, trigger: str = "app") -> dict[str, Any]:
     async with pool().connection() as conn:
         try:
             row = await (await conn.execute(
-                """INSERT INTO pipeline_runs (site_slug, trigger, steps, settings) VALUES (%s, %s, %s, %s)
-                   RETURNING *""", (slug, trigger, Jsonb(steps), Jsonb(settings)))).fetchone()
+                """INSERT INTO pipeline_runs (site_slug, trigger, steps, settings, update_id) VALUES (%s, %s, %s, %s, %s)
+                   RETURNING *""", (slug, trigger, Jsonb(steps), Jsonb(settings), update_id))).fetchone()
             await conn.commit()
         except psycopg.errors.UniqueViolation as exc:
             await conn.rollback()
@@ -108,6 +114,20 @@ async def start(bundle, slug: str, trigger: str = "app") -> dict[str, Any]:
     _tasks[pid] = asyncio.create_task(run(pid, bundle))
     _tasks[pid].add_done_callback(lambda _t: _tasks.pop(pid, None))
     return row
+
+
+async def start_all(bundle, trigger: str = "app") -> dict[str, Any]:
+    """Every updatable site's pipeline at once, under one update id. A site already updating is reported, not
+    restarted. The sites run side by side: each in its own agents (Chrome tabs) or in the app."""
+    import uuid
+
+    update_id, started, skipped = str(uuid.uuid4()), [], []
+    for slug in updatable(bundle):
+        try:
+            started.append(await start(bundle, slug, trigger, update_id))
+        except PipelineError as exc:
+            skipped.append({"site": slug, "reason": str(exc)})
+    return {"update_id": update_id, "pipelines": started, "skipped": skipped}
 
 
 async def run(pid: str, bundle) -> str:
@@ -197,8 +217,9 @@ async def reconcile_stale() -> int:
 
 # ── helpers for the steps ──────────────────────────────────
 async def wait_agent(ctx: Ctx, agent_run_id: str, profile: str) -> dict[str, Any]:
-    """Wait for an agent run to end (the launcher's follower or the watchdog marks it). Fails the step when the run
-    failed, or when it has not ended STUCK_EXTRA_MIN after its profile's timeout; Cancel stops it."""
+    """Wait for an agent run to end (the launcher's follower or the watchdog marks it) and for its process to exit:
+    `run close` marks the run before the agent's last turn, and the final cost lands when the process ends. Fails the
+    step when the run failed, or when it has not ended STUCK_EXTRA_MIN after its profile's timeout; Cancel stops it."""
     from findhome.agentrun import launcher
 
     ctx.record["agent_run"] = agent_run_id
@@ -210,7 +231,7 @@ async def wait_agent(ctx: Ctx, agent_run_id: str, profile: str) -> dict[str, Any
         async with pool().connection() as conn:
             r = await (await conn.execute("SELECT status, summary, cost_usd FROM agent_runs WHERE id = %s",
                                           (agent_run_id,))).fetchone()
-        if r and r["status"] not in ("running", "waiting"):
+        if r and r["status"] not in ("running", "waiting") and not launcher.following(agent_run_id):
             break
         if ctx.pid in _cancelled:
             await launcher.cancel_run(agent_run_id)
@@ -219,6 +240,9 @@ async def wait_agent(ctx: Ctx, agent_run_id: str, profile: str) -> dict[str, Any
             await launcher.cancel_run(agent_run_id)
             raise StepFailed(f"stuck: the agent run did not end within {limit // 60} min")
         await asyncio.sleep(POLL_S)
+    async with pool().connection() as conn:                   # the final cost, saved when the process ended
+        r = await (await conn.execute("SELECT status, summary, cost_usd FROM agent_runs WHERE id = %s",
+                                      (agent_run_id,))).fetchone()
     cost = float(r["cost_usd"]) if r["cost_usd"] is not None else None
     ctx.record["cost_usd"] = round((ctx.record.get("cost_usd") or 0) + (cost or 0), 4)
     if r["status"] == "cancelled":

@@ -159,8 +159,8 @@ site (or job run). A profile that lets the agent write files grants both `Write(
 
 **The run's process.** The agent writes to `runs/<…>/stream.jsonl` through a file handle, so a backend reload (dev
 `--reload`, a restart) neither kills it nor cuts its output: a shutdown stops only the app's follower
-([`_follow()`](../../backend/src/findhome/agentrun/launcher.py#L250)), never the agent. A **watchdog**
-([`reconcile()`](../../backend/src/findhome/agentrun/launcher.py#L419)) runs at startup and every 60 s and matches
+([`_follow()`](../../backend/src/findhome/agentrun/launcher.py#L256)), never the agent. A **watchdog**
+([`reconcile()`](../../backend/src/findhome/agentrun/launcher.py#L425)) runs at startup and every 60 s and matches
 the open runs with `claude agents --json` ([`agentrun/sessions.py`](../../backend/src/findhome/agentrun/sessions.py)):
 a listed session sets the run's `liveness` (busy / idle) and a CLI run nobody follows is adopted again; a session that
 is gone with no process of ours ends the run as `ended_no_handover` ("session ended without run close", with the
@@ -179,7 +179,7 @@ result page and each submitted job item takes a **usage mark**: the run's usage 
 `job_items.usage` and written to the run's log as "page 3: 12 cards, 2 new · … · ≈$0.05". The run drawer shows the
 tokens by model and the cost per page. A scripted scan spends no tokens; its summary counts its `requests`.
 
-**Cancel** ([`cancel_run()`](../../backend/src/findhome/agentrun/launcher.py#L367), `POST /api/agent-runs/{id}/cancel`)
+**Cancel** ([`cancel_run()`](../../backend/src/findhome/agentrun/launcher.py#L373), `POST /api/agent-runs/{id}/cancel`)
 stops exactly the run's agent: the pid from the session list (or the stored one), after checking that its command
 line carries the run's session id, and that pid's child commands found by parent pid (Claude runs each Bash command
 in its own process group, so a group kill would miss them). SIGTERM, then SIGKILL after 10 s. Chrome, your own chats

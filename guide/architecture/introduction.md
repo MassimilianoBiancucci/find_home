@@ -66,7 +66,8 @@ Candidates columns and views); [`021_job_sites.sql`](../../backend/migrations/02
 [`022_routes_exact_job.sql`](../../backend/migrations/022_routes_exact_job.sql) the exact routes job;
 [`023_pet_text_job.sql`](../../backend/migrations/023_pet_text_job.sql) the pet check on stored descriptions;
 [`024_pipeline_runs.sql`](../../backend/migrations/024_pipeline_runs.sql) the update pipelines (`pipeline_runs`, a
-`pipeline_run_id` on scan, agent and job runs; [pipeline.md](pipeline.md)).
+`pipeline_run_id` on scan, agent and job runs; [pipeline.md](pipeline.md));
+[`025_update_all.sql`](../../backend/migrations/025_update_all.sql) the update id of an Update all.
 [`db/migrate.py`](../../backend/src/findhome/db/migrate.py) applies the SQL files in order and refuses edited ones.
 
 **Config.** YAML under [`config/`](../../config/README.md) and [`sites/`](../../sites/README.md), described in
@@ -235,7 +236,8 @@ flowchart LR
 | Sort | [`sortRows()`](../../frontend/src/app/pages/candidate-filters.ts#L118) |
 | Hide rejected reload and chart flash | [`toggleRejected()`](../../frontend/src/app/pages/candidates.ts#L271) |
 
-**Sites, Runs and Jobs.** [`sites.ts`](../../frontend/src/app/pages/sites.ts) shows one fixed-size
+**Sites, Runs and Jobs.** [`sites.ts`](../../frontend/src/app/pages/sites.ts) has **Update all** and a link to
+**How an update works** (`/help/update`) in its header, and shows one fixed-size
 [`site-card`](../../frontend/src/app/pages/site-card.ts) per site (scannable, to onboard, then a collapsed
 origin-only section): status and role chips, one row per scan method with the reason when it is off, counts that
 open Candidates filtered by site or origin, the last update (its status, the running step and its time, its steps in

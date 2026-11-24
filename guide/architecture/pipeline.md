@@ -4,7 +4,8 @@ An **update** brings one site up to date: find its new and changed listings, rea
 policy, check which ads closed, measure the homes, compute exact routes for the best ones and score everything. Each
 site has its own **pipeline**, a fixed sequence of seven steps declared in its `site.yaml`. A step can be turned off
 and has its own settings; the order never changes. The pipeline runs on demand only (`POST /api/sites/{slug}/update`,
-`findhome update <site>`), supervised by the API process, one pipeline at a time per site. See
+`findhome update <site>`, or every site at once with **Update all**), supervised by the API process, one pipeline at
+a time per site. See
 [introduction.md](introduction.md) for the components and [jobs.md](jobs.md) for the jobs the steps start.
 
 ```mermaid
@@ -47,7 +48,7 @@ its complete feed closes missing ads at every scan.
 A job step takes the job's own settings (its subset, order, launcher) with the step's overrides: `sites` is always the
 pipeline's site, `n` and `model` come from the step ([`_job_run()`](../../backend/src/findhome/pipeline/steps.py#L12)).
 **The pipeline's listings** are the site's listings seen by its scan or changed since the pipeline started
-([`listings()`](../../backend/src/findhome/pipeline/supervisor.py#L231)).
+([`listings()`](../../backend/src/findhome/pipeline/supervisor.py#L255)).
 
 ## Running it
 
@@ -73,16 +74,17 @@ sequenceDiagram
 
 | Step | Code |
 |---|---|
-| Start, one at a time per site | [`start()`](../../backend/src/findhome/pipeline/supervisor.py#L84) |
-| The steps in order, the failure rule | [`run()`](../../backend/src/findhome/pipeline/supervisor.py#L113) |
+| Start, one at a time per site | [`start()`](../../backend/src/findhome/pipeline/supervisor.py#L90) |
+| The steps in order, the failure rule | [`run()`](../../backend/src/findhome/pipeline/supervisor.py#L133) |
 | Each step | [`steps.py`](../../backend/src/findhome/pipeline/steps.py) (`STEP_FNS`) |
-| Wait for an agent step, stuck detection | [`wait_agent()`](../../backend/src/findhome/pipeline/supervisor.py#L199) |
+| Wait for an agent step, stuck detection | [`wait_agent()`](../../backend/src/findhome/pipeline/supervisor.py#L219) |
 | The pipeline id on a run | [`link()`](../../backend/src/findhome/pipeline/supervisor.py#L71) |
-| Cancel | [`cancel()`](../../backend/src/findhome/pipeline/supervisor.py#L158) |
-| A run left by a previous process | [`reconcile_stale()`](../../backend/src/findhome/pipeline/supervisor.py#L187) |
+| Cancel | [`cancel()`](../../backend/src/findhome/pipeline/supervisor.py#L178) |
+| A run left by a previous process | [`reconcile_stale()`](../../backend/src/findhome/pipeline/supervisor.py#L207) |
 
 - **Agent steps** start their agent through the launcher (CLI launcher), then wait for its run to end, looking every
-  3 s. The launcher's follower and the watchdog ([agent_contract.md](agent_contract.md#runs)) mark the agent run;
+  3 s, and for its process to exit (`launcher.following()`): the agent's `run close` marks the run before its last
+  turn, and the final cost is saved when the process ends. The launcher's follower and the watchdog ([agent_contract.md](agent_contract.md#runs)) mark the agent run;
   `ok` and `partial` count as done (`partial` makes the pipeline `partial`), anything else fails the step with the
   run's status and summary. A run that has not ended 10 minutes after its profile's `timeout_min` is cancelled and
   the step fails as stuck. The agent's cost is added to the step (`cost_usd`).
@@ -96,6 +98,30 @@ sequenceDiagram
 - **One at a time per site.** A unique index allows one `running` pipeline run per site; a second Update is refused
   (409) with the running one's id and step. Two sites update side by side: the jobs allow one running execution per
   job and site ([jobs.md](jobs.md#the-subset)).
+
+## Update all
+
+`POST /api/update-all` ([`start_all()`](../../backend/src/findhome/pipeline/supervisor.py#L119)) starts the pipeline of
+every site an update can run on (active, scanned, with a scan method:
+[`updatable()`](../../backend/src/findhome/pipeline/supervisor.py#L84)) under one **update id**
+(`pipeline_runs.update_id`, [`025_update_all.sql`](../../backend/migrations/025_update_all.sql)). A site already
+updating is reported under `skipped`, not restarted. The sites run side by side: each browser site's agents in their own
+Chrome tab, the scripted site in the API process; the job guard per site and the launcher's lock per profile and site
+keep them apart. `GET /api/updates/{update_id}` returns its pipeline runs. The Sites page's **Update all** button
+([`fh-update-all`](../../frontend/src/app/components/update-all.ts)) opens a panel with one line per site (its
+steps in miniature, the running step and its time, cost, reason) and the totals (new homes, pages read, ads closed,
+homes with exact routes, cost, duration), following `GET /api/updates/{id}` every 3 s. Nothing restarts by itself; a
+stuck step fails its own site only. CLI: `findhome update --all [--wait]`.
+
+```mermaid
+flowchart LR
+  UA[Update all] --> B[Bostadsförmedlingen: in the app]
+  UA --> Q[Qasa: agents, own Chrome tab]
+  UA --> S[Samtrygg: agents, own Chrome tab]
+  B --> T[totals under one update id]
+  Q --> T
+  S --> T
+```
 
 ## The pipeline page
 
@@ -111,6 +137,16 @@ validates the whole config set on a copy first (a disallowed method is refused, 
 removes the section. **Show YAML** shows the section Save writes. `GET /api/sites/{slug}/pipeline` returns the
 effective steps, the site's own section, the defaults, the methods the site allows and its latest run.
 
+## How an update works (info page)
+
+`/help/update` ([`help-update.ts`](../../frontend/src/app/pages/help-update.ts)), linked from the Sites page, the
+pipeline page and the Update all panel, explains this page to the user in the app's look: the seven steps with what each
+reads, writes and costs (measured: a browser result page about $0.04, a details read about $0.08 and 24 s, a status
+check about $0.06, routes about 4 ResRobot calls per home, cached per ~100 m), why the steps of a site follow each other
+and sites run side by side, the rules and thresholds, what a failure keeps and where to change the settings. Its
+diagrams are HTML boxes in the step colours (`STEP_INFO` in [`pipeline-format.ts`](../../frontend/src/app/pipeline-format.ts)),
+no diagram library. Keep it in line with this page.
+
 ## Records
 
 `pipeline_runs` ([`024_pipeline_runs.sql`](../../backend/migrations/024_pipeline_runs.sql)): `site_slug`, `status`
@@ -123,7 +159,7 @@ step, grouped by that id.
 API ([`api/routers/pipelines.py`](../../backend/src/findhome/api/routers/pipelines.py)): `POST /api/sites/{slug}/update`,
 `GET /api/pipelines?site=` (newest first, with the step order and what each step costs), `GET /api/pipelines/{id}`
 (the run, its steps and its scan, agent and job runs), `POST /api/pipelines/{id}/cancel`. CLI:
-`findhome update <site> [--wait]` ([`update()`](../../backend/src/findhome/cli/main.py#L160)).
+`findhome update <site> | --all [--wait]` ([`update()`](../../backend/src/findhome/cli/main.py#L160)).
 
 A manual scan (`findhome scan`, `POST /api/scans`, the `browser_scan` agent started from the Runs page) starts only
 the scan: nothing is chained after it. The jobs run by hand from the Jobs page as before.

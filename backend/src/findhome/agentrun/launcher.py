@@ -234,6 +234,12 @@ async def _supervise(run_id: str, profile, argv: list[str], run_dir: Path, env: 
     await _follow(run_id, run_dir, profile.timeout_min, proc=proc, pid=proc.pid, started=time.monotonic())
 
 
+def following(run_id: str) -> bool:
+    """Whether this process still follows the run's agent (its process has not ended, its final cost not saved)."""
+    entry = _running.get(str(run_id))
+    return bool(entry and not entry[1].done())
+
+
 def _read_new(stream: Path, offset: int) -> tuple[list[str], int]:
     """Complete lines appended to the stream since `offset` (a partial last line waits for the next read)."""
     if not stream.exists():

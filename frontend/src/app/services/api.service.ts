@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import type { MapSettings } from '../pages/map/map-state.service';
 import {
-  RecomputeStatus, RecomputeScope, RecomputePlan, PipelineRun, SitePipeline, PipelineStepKey, PipelineStepSettings,
+  RecomputeStatus, RecomputeScope, RecomputePlan, PipelineRun, SitePipeline, PipelineStepKey, PipelineStepSettings, UpdateAll,
   AddressSuggestion, AgentProfile, AgentRun, AgentStart, Job, JobPreview, JobRun, JobRunDetail, JobRunStart, JobSettings, Launcher,
   RunsTimeline, ScanRunDetail, AreaResult, AreaState, CommuteRow, ConfigFile, ConfigStatus, ConnectivityJob, ConnectivityMatrix, ConnectivityMinutes,
   ConnectivityPlan, ConnectivityRoutes, ConnectivityScope,
@@ -68,6 +68,9 @@ export class ApiService {
 
   /** Start a site's update pipeline. */
   updateSite(slug: string) { return this.http.post<{ pipeline: PipelineRun }>(`/api/sites/${slug}/update`, {}); }
+  /** Every active site's update at once (one update id). */
+  updateAll() { return this.http.post<UpdateAll>('/api/update-all', {}); }
+  updateRun(id: string) { return this.http.get<{ update_id: string; pipelines: PipelineRun[] }>(`/api/updates/${id}`); }
   pipelineRun(id: string) { return this.http.get<PipelineRun>(`/api/pipelines/${id}`); }
   cancelPipeline(id: string) { return this.http.post<{ status: string }>(`/api/pipelines/${id}/cancel`, {}); }
   sitePipeline(slug: string) { return this.http.get<SitePipeline>(`/api/sites/${slug}/pipeline`); }

@@ -200,6 +200,8 @@ export interface PipelineRun {
   steps: Partial<Record<PipelineStepKey, PipelineStepRun>>; settings?: Partial<Record<PipelineStepKey, PipelineStepSettings>>;
   started_at: string; finished_at?: string | null; duration_s?: number | null;
 }
+/** POST /api/update-all: every active site's pipeline under one update id; sites already updating are skipped. */
+export interface UpdateAll { update_id: string; pipelines: PipelineRun[]; skipped: { site: string; reason: string }[]; }
 /** GET /api/sites/{slug}/pipeline: what the pipeline page edits. */
 export interface SitePipeline {
   site: string; name: string; order: PipelineStepKey[];
