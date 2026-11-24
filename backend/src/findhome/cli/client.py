@@ -37,7 +37,10 @@ class Api:
         return resp.text
 
     def get(self, path: str, **params) -> Any:
-        return self._do("GET", path, params={k: v for k, v in params.items() if v is not None})
+        """GET path; keyword params become the query. Without any, the path's own query string is kept (httpx drops it
+        when given an empty params dict)."""
+        given = {k: v for k, v in params.items() if v is not None}
+        return self._do("GET", path, params=given) if given else self._do("GET", path)
 
     def post(self, path: str, json: Any = None) -> Any:
         return self._do("POST", path, json=json)

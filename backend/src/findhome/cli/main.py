@@ -482,7 +482,7 @@ def jobs_batch_script(job_run: str = typer.Argument(..., help="The job run id fr
     if not run:
         typer.secho("FINDHOME_AGENT_RUN_ID is not set (the app sets it for runs it starts)", fg="red")
         raise typer.Exit(2)
-    res = _api().get(f"/api/job-runs/{job_run}/batch-script?run={run}")
+    res = _api().get(f"/api/job-runs/{job_run}/batch-script", run=run)
     path = repo_root() / "runs" / "batch" / f"{job_run}.js"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(res["script"], encoding="utf-8")
