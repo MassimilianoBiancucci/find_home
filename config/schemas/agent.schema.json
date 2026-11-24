@@ -261,7 +261,8 @@
                   "type": "string",
                   "enum": [
                     "agent",
-                    "script"
+                    "script",
+                    "batch"
                   ]
                 },
                 "model": {
@@ -324,7 +325,8 @@
                   "type": "string",
                   "enum": [
                     "agent",
-                    "script"
+                    "script",
+                    "batch"
                   ]
                 },
                 "model": {

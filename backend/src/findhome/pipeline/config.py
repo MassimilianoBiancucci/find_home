@@ -17,8 +17,9 @@ BUILTIN: dict[str, dict[str, Any]] = {          # when agent.yaml sets nothing
     "score": {"on": True},
 }
 # what each step costs, for the pipeline page and the info page
-COSTS = {"scan": "browser: tokens · script: requests only", "details": "agent: tokens · script: requests only",
-         "pets": "tokens (small model), keyword rules free", "status": "agent: tokens · script: requests only",
+COSTS = {"scan": "browser: tokens · script: requests only",
+         "details": "agent: tokens per page · batch: a few turns per run · script: requests only",
+         "pets": "tokens (small model), keyword rules free", "status": "agent: tokens per page · batch: a few turns per run · script: requests only",
          "analysis": "free (local data)", "routes": "ResRobot calls (cached per ~100 m)", "score": "free"}
 
 
@@ -59,9 +60,13 @@ def pipeline_errors(agent, sites: dict[str, Any]) -> list[str]:
             errors.append(f"{where}/scan/method: script not allowed ({why_script})")
         if scan == "browser" and not browser_ok:
             errors.append(f"{where}/scan/method: browser not allowed ({why_browser})")
+        batch = ((site.scan or {}).get("browser") or {}).get("batch_reads") or {}
         for step in ("details", "status"):
-            if (own.get(step) or {}).get("method") == "script" and not script_ok:
+            method = (own.get(step) or {}).get("method")
+            if method == "script" and not script_ok:
                 errors.append(f"{where}/{step}/method: script not allowed ({why_script})")
+            if method == "batch" and step not in batch:
+                errors.append(f"{where}/{step}/method: batch not allowed (no scan.browser.batch_reads.{step})")
     return errors
 
 

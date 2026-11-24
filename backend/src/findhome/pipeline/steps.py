@@ -128,7 +128,8 @@ async def details(ctx: Ctx, cfg: dict[str, Any]) -> dict[str, Any]:
     run = await _job_run(ctx, "listing_details", subset, cfg)
     if await _empty(run):
         return {"state": "skipped", "note": "nothing to read"}
-    return await _agent_job(ctx, run, "listing_details")
+    # batch: one script reads the pages from inside Chrome and posts them; the agent reads only what it left
+    return await _agent_job(ctx, run, "listing_details_batch" if cfg.get("method") == "batch" else "listing_details")
 
 
 async def pets(ctx: Ctx, cfg: dict[str, Any]) -> dict[str, Any]:
@@ -162,7 +163,7 @@ async def status(ctx: Ctx, cfg: dict[str, Any]) -> dict[str, Any]:
     run = await _job_run(ctx, "listing_status", {}, cfg)
     if await _empty(run):
         return {"state": "skipped", "note": "nothing due"}
-    return await _agent_job(ctx, run, "listing_status")
+    return await _agent_job(ctx, run, "listing_status_batch" if cfg.get("method") == "batch" else "listing_status")
 
 
 async def analysis(ctx: Ctx, cfg: dict[str, Any]) -> dict[str, Any]:

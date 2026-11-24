@@ -48,7 +48,7 @@ export function toYaml(own: Partial<Form>): string {
 }
 
 function usesAgent(k: PipelineStepKey, f: PipelineStepSettings): boolean {
-  return k === 'pets' || (k === 'scan' ? f.method === 'browser' : (k === 'details' || k === 'status') && f.method === 'agent');
+  return k === 'pets' || (k === 'scan' ? f.method === 'browser' : (k === 'details' || k === 'status') && (f.method === 'agent' || f.method === 'batch'));
 }
 
 /**
@@ -177,7 +177,7 @@ export class SitePipelinePage implements OnInit {
   protected models = MODELS;
   protected stateLabel = STATE_LABEL;
   protected fieldLabel: Record<string, string> = { method: 'method', pages: 'pages', model: 'model', n: 'per run', refresh_days: 'again after (days)', min_score: 'score ≥' };
-  protected methodLabel: Record<string, string> = { script: 'script (app)', browser: 'browser agent', agent: 'agent' };
+  protected methodLabel: Record<string, string> = { script: 'script (app)', browser: 'browser agent', agent: 'agent, page by page', batch: 'batch in Chrome' };
   protected last = computed(() => this.last_());
   protected running = computed(() => this.last_()?.status === 'running');
   protected cost = computed(() => pipelineCost(this.last_()));
@@ -225,7 +225,8 @@ export class SitePipelinePage implements OnInit {
   }
   costOf(k: PipelineStepKey): string {
     const f = this.form()[k];
-    if (k === 'scan' || k === 'details' || k === 'status') return f.method === 'script' ? 'requests only, no tokens' : `tokens (${f.model ?? 'sonnet'})`;
+    if (k === 'scan' || k === 'details' || k === 'status') return f.method === 'script' ? 'requests only, no tokens'
+      : f.method === 'batch' ? `a few turns (${f.model ?? 'sonnet'}): one script reads the pages` : `tokens per page (${f.model ?? 'sonnet'})`;
     if (k === 'pets') return `tokens (${f.model ?? 'haiku'}), keyword rules free`;
     if (k === 'routes') return 'ResRobot calls (cached per ~100 m)';
     return 'free (local)';

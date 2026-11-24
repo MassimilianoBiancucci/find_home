@@ -10,12 +10,12 @@ const DETAIL: Record<PipelineStepKey, { reads: string; writes: string; cost: str
     cost: 'browser: about $0.04 per result page of 59 cards · script: requests only, and it also reads the new passing homes\' pages' },
   details: { reads: 'the page of each passing home that is new or misses data (move-in, photos, description, street number)',
     writes: 'the page\'s values; the agent adds only what the page\'s free text says, each with its quote', kind: 'tokens',
-    cost: 'agent: about $0.08 and 24 s per listing · script: requests only' },
+    cost: 'agent: about $0.08 and 24 s per listing · batch (Qasa): one script reads the pages in your Chrome, a few turns per run · script: requests only' },
   pets: { reads: 'the stored description of each passing home whose pet policy is still unknown',
     writes: 'yes / no / ask with the exact sentence, or unknown when the text says nothing', kind: 'tokens',
     cost: 'the keyword rules first (free), then Haiku, 10 descriptions per turn: cents per run' },
   status: { reads: 'the page of each due ad: not listed by the scan, or not confirmed for 7 days', kind: 'tokens',
-    writes: 'open, let, removed or gone, with the evidence; closed homes leave Candidates', cost: 'agent: about $0.06 per listing' },
+    writes: 'open, let, removed or gone, with the evidence; closed homes leave Candidates', cost: 'agent: about $0.06 per listing · batch (Qasa, Samtrygg): one script, a few turns per run' },
   analysis: { reads: 'the address of each passing home of the update, and the local walking and transit data', kind: 'free',
     writes: 'walks to services and stops, transit access, the free estimate of the minutes to your points, then the scores', cost: 'free, 1-2 s per home' },
   routes: { reads: 'the homes of the update scoring at or above the threshold (0.70)', kind: 'calls',
@@ -75,6 +75,10 @@ const DETAIL: Record<PipelineStepKey, { reads: string; writes: string; cost: str
         always wins over the agent, the site and the keyword rules.</li>
       <li><b>Status</b>: only what the scan did not list, or what nobody confirmed in 7 days
         (<code>ad_status.stale_after_days</code>).</li>
+      <li><b>Batch reads</b> (details and status, method <i>batch</i>): the agent opens one page of the site and runs one
+        script that fetches the listing pages from your Chrome, 3 s apart, reads them with the site's own readers and hands
+        them to the app; it leaves to the agent only the pages it could not read fully (a Qasa description kept out of the
+        page's HTML). Samtrygg reads its details page by page: its amenities are drawn by the page's JavaScript.</li>
       <li><b>Exact routes</b>: homes scoring at least <b>0.70</b> (the step's <i>score ≥</i>); below it the free estimate
         counts, and the listing page's Routes card has a button.</li>
       <li><b>The Commute card</b> on the listing page is a manual check of every time window (about 240 ResRobot calls for one

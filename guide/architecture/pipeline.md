@@ -27,20 +27,20 @@ pipeline:
 ```
 
 A step's settings are `config/agent.yaml` `pipeline.defaults`, overridden key by key by the site's `pipeline:`
-([`site_pipeline()`](../../backend/src/findhome/pipeline/config.py#L30)). The `scan`, `details` and `status` methods
+([`site_pipeline()`](../../backend/src/findhome/pipeline/config.py#L31)). The `scan`, `details` and `status` methods
 default to what the site allows: `script` where the site may be read by script (`SiteConfig.script_scan()`), else the
 browser agent; a browser scan's `pages` default to the site's `scan.browser.default_pages`. The site schema
 ([`site.schema.json`](../../config/schemas/site.schema.json)) refuses an unknown step or key, and the loader refuses a
 method the site does not allow and a pipeline on an origin-only site
-([`pipeline_errors()`](../../backend/src/findhome/pipeline/config.py#L44)). Bostadsförmedlingen's status step is off:
+([`pipeline_errors()`](../../backend/src/findhome/pipeline/config.py#L45)). Bostadsförmedlingen's status step is off:
 its complete feed closes missing ads at every scan.
 
 | Step | What it does | Runs | Costs |
 |---|---|---|---|
 | `scan` | `script`: the scripted scan, which also reads the new passing homes' pages; `browser`: the `browser_scan` agent in your Chrome, `pages` result pages, `model` | a scan run, or an agent run (its scan run gets the pipeline id after it) | requests, or tokens |
-| `details` | the site's passing homes that are new or miss data (`missing_fields`), read again only when their last read is `refresh_days` old; never homes you rejected | `listing_details` (agent) or `listing_details_script` | tokens, or requests |
+| `details` | the site's passing homes that are new or miss data (`missing_fields`), read again only when their last read is `refresh_days` old; never homes you rejected | `listing_details`: `agent` (page by page), `batch` (one script, [below](#batch-reads)) or `listing_details_script` | tokens, or requests |
 | `pets` | `pet_text` on the site's passing homes still `unknown` with a stored description: the keyword rules first, the agent for the rest | `pet_text` | tokens (small model) |
-| `status` | the status job's own subset (due ads: not listed by the last scan, or stale) on the site | `listing_status` (agent) or `listing_status_script` | tokens, or requests |
+| `status` | the status job's own subset (due ads: not listed by the last scan, or stale) on the site | `listing_status`: `agent`, `batch` or `listing_status_script` | tokens, or requests |
 | `analysis` | the pipeline's listings: coordinates, the house analysis of the passing ones, then their scores ([`refresh_rows()`](../../backend/src/findhome/rescore.py#L125)) | in the app | free |
 | `routes` | exact routes to your points for the pipeline's homes scoring ≥ `min_score`, then their new scores ([`compute_routes()`](../../backend/src/findhome/routes_exact.py#L57)) | in the app | ResRobot calls |
 | `score` | every listing of the pipeline scored under the current config | in the app | free |
@@ -49,6 +49,25 @@ A job step takes the job's own settings (its subset, order, launcher) with the s
 pipeline's site, `n` and `model` come from the step ([`_job_run()`](../../backend/src/findhome/pipeline/steps.py#L12)).
 **The pipeline's listings** are the site's listings seen by its scan or changed since the pipeline started
 ([`listings()`](../../backend/src/findhome/pipeline/supervisor.py#L255)).
+
+## Batch reads
+
+With `method: batch` the details or status step starts the profile `listing_details_batch` / `listing_status_batch`
+([`listing_batch.md`](../../.agents/skills/find-home/prompts/listing_batch.md)) instead of one agent read per page.
+The agent runs `findhome jobs batch-script <job_run>`: the app builds a script for the job run's queued items
+([`batch_script()`](../../backend/src/findhome/jobs/batch.py#L79), `GET /api/job-runs/{id}/batch-script`) holding the
+site's own `detail_extract.js` or `status_check.js`. Run on any open page of the site, the script fetches each listing
+page (same origin, your cookies, 3 s apart, one retry on a network error), parses it with `DOMParser`, runs the reader
+on the parsed page and posts the result to `POST /api/inbox/raw` as the reader does on an open page; the app records
+the item as usual. It runs in the background (the browser tool gives up on a call after 45 s) and the agent reads only
+its summary (`await window.__fhBatchWait()`: posted, left, failed, challenge). A page whose read misses a field the
+site requires, or whose status is `unknown`, is not posted: its item stays queued and the agent reads that page the
+usual way. A security checkpoint stops the batch.
+
+A site allows it in `site.yaml` `scan.browser.batch_reads` (`details: {require: [...]}`, `status: {}`); the loader
+refuses `method: batch` elsewhere. Gate G3 decided where: Qasa details (a description kept as a flight reference is
+required, so those pages go to the agent) and status; Samtrygg status only (its amenities and facts are rendered by the
+page's JavaScript, absent from the fetched HTML).
 
 ## Running it
 

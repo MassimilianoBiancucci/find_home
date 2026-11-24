@@ -164,13 +164,13 @@ def test_the_real_steps_with_fake_agents(client, db_url, monkeypatch):
     monkeypatch.setitem(steps.STEP_FNS, "scan", scan)
     p = _wait(client, client.post("/api/sites/qasa/update").json()["pipeline"]["id"], timeout=30)
     assert p["status"] == "ok", p
-    assert started[:2] == ["browser_scan", "listing_details"] and "pet_text" in started
+    assert started[:2] == ["browser_scan", "listing_details_batch"] and "pet_text" in started   # Qasa: batch
     s = p["steps"]
     assert s["scan"]["agent_run"] and s["scan"]["cost_usd"] == 0.05
     assert s["details"]["job_run"] and s["details"]["agent_status"] == "ok"
     assert s["analysis"]["counts"]["listings"] == 2 and s["analysis"]["counts"]["analysed"] == 2
     assert s["routes"]["counts"]["calls"] == 0 and s["score"]["counts"]["scored"] == 2
-    assert {r["profile"] for r in p["agent_runs"]} >= {"browser_scan", "listing_details", "pet_text"}
+    assert {r["profile"] for r in p["agent_runs"]} >= {"browser_scan", "listing_details_batch", "pet_text"}
     assert all(j["job_key"] in ("listing_details", "pet_text", "listing_status") for j in p["job_runs"])
 
 
@@ -178,7 +178,7 @@ def test_the_pipeline_page_reads_and_saves_site_yaml(client):
     from findhome.config.store import get_store
 
     got = client.get("/api/sites/qasa/pipeline").json()
-    assert got["order"] == list(STEPS) and got["methods"]["scan"] == ["browser"] and got["methods"]["details"] == ["agent"]
+    assert got["order"] == list(STEPS) and got["methods"]["scan"] == ["browser"] and got["methods"]["details"] == ["agent", "batch"]
     assert got["steps"]["pets"]["model"] == "haiku" and got["own"]["scan"]["pages"] == 20
     new = {**got["own"], "pets": {"on": False}, "routes": {"on": True, "min_score": 0.8}}
     saved = client.put("/api/sites/qasa/pipeline", json={"pipeline": new}).json()
@@ -240,3 +240,43 @@ def test_update_all_starts_every_site_together_and_reports_the_running_ones(clie
     assert all(p["status"] == "ok" for p in done)
     assert sum(p["steps"]["scan"]["counts"]["new"] for p in done[:2]) == 4
     assert client.get("/api/updates/00000000-0000-0000-0000-000000000000").status_code == 404
+
+
+def test_the_batch_script_of_a_job_run(client, db_url, tmp_path, monkeypatch):
+    import uuid
+
+    from findhome.agentrun import launcher
+
+    async def fake_start(_b, profile, params, kind):          # never a real agent from a test
+        return {"id": str(uuid.uuid4()), "status": "running"}
+    import shutil
+    import subprocess
+
+    cards = [{"source": {"site_slug": "qasa", "external_id": f"b{i}", "url": f"https://qasa.com/se/sv/home/9{i}",
+                         "method": "agent_browser"}, "title": f"Fiktiv {i}", "rent_sek": 9000} for i in range(3)]
+    client.post("/api/ingest/listings", json={"listings": cards})
+    agent = str(uuid.uuid4())
+    _sql(db_url, """INSERT INTO agent_runs (id, profile, command, run_dir, started_by, launcher, kind, status)
+                    VALUES (%s, 'listing_details_batch', 'claude', 'runs/x', 'app', 'cli', 'job', 'running')""", (agent,))
+    monkeypatch.setattr(launcher, "start", fake_start)
+    monkeypatch.setattr("findhome.jobs.service.link_agent_run", lambda *a: _noop())
+    client.post("/api/jobs/listing_details/run", json={"settings": {"subset": {"sites": ["qasa"]}, "n": 3},
+                                                             "launcher": "cli"})
+    run_id = _sql(db_url, "SELECT id FROM job_runs WHERE job_key = 'listing_details' ORDER BY started_at DESC LIMIT 1")[0]["id"]
+    res = client.get(f"/api/job-runs/{run_id}/batch-script?run={agent}").json()
+    assert res["pages"] == 3 and res["site"] == "qasa" and res["kind"] == "detail" and res["open"].startswith("https://")
+    js = res["script"]
+    assert '["description"]' in js and "/api/inbox/raw" in js and agent in js
+    assert "https://qasa.com/se/sv/home/90" in js and "__next_f" in js                    # the site's own reader
+    if shutil.which("node"):
+        path = tmp_path / "b.js"
+        path.write_text(js)
+        assert subprocess.run(["node", "--check", str(path)], capture_output=True).returncode == 0
+    two = client.post("/api/jobs/listing_status/run", json={"settings": {"subset": {"sites": ["qasa", "samtrygg"]}}})
+    if two.status_code == 200:
+        sid = _sql(db_url, "SELECT id FROM job_runs WHERE job_key = 'listing_status' ORDER BY started_at DESC LIMIT 1")[0]["id"]
+        assert client.get(f"/api/job-runs/{sid}/batch-script?run={agent}").status_code == 409     # one site only
+
+
+async def _noop():
+    return None

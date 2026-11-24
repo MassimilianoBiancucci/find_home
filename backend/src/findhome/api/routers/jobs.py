@@ -148,6 +148,20 @@ async def _refuse_cancelled(conn, job_run_id: str) -> None:
         raise HTTPException(409, why)
 
 
+@router.get("/job-runs/{run_id}/batch-script")
+async def job_batch_script(run_id: str, run: str, conn=Depends(get_conn)):
+    """The batch read script of a job run's queued items (details or status, one site): the agent runs it in a page
+    of the site; it posts each page itself. `run`: the agent run the posts belong to."""
+    from findhome.core.settings import get_settings
+    from findhome.jobs.batch import batch_script
+
+    await _refuse_cancelled(conn, run_id)
+    try:
+        return await batch_script(conn, bundle(), run_id, run, get_settings().api_base)
+    except JobError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
 @router.post("/job-runs/{run_id}/next")
 async def job_next(run_id: str, batch: int | None = None, conn=Depends(get_conn)):
     """The next listing to check; with `batch`, up to that many at once (`items`)."""

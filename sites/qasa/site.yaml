@@ -17,12 +17,19 @@ role: scanned
 brand: {logo: null, colour: "#0b6e4f"}
 scan:
   script: {enabled: false, reason: "qasa.com answers scripted requests with 429 (Vercel bot checkpoint)"}
-  browser: {enabled: true, extractor: extract.js, default_pages: 20, max_pages: 20}
+  browser:
+    enabled: true
+    extractor: extract.js
+    default_pages: 20
+    max_pages: 20
+    batch_reads:                # gate G3: pages read by one script in your Chrome (fetch + the site's own readers)
+      details: {require: [description]}   # a description kept as a flight reference: that page goes to the agent
+      status: {}
 pipeline:                       # the update (findhome update <site>); unset settings: agent.yaml pipeline.defaults
   scan:     {on: true, method: browser, pages: 20}
-  details:  {on: true, method: agent, n: 40, refresh_days: 15}
+  details:  {on: true, method: batch, n: 40, refresh_days: 15}
   pets:     {on: true}
-  status:   {on: true, method: agent, n: 30}
+  status:   {on: true, method: batch, n: 30}
   analysis: {on: true}
   routes:   {on: true, min_score: 0.70}
   score:    {on: true}

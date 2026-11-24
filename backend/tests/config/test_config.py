@@ -135,3 +135,18 @@ def test_a_pipeline_with_an_unknown_step_or_a_disallowed_method_is_refused(tmp_r
     bf = site_pipeline(b, "bostadsformedlingen")
     assert bf["scan"]["method"] == "script" and bf["status"]["on"] is False and bf["details"]["n"] == 50
     assert site_pipeline(b, "qasa")["pets"] == {"on": True, "model": "haiku", "n": 50}
+
+
+def test_batch_reads_only_where_the_site_declares_them(tmp_repo):
+    path = tmp_repo / "sites" / "samtrygg" / "site.yaml"
+    text = path.read_text()
+    line = next(x for x in text.splitlines() if x.strip().startswith("details:") and "on: true" in x)
+    path.write_text(text.replace(line, "  details: {on: true, method: batch}"))
+    errors = validate_all(tmp_repo / "config", tmp_repo / "sites")
+    assert any("details/method: batch not allowed" in e for e in errors)
+    path.write_text(text)
+    from findhome.pipeline.config import site_pipeline
+
+    b = load_all(tmp_repo / "config", tmp_repo / "sites")
+    q = site_pipeline(b, "qasa")
+    assert q["details"]["method"] == "batch" and q["status"]["method"] == "batch"

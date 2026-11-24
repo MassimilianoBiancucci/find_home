@@ -29,9 +29,10 @@ class PipelineIn(BaseModel):
 def _methods(site) -> dict[str, list[str]]:
     script = site.script_scan()[0]
     browser = site.browser_scan()[0]
+    batch = ((site.scan or {}).get("browser") or {}).get("batch_reads") or {}
     return {"scan": [m for m, ok in (("script", script), ("browser", browser)) if ok],
-            "details": ["script", "agent"] if script else ["agent"],
-            "status": ["script", "agent"] if script else ["agent"]}
+            **{step: (["script"] if script else []) + (["agent"] if browser or not script else [])
+               + (["batch"] if step in batch else []) for step in ("details", "status")}}
 
 
 @router.get("/sites/{slug}/pipeline")

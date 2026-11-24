@@ -25,6 +25,8 @@ scan:
     extractor: extract.js
     default_pages: 20
     max_pages: 20               # the whole Stockholm set (259 on 2026-11-16, 24 per page: 11 pages) fits the cap
+    batch_reads:                # gate G3: status by one script in your Chrome (410 answered as to a navigation);
+      status: {}                # not details: amenities and facts are rendered by the page's JavaScript
 pipeline:                       # the update (findhome update <site>); unset settings: agent.yaml pipeline.defaults
   scan:     {on: true, method: browser, pages: 20}
   details:  {on: true, method: agent, n: 40, refresh_days: 15}

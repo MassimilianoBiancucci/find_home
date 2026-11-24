@@ -473,6 +473,23 @@ def jobs_next(job_run: str = typer.Argument(..., help="The job run id from your 
         f"  {item['left_after_this']} more after this one"]))
 
 
+@jobs_app.command("batch-script")
+def jobs_batch_script(job_run: str = typer.Argument(..., help="The job run id from your prompt (job_run=<id>)")):
+    """Write the batch read script of a job run to runs/batch/<job_run>.js and print the page to open first."""
+    from findhome.core.paths import repo_root
+
+    run = os.environ.get("FINDHOME_AGENT_RUN_ID")
+    if not run:
+        typer.secho("FINDHOME_AGENT_RUN_ID is not set (the app sets it for runs it starts)", fg="red")
+        raise typer.Exit(2)
+    res = _api().get(f"/api/job-runs/{job_run}/batch-script?run={run}")
+    path = repo_root() / "runs" / "batch" / f"{job_run}.js"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(res["script"], encoding="utf-8")
+    _out({k: v for k, v in res.items() if k != "script"} | {"file": str(path.relative_to(repo_root()))},
+         f"file: runs/batch/{job_run}.js\nopen: {res['open']}\n{res['pages']} {res['kind']} pages on {res['site']}")
+
+
 @jobs_app.command("post-detail")
 def jobs_post_detail(job_run: str, site: str = typer.Option(..., "--site"), url: str = typer.Option(..., "--url"),
                      doc_file: Path = typer.Option(..., "--doc-file", help="the script's doc saved as JSON"),

@@ -106,6 +106,9 @@ or whose page or a document may state the policy (only that job opens the page).
 
 ## The details jobs
 
+In an update a site's details and status steps may read in batch instead (one script for the job run's pages,
+[pipeline.md](pipeline.md#batch-reads)); the job, its items and the page posts are the same.
+
 A browser site's listing page is read by its `sites/<site>/detail_extract.js`, which the agent runs on the open page
 with `window.FH_POST = {api, site, run, job_run}`. The script posts its result to `POST /api/inbox/raw` (kind
 `detail`; only from the site's own origin and for an open agent run, see

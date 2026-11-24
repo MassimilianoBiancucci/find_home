@@ -55,6 +55,7 @@ are read with the Read tool.
 | Browser scan of one site started by the app (`site=… pages=… run=…`), writing to `inbox/` | [prompts/browser_scan_site.md](prompts/browser_scan_site.md) |
 | Qasa scan in the Claude desktop app (Cowork), writing to `inbox/` | [prompts/qasa_browser_scan.md](prompts/qasa_browser_scan.md) |
 | Check pet policies for a job run started by the app (`job_run=… n=… run=…`) | [prompts/pet_agent_check.md](prompts/pet_agent_check.md) |
+| Read a details or status job's pages in batch (method batch: `kind=… job_run=… n=… run=…`) | [prompts/listing_batch.md](prompts/listing_batch.md) |
 | Read stored descriptions for pet policies, no browser (`pet_text` job: `job_run=… n=… run=…`) | [prompts/pet_text.md](prompts/pet_text.md) |
 | Read listing pages for a details job started by the app (`job_run=… n=… run=… api=…`) | [prompts/listing_details.md](prompts/listing_details.md) |
 | Check whether ads are still open for a status job started by the app (`job_run=… n=… run=… api=…`) | [prompts/listing_status.md](prompts/listing_status.md) |

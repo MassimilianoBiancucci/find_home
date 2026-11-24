@@ -180,6 +180,37 @@
                   ]
                 }
               }
+            },
+            "batch_reads": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "What a batch script may read from inside the browser instead of one agent read per page (gate G3): each kind with the fields a read must have to be posted (else that page is read by the agent)",
+              "properties": {
+                "details": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "require": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "status": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "require": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         }
@@ -234,7 +265,8 @@
               "type": "string",
               "enum": [
                 "agent",
-                "script"
+                "script",
+                "batch"
               ]
             },
             "model": {
@@ -297,7 +329,8 @@
               "type": "string",
               "enum": [
                 "agent",
-                "script"
+                "script",
+                "batch"
               ]
             },
             "model": {

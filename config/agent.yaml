@@ -127,6 +127,77 @@ profiles:
     launchers: [cli, vscode]
     timeout_min: 60
     env_passthrough: [PATH, HOME, USER, LOGNAME, TMPDIR, LANG]
+  listing_details_batch:
+    label: Browser agent - read listing pages in batch (details job, method batch)
+    kind: job
+    command: claude
+    prompt: >-
+      Use the find-home skill: follow .agents/skills/find-home/prompts/listing_batch.md exactly,
+      with kind=details job_run={job_run} n={n} run={run_id} api={api}.
+    params:
+      job_run: {type: job_run, required: true}
+      n: {type: int, min: 1, max: 200, default: 60}
+      model: {type: choice, choices: [haiku, sonnet, opus], default: sonnet, label: Model}
+    allowed_tools:
+      - Read
+      - Write(./runs/details/**)
+      - Edit(./runs/details/**)
+      - mcp__claude-in-chrome__tabs_context_mcp
+      - mcp__claude-in-chrome__tabs_create_mcp
+      - mcp__claude-in-chrome__navigate
+      - mcp__claude-in-chrome__javascript_tool
+      - mcp__claude-in-chrome__get_page_text
+      - mcp__claude-in-chrome__find
+      - mcp__claude-in-chrome__tabs_close_mcp
+      - Bash(scripts/findhome run attach:*)
+      - Bash(scripts/findhome run close:*)
+      - Bash(scripts/findhome jobs batch-script:*)
+      - Bash(scripts/findhome jobs next:*)
+      - Bash(scripts/findhome jobs submit:*)
+      - Bash(scripts/findhome jobs post-detail:*)
+    max_turns: 24
+    turns_per: {param: n, turns: 1}
+    args: ["-p", "{prompt}", "--model", "{model}", "--chrome", "--strict-mcp-config", "--session-id", "{session_id}",
+           "-n", "findhome-{profile}-{run_short}",
+           "--permission-mode", "dontAsk", "--allowedTools", "{allowed_tools}", "--max-turns", "{max_turns}",
+           "--output-format", "stream-json", "--verbose"]
+    launchers: [cli, vscode]
+    timeout_min: 60
+    env_passthrough: [PATH, HOME, USER, LOGNAME, TMPDIR, LANG]
+  listing_status_batch:
+    label: Browser agent - check ads in batch (status job, method batch)
+    kind: job
+    command: claude
+    prompt: >-
+      Use the find-home skill: follow .agents/skills/find-home/prompts/listing_batch.md exactly,
+      with kind=status job_run={job_run} n={n} run={run_id} api={api}.
+    params:
+      job_run: {type: job_run, required: true}
+      n: {type: int, min: 1, max: 200, default: 60}
+      model: {type: choice, choices: [haiku, sonnet, opus], default: sonnet, label: Model}
+    allowed_tools:
+      - Read
+      - Write(./runs/status/**)
+      - Edit(./runs/status/**)
+      - mcp__claude-in-chrome__tabs_context_mcp
+      - mcp__claude-in-chrome__tabs_create_mcp
+      - mcp__claude-in-chrome__navigate
+      - mcp__claude-in-chrome__javascript_tool
+      - mcp__claude-in-chrome__tabs_close_mcp
+      - Bash(scripts/findhome run attach:*)
+      - Bash(scripts/findhome run close:*)
+      - Bash(scripts/findhome jobs batch-script:*)
+      - Bash(scripts/findhome jobs next:*)
+      - Bash(scripts/findhome jobs post-detail:*)
+    max_turns: 24
+    turns_per: {param: n, turns: 1}
+    args: ["-p", "{prompt}", "--model", "{model}", "--chrome", "--strict-mcp-config", "--session-id", "{session_id}",
+           "-n", "findhome-{profile}-{run_short}",
+           "--permission-mode", "dontAsk", "--allowedTools", "{allowed_tools}", "--max-turns", "{max_turns}",
+           "--output-format", "stream-json", "--verbose"]
+    launchers: [cli, vscode]
+    timeout_min: 60
+    env_passthrough: [PATH, HOME, USER, LOGNAME, TMPDIR, LANG]
   listing_status:
     label: Browser agent - check whether ads are still open (status job)
     kind: job
