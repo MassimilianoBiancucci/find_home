@@ -35,8 +35,11 @@ number, or a page never read), `exclude_details_checked_within_days` (`attribute
 `not_seen_since_last_scan` (a source the site's last completed scan did not list), `min_score` (scoring at or above,
 under the current config), `reach_estimated` (some minutes to your points are still estimates: the house analysis'
 `scores.estimated`), `status_due` (a source on the
-chosen sites not listed by the last scan, or whose status was last confirmed more than `agent.yaml`
-`ad_status.stale_after_days` ago) and `order` (`score_desc`, `newest`, `oldest`). The first `n`
+chosen sites whose status was never checked, was last confirmed more than `agent.yaml` `ad_status.stale_after_days`
+ago, or that the last scan did not list and no check followed that scan; with `ad_status_in` both conditions hold for
+the same source, so the closed old source of a reposted ad never makes the open one due. "Not listed" leaves a minute
+of margin: a browser scan's run row is created when its first page is imported, just after that page's cards were
+marked seen; [`subset_sql()`](../../backend/src/findhome/jobs/subset.py#L31)) and `order` (`score_desc`, `newest`, `oldest`). The first `n`
 matches are frozen into `job_items` when the execution starts ([`create_run()`](../../backend/src/findhome/jobs/service.py#L104));
 `POST /api/jobs/{key}/preview` counts the matches before you start.
 
@@ -168,8 +171,8 @@ How each status is set, cheapest first:
   feed (`feed_missing_status`, `applications_closed`); a feed with errors or fewer ads than the minimum closes
   nothing. Browser scans: every source on an imported result page is `open` ([`inbox.py`](../../backend/src/findhome/inbox.py)).
 - **`listing_status` (agent)**: the default subset is the passing listings on Samtrygg and Qasa that are open or
-  unknown and whose status is due (`status_due`: not listed by the last scan, or not confirmed in
-  `stale_after_days`, 7; [`019_status_due.sql`](../../backend/migrations/019_status_due.sql)). Gate E showed why both:
+  unknown and whose status is due (`status_due`: never checked, not confirmed in `stale_after_days` (7), or not
+  listed by the last scan and not checked since; [`019_status_due.sql`](../../backend/migrations/019_status_due.sql)). Gate E showed why both:
   with a two-week-old scan, "not listed by the last scan" alone found nothing while 9 of 10 Qasa ads had closed. The agent runs `sites/<site>/status_check.js` with `FH_POST`;
   the script posts `{status, evidence, price?}` to `POST /api/inbox/raw` (kind `status`) and
   [`apply_status()`](../../backend/src/findhome/jobs/status.py#L40) sets the status (an `unknown` result never

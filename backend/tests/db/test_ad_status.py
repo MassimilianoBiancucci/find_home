@@ -170,3 +170,54 @@ def test_move_in_misses_come_back_on_request(client, db_url):
     rows = lambda q: {r["short_id"] for r in client.get(f"/api/listings?include_rejected=false{q}").json()["items"]}  # noqa: E731
     assert early not in rows("") and late not in rows("")
     assert early in rows("&move_in_misses=true") and late not in rows("&move_in_misses=true")   # rent fails too
+
+
+def test_a_closed_duplicate_of_a_reposted_ad_never_makes_the_open_one_due(client, db_url):
+    from findhome.jobs.subset import subset_sql
+
+    (sid,) = _ingest(client, [_card("qasa", "fict-r1", 1)])
+    _sql(db_url, "UPDATE listing_sources SET ad_status = 'open', status_checked_at = now() WHERE external_id = 'fict-r1'")
+    _sql(db_url, """INSERT INTO listing_sources (listing_id, site_slug, external_id, url, ad_status, status_checked_at,
+                                                 first_seen_at, last_seen_at)
+                    SELECT listing_id, 'qasa', 'fict-r0', 'https://listing.invalid/fict-r0', 'removed',
+                           now() - interval '3 days', now() - interval '20 days', now() - interval '20 days'
+                    FROM listing_sources WHERE external_id = 'fict-r1'""")
+    _sql(db_url, """INSERT INTO scan_runs (site_slug, method, status, started_at)
+                    VALUES ('qasa', 'agent_browser', 'ok', now() - interval '1 minute')""")
+    _sql(db_url, "UPDATE listing_sources SET last_seen_at = now() WHERE external_id = 'fict-r1'")
+
+    def ids(subset):
+        sql, params = subset_sql(subset, "x", 100, stale=7)
+        return {r["short_id"] for r in _sql(db_url, sql, params)}
+    due = {"sites": ["qasa"], "ad_status_in": ["open", "unknown"], "status_due": True}
+    assert ids(due) == set()                                 # the open source is listed and fresh: not due
+    assert ids({"sites": ["qasa"], "status_due": True}) == {sid}     # without ad_status_in the old source counts
+
+
+def test_the_first_result_page_of_a_browser_scan_counts_as_listed(client, db_url):
+    from findhome.jobs.subset import subset_sql
+
+    (sid,) = _ingest(client, [_card("qasa", "fict-p1", 1)])
+    _sql(db_url, "UPDATE listing_sources SET ad_status = 'open', status_checked_at = now() WHERE external_id = 'fict-p1'")
+    _sql(db_url, """INSERT INTO scan_runs (site_slug, method, status, started_at)           -- created after page 1
+                    SELECT 'qasa', 'agent_browser', 'ok', last_seen_at + interval '800 milliseconds'
+                    FROM listing_sources WHERE external_id = 'fict-p1'""")
+    sql, params = subset_sql({"sites": ["qasa"], "not_seen_since_last_scan": True}, "x", 100)
+    assert _sql(db_url, sql, params) == []
+
+
+def test_an_ad_the_scan_did_not_list_is_due_once_after_each_scan(client, db_url):
+    from findhome.jobs.subset import subset_sql
+
+    (sid,) = _ingest(client, [_card("samtrygg", "fict-u1", 1)])
+    _sql(db_url, """UPDATE listing_sources SET ad_status = 'open', last_seen_at = now() - interval '10 days',
+                    status_checked_at = now() - interval '2 hours' WHERE external_id = 'fict-u1'""")
+    _sql(db_url, """INSERT INTO scan_runs (site_slug, method, status, started_at)
+                    VALUES ('samtrygg', 'agent_browser', 'ok', now() - interval '1 hour')""")
+
+    def due():
+        sql, params = subset_sql({"sites": ["samtrygg"], "ad_status_in": ["open"], "status_due": True}, "x", 100, stale=7)
+        return {r["short_id"] for r in _sql(db_url, sql, params)}
+    assert due() == {sid}                                    # not listed by the last scan, not checked since
+    _sql(db_url, "UPDATE listing_sources SET status_checked_at = now() WHERE external_id = 'fict-u1'")
+    assert due() == set()                                    # checked after that scan: not again until the next

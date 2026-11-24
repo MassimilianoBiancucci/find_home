@@ -66,6 +66,13 @@ update's details step reads what is left), but the update must be started again.
 **Fix direction:** resume a pipeline at startup from `pipeline_runs.steps`: wait for the running step's run (its id
 is recorded), then continue with the next step.
 
+### A repeated update still pays for the whole browser scan
+**Impact: medium.** Every update's scan step reads every result page of a browser site (Qasa 17 pages ≈ $0.80,
+Samtrygg 11 pages ≈ $0.60), also when nothing is new: a second Update all minutes after the first cost $2.38, of
+which $1.43 were the two scans ([`browser_scan_site.md`](../../.agents/skills/find-home/prompts/browser_scan_site.md)).
+**Fix direction:** with the results sorted newest first, stop at the first result page whose cards are all known and
+unchanged (the import already counts new and updated cards per page), and keep a full pass for a weekly or manual scan.
+
 ## Tests
 
 ### A DB test scans the live Bostadsförmedlingen feed

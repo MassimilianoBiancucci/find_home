@@ -7,9 +7,11 @@ KEYS = ("sites", "origin_sites", "pet_status", "pet_source", "new_since", "passe
         "short_ids", "exclude_checked_within_days", "status", "missing_fields", "exclude_details_checked_within_days",
         "agent_run", "ad_status_in", "not_seen_since_last_scan", "status_due", "min_score", "reach_estimated",
         "has_description")
-# a source the site's last completed scan did not list
-NOT_SEEN_SQL = ("ls.last_seen_at < (SELECT max(sr.started_at) FROM scan_runs sr WHERE sr.site_slug = ls.site_slug "
-                "AND sr.status IN ('ok', 'partial') AND NOT sr.dry_run)")
+# a source the site's last completed scan did not list. A browser scan's run row is created when its first result page
+# is imported, a moment after that page's cards got their last_seen_at: hence the minute of margin.
+LAST_SCAN_SQL = ("(SELECT max(sr.started_at) FROM scan_runs sr WHERE sr.site_slug = ls.site_slug "
+                 "AND sr.status IN ('ok', 'partial') AND NOT sr.dry_run)")
+NOT_SEEN_SQL = f"ls.last_seen_at < {LAST_SCAN_SQL} - interval '1 minute'"
 
 
 def stale_days() -> int:
@@ -76,13 +78,20 @@ def subset_sql(subset: dict[str, Any], config_hash: str, limit: int, stale: int 
             params.append(list(subset["sites"]))
     if subset.get("not_seen_since_last_scan"):        # a source the site's last completed scan did not list
         where.append(f"EXISTS (SELECT 1 FROM listing_sources ls WHERE ls.listing_id = l.id AND {NOT_SEEN_SQL})")
-    if subset.get("status_due"):                      # a source (on the chosen sites) whose status needs a check:
-        site_cond = " AND ls.site_slug = ANY(%s)" if subset.get("sites") else ""   # not listed by the last scan,
-        where.append(f"EXISTS (SELECT 1 FROM listing_sources ls WHERE ls.listing_id = l.id{site_cond} AND "  # or stale
-                     f"({NOT_SEEN_SQL} OR ls.status_checked_at IS NULL "
-                     f"OR ls.status_checked_at < now() - make_interval(days => %s)))")
+    if subset.get("status_due"):
+        # a source (on the chosen sites; with ad_status_in, in one of those statuses: the same source, so a closed
+        # duplicate of a reposted ad never makes the open one due) whose status needs a check: never checked; checked
+        # more than `stale` days ago; or not listed by the site's last scan and not checked since that scan
+        site_cond = " AND ls.site_slug = ANY(%s)" if subset.get("sites") else ""
+        status_cond = " AND ls.ad_status = ANY(%s)" if subset.get("ad_status_in") else ""
+        where.append(f"EXISTS (SELECT 1 FROM listing_sources ls WHERE ls.listing_id = l.id{site_cond}{status_cond} "
+                     f"AND (ls.status_checked_at IS NULL "
+                     f"OR ls.status_checked_at < now() - make_interval(days => %s) "
+                     f"OR ({NOT_SEEN_SQL} AND NOT ls.status_checked_at > {LAST_SCAN_SQL})))")
         if site_cond:
             params.append(list(subset["sites"]))
+        if status_cond:
+            params.append(list(subset["ad_status_in"]))
         params.append(int(stale if stale is not None else stale_days()))
     if subset.get("has_description"):                 # a stored description to read (pet_text)
         where.append("l.description_excerpt IS NOT NULL AND length(l.description_excerpt) > 0")
