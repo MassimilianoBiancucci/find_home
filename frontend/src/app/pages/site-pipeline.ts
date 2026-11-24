@@ -134,7 +134,8 @@ function usesAgent(k: PipelineStepKey, f: PipelineStepSettings): boolean {
       <button type="button" class="fh-btn-ghost" [disabled]="busy()" (click)="reset()" title="Remove this site's pipeline section: every step back to config/agent.yaml pipeline.defaults">Reset to defaults</button>
       <button type="button" class="fh-btn-ghost" (click)="yamlOpen.set(!yamlOpen())">{{ yamlOpen() ? 'Hide' : 'Show' }} YAML</button>
       @if (dirty()) { <span class="small text-warning">unsaved changes</span> }
-      <span class="small text-body-secondary ms-auto">sites/{{ slug() }}/site.yaml · defaults in config/agent.yaml <code>pipeline.defaults</code></span>
+      <span class="small text-body-secondary ms-auto">sites/{{ slug() }}/site.yaml · defaults in config/agent.yaml <code>pipeline.defaults</code> ·
+        <a routerLink="/help/update">How an update works</a></span>
     </div>
     @if (yamlOpen()) { <pre class="fh-pre fh-mono small mt-2">{{ yaml() }}</pre> }
   }
