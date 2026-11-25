@@ -1,7 +1,8 @@
 """A site's effective pipeline: config/agent.yaml `pipeline.defaults`, overridden step by step by the site's own
 `pipeline:` in sites/<slug>/site.yaml. The order is fixed; a step can only be turned off or have its settings
 changed. Methods default to what the site allows: `script` where the site may be read by script, else the browser
-agent."""
+agent. A step a site does not need is not part of its pipeline (`not_applicable()`): it is never run, and the site's
+`pipeline:` may not set it."""
 from __future__ import annotations
 
 from typing import Any
@@ -28,15 +29,30 @@ def defaults(agent) -> dict[str, dict[str, Any]]:
     return {k: {**BUILTIN[k], **(given.get(k) or {})} for k in STEPS}
 
 
+def not_applicable(site) -> dict[str, str]:
+    """The steps a site's pipeline does without, each with the reason. The status step, on a site whose scan reads a
+    complete feed (`ad_status.feed_complete_min`): every scan marks the ads it lists open and closes those missing
+    from the feed, so no ad is ever due for a check."""
+    out = {}
+    if (site.ad_status or {}).get("feed_complete_min"):
+        out["status"] = ("the scan reads the site's complete feed: it marks every listed ad open and closes the ads "
+                         "missing from it (ad_status.feed_complete_min), so no ad is ever due for a check")
+    return out
+
+
 def site_pipeline(bundle, slug: str) -> dict[str, dict[str, Any]]:
-    """Every step of the site's pipeline with its effective settings (defaults ← site), methods filled in."""
+    """Every step of the site's pipeline with its effective settings (defaults ← site), methods filled in. A step the
+    site does without is `{"on": false, "na": "<why>"}`."""
     site = bundle.sites[slug]
     own = site.pipeline or {}
     out = {k: {**v, **(own.get(k) or {})} for k, v in defaults(bundle.agent).items()}
+    for k, why in not_applicable(site).items():
+        out[k] = {"on": False, "na": why}
     scripted = site.script_scan()[0]
     out["scan"].setdefault("method", "script" if scripted else "browser")
     out["details"].setdefault("method", "script" if scripted else "agent")
-    out["status"].setdefault("method", "script" if scripted else "agent")
+    if "na" not in out["status"]:
+        out["status"].setdefault("method", "script" if scripted else "agent")
     if out["scan"]["method"] == "browser" and not out["scan"].get("pages"):
         out["scan"]["pages"] = site.browser_pages()[0]
     return out
@@ -53,6 +69,9 @@ def pipeline_errors(agent, sites: dict[str, Any]) -> list[str]:
         if site.role == "origin":
             errors.append(f"{where}: an origin-only site is never scanned: remove its pipeline")
             continue
+        for step, why in not_applicable(site).items():
+            if step in own:
+                errors.append(f"{where}/{step}: not part of this site's pipeline ({why}): remove it")
         script_ok, why_script = site.script_scan()
         browser_ok, why_browser = site.browser_scan()
         scan = (own.get("scan") or {}).get("method")

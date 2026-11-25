@@ -134,6 +134,7 @@ def test_a_pipeline_with_an_unknown_step_or_a_disallowed_method_is_refused(tmp_r
     b = load_all(tmp_repo / "config", tmp_repo / "sites")
     bf = site_pipeline(b, "bostadsformedlingen")
     assert bf["scan"]["method"] == "script" and bf["status"]["on"] is False and bf["details"]["n"] == 50
+    assert bf["status"].get("na")                                       # not part of its pipeline
     assert site_pipeline(b, "qasa")["pets"] == {"on": True, "model": "haiku", "n": 50}
 
 
@@ -150,3 +151,18 @@ def test_batch_reads_only_where_the_site_declares_them(tmp_repo):
     b = load_all(tmp_repo / "config", tmp_repo / "sites")
     q = site_pipeline(b, "qasa")
     assert q["details"]["method"] == "batch" and q["status"]["method"] == "batch"
+
+
+def test_a_site_whose_scan_reads_a_complete_feed_has_no_status_step(tmp_repo):
+    from findhome.pipeline.config import not_applicable, site_pipeline
+
+    b = load_all(tmp_repo / "config", tmp_repo / "sites")
+    assert set(not_applicable(b.sites["bostadsformedlingen"])) == {"status"}
+    assert not_applicable(b.sites["qasa"]) == {}
+    st = site_pipeline(b, "bostadsformedlingen")["status"]
+    assert st["on"] is False and "complete feed" in st["na"] and "method" not in st
+    path = tmp_repo / "sites" / "bostadsformedlingen" / "site.yaml"
+    text = path.read_text()
+    path.write_text(text.replace("  analysis: {on: true}", "  status: {on: true, method: script}\n  analysis: {on: true}", 1))
+    errors = validate_all(tmp_repo / "config", tmp_repo / "sites")
+    assert any("pipeline/status: not part of this site's pipeline" in e for e in errors)

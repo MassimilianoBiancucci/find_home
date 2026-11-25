@@ -66,6 +66,13 @@ describe('site pipeline page', () => {
       details: { on: true, method: 'agent' }, analysis: { on: true } }));
   });
 
+  it('never writes a step the site does without', () => {
+    const steps = { ...PIPE.steps, status: { on: false, na: 'the scan reads the complete feed' } } as any;
+    const own = toOwn(steps, PIPE.defaults as any);
+    expect('status' in own).toBe(false);
+    expect(toYaml(own)).not.toContain('status');
+  });
+
   it('writes the YAML the file gets', () => {
     const own = toOwn(PIPE.steps as any, PIPE.defaults as any);
     expect(toYaml(own).split('\n').slice(0, 3)).toEqual(['pipeline:', '  scan:     {on: true, method: browser, pages: 10}', '  details:  {on: true, method: agent}']);

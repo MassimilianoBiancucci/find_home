@@ -58,9 +58,9 @@ the run with the setup hint instead of falling back page by page.
 ## Update pipeline
 
 ### An update does not survive a restart of the API
-**Impact: medium.** The supervisor runs in the API process ([`run()`](../../backend/src/findhome/pipeline/supervisor.py#L133)).
+**Impact: medium.** The supervisor runs in the API process ([`run()`](../../backend/src/findhome/pipeline/supervisor.py#L135)).
 When the API restarts (a reload after a code edit, a crash), the pipeline run is marked `failed` ("the app restarted
-during this update", [`reconcile_stale()`](../../backend/src/findhome/pipeline/supervisor.py#L207)) and its next
+during this update", [`reconcile_stale()`](../../backend/src/findhome/pipeline/supervisor.py#L209)) and its next
 steps never start, while the running step's agent goes on and is adopted by the watchdog. Nothing is lost (the next
 update's details step reads what is left), but the update must be started again.
 **Fix direction:** resume a pipeline at startup from `pipeline_runs.steps`: wait for the running step's run (its id

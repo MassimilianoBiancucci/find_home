@@ -23,7 +23,7 @@ pipeline:                       # the update (findhome update <site>); unset set
   scan:     {on: true, method: script}                   # the scan reads the new passing homes' pages itself
   details:  {on: true, method: script, n: 50, refresh_days: 15}   # what the scan's cap skipped
   pets:     {on: true}
-  status:   {on: false, method: script}                  # the complete feed closes missing ads at every scan
+  # no status step: the scan reads the complete feed and closes the ads missing from it (ad_status below)
   analysis: {on: true}
   routes:   {on: true, min_score: 0.70}
   score:    {on: true}

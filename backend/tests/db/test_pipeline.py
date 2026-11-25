@@ -188,6 +188,13 @@ def test_the_pipeline_page_reads_and_saves_site_yaml(client):
     bad = client.put("/api/sites/qasa/pipeline", json={"pipeline": {**new, "scan": {"on": True, "method": "script"}}})
     assert bad.status_code == 422 and "script not allowed" in bad.json()["detail"]
     assert "pets: {on: false}" in (get_store().sdir / "qasa" / "site.yaml").read_text()   # refused: file unchanged
+    bf = client.get("/api/sites/bostadsformedlingen/pipeline").json()
+    assert bf["steps"]["status"]["na"] and bf["steps"]["status"]["on"] is False
+    saved_bf = client.put("/api/sites/bostadsformedlingen/pipeline",
+                          json={"pipeline": {**bf["own"], "status": {"on": True, "method": "script"}}})
+    assert saved_bf.status_code == 200
+    section = (get_store().sdir / "bostadsformedlingen" / "site.yaml").read_text().split("pipeline:")[1]
+    assert "status:" not in section.split("last_verified")[0]           # a step the site does without: not written
     reset = client.put("/api/sites/qasa/pipeline", json={"pipeline": None}).json()
     assert reset["own"] == {} and reset["steps"]["pets"]["on"] is True
 

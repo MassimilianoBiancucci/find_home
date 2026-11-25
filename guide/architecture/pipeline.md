@@ -27,13 +27,23 @@ pipeline:
 ```
 
 A step's settings are `config/agent.yaml` `pipeline.defaults`, overridden key by key by the site's `pipeline:`
-([`site_pipeline()`](../../backend/src/findhome/pipeline/config.py#L31)). The `scan`, `details` and `status` methods
+([`site_pipeline()`](../../backend/src/findhome/pipeline/config.py#L43)). The `scan`, `details` and `status` methods
 default to what the site allows: `script` where the site may be read by script (`SiteConfig.script_scan()`), else the
 browser agent; a browser scan's `pages` default to the site's `scan.browser.default_pages`. The site schema
 ([`site.schema.json`](../../config/schemas/site.schema.json)) refuses an unknown step or key, and the loader refuses a
 method the site does not allow and a pipeline on an origin-only site
-([`pipeline_errors()`](../../backend/src/findhome/pipeline/config.py#L45)). Bostadsförmedlingen's status step is off:
-its complete feed closes missing ads at every scan.
+([`pipeline_errors()`](../../backend/src/findhome/pipeline/config.py#L61)).
+
+**Steps a site does without.** [`not_applicable()`](../../backend/src/findhome/pipeline/config.py#L32) lists the steps
+that are not part of a site's pipeline, with the reason: they are never run, the site's `pipeline:` may not set them
+(the loader refuses it), the pipeline page shows the reason instead of a switch and never saves them, and a pipeline
+run records them `off` with that note. Today one rule: **no status step on a site whose scan reads a complete feed**
+(`ad_status.feed_complete_min` in `site.yaml`, Bostadsförmedlingen). Its scan fetches every open ad of the region in
+one response, marks every listed ad open and closes the ads missing from it ([jobs.md](jobs.md#ad-status)), so after
+a scan no ad is ever due: an open ad is in the feed, a closed one is not. A feed with errors or fewer ads than the
+minimum closes nothing, so a bad feed never closes good homes. Telling a let flat from a removed ad among the closed
+ones is the job `listing_status_script`, run by hand from the Jobs page (no tokens, 3 s per page); it changes nothing
+for the search, since a closed home is hidden either way.
 
 | Step | What it does | Runs | Costs |
 |---|---|---|---|
@@ -48,7 +58,7 @@ its complete feed closes missing ads at every scan.
 A job step takes the job's own settings (its subset, order, launcher) with the step's overrides: `sites` is always the
 pipeline's site, `n` and `model` come from the step ([`_job_run()`](../../backend/src/findhome/pipeline/steps.py#L12)).
 **The pipeline's listings** are the site's listings seen by its scan or changed since the pipeline started
-([`listings()`](../../backend/src/findhome/pipeline/supervisor.py#L255)).
+([`listings()`](../../backend/src/findhome/pipeline/supervisor.py#L257)).
 
 ## Batch reads
 
@@ -94,12 +104,12 @@ sequenceDiagram
 | Step | Code |
 |---|---|
 | Start, one at a time per site | [`start()`](../../backend/src/findhome/pipeline/supervisor.py#L90) |
-| The steps in order, the failure rule | [`run()`](../../backend/src/findhome/pipeline/supervisor.py#L133) |
+| The steps in order, the failure rule | [`run()`](../../backend/src/findhome/pipeline/supervisor.py#L135) |
 | Each step | [`steps.py`](../../backend/src/findhome/pipeline/steps.py) (`STEP_FNS`) |
-| Wait for an agent step, stuck detection | [`wait_agent()`](../../backend/src/findhome/pipeline/supervisor.py#L219) |
+| Wait for an agent step, stuck detection | [`wait_agent()`](../../backend/src/findhome/pipeline/supervisor.py#L221) |
 | The pipeline id on a run | [`link()`](../../backend/src/findhome/pipeline/supervisor.py#L71) |
-| Cancel | [`cancel()`](../../backend/src/findhome/pipeline/supervisor.py#L178) |
-| A run left by a previous process | [`reconcile_stale()`](../../backend/src/findhome/pipeline/supervisor.py#L207) |
+| Cancel | [`cancel()`](../../backend/src/findhome/pipeline/supervisor.py#L180) |
+| A run left by a previous process | [`reconcile_stale()`](../../backend/src/findhome/pipeline/supervisor.py#L209) |
 
 - **Agent steps** start their agent through the launcher (CLI launcher), then wait for its run to end, looking every
   3 s, and for its process to exit (`launcher.following()`): the agent's `run close` marks the run before its last
@@ -120,7 +130,7 @@ sequenceDiagram
 
 ## Update all
 
-`POST /api/update-all` ([`start_all()`](../../backend/src/findhome/pipeline/supervisor.py#L119)) starts the pipeline of
+`POST /api/update-all` ([`start_all()`](../../backend/src/findhome/pipeline/supervisor.py#L121)) starts the pipeline of
 every site an update can run on (active, scanned, with a scan method:
 [`updatable()`](../../backend/src/findhome/pipeline/supervisor.py#L84)) under one **update id**
 (`pipeline_runs.update_id`, [`025_update_all.sql`](../../backend/migrations/025_update_all.sql)). A site already

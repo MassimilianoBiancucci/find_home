@@ -74,7 +74,9 @@ const DETAIL: Record<PipelineStepKey, { reads: string; writes: string; cost: str
       <li><b>Pets</b>: only homes still <i>unknown</i>; every yes, no or ask needs the exact sentence; your own answer
         always wins over the agent, the site and the keyword rules.</li>
       <li><b>Status</b>: only what the scan did not list, or what nobody confirmed in 7 days
-        (<code>ad_status.stale_after_days</code>).</li>
+        (<code>ad_status.stale_after_days</code>). Bostadsförmedlingen has no status step: its scan reads the site's
+        complete feed, marks every listed ad open and closes the ads missing from it, so no ad is ever due for a check.
+        Telling a let flat from a removed ad among its closed ones is the manual "Ad status check by script" job.</li>
       <li><b>Batch reads</b> (details and status, method <i>batch</i>): the agent opens one page of the site and runs one
         script that fetches the listing pages from your Chrome, 3 s apart, reads them with the site's own readers and hands
         them to the app; it leaves to the agent only the pages it could not read fully (a Qasa description kept out of the

@@ -188,7 +188,10 @@ export interface RunsTimeline { agent_runs: AgentRun[]; scan_runs: ScanRun[]; pi
 export type PipelineStepKey = 'scan' | 'details' | 'pets' | 'status' | 'analysis' | 'routes' | 'score';
 export const PIPELINE_STEPS: PipelineStepKey[] = ['scan', 'details', 'pets', 'status', 'analysis', 'routes', 'score'];
 /** A step's settings (site.yaml pipeline, over agent.yaml pipeline.defaults). */
-export interface PipelineStepSettings { on?: boolean; method?: string; model?: string; pages?: number; n?: number; refresh_days?: number; min_score?: number; }
+export interface PipelineStepSettings {
+  /** Set when the step is not part of this site's pipeline: why (it is never run, never saved). */
+  na?: string;
+  on?: boolean; method?: string; model?: string; pages?: number; n?: number; refresh_days?: number; min_score?: number; }
 export type PipelineStepState = 'waiting' | 'off' | 'running' | 'done' | 'skipped' | 'failed' | 'cancelled' | 'not_run';
 /** What a step of a pipeline run did. */
 export interface PipelineStepRun {

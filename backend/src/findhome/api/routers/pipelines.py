@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from findhome.api.state import bundle
 from findhome.core.db import get_conn
 from findhome.pipeline import supervisor
-from findhome.pipeline.config import COSTS, STEPS, defaults, site_pipeline
+from findhome.pipeline.config import COSTS, STEPS, defaults, not_applicable, site_pipeline
 
 router = APIRouter(prefix="/api", tags=["pipelines"])
 
@@ -64,7 +64,9 @@ async def site_pipeline_put(slug: str, body: PipelineIn):
     if body.pipeline is None:
         ops = [{"op": "remove", "path": "/pipeline"}] if site.pipeline else []
     else:
-        ops = [{"op": "add", "path": "/pipeline", "value": {k: body.pipeline[k] for k in STEPS if k in body.pipeline}}]
+        na = not_applicable(site)                     # a step the site does without is never written
+        ops = [{"op": "add", "path": "/pipeline",
+                "value": {k: body.pipeline[k] for k in STEPS if k in body.pipeline and k not in na}}]
         unknown = set(body.pipeline) - set(STEPS)
         if unknown:
             raise HTTPException(422, f"unknown step(s) {sorted(unknown)}")

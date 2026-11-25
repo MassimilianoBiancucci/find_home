@@ -12,7 +12,7 @@ import { STATE_LABEL, STEP_INFO, stepCounts } from '../pipeline-format';
     @for (k of steps; track k; let last = $last) {
       @let s = run()?.steps?.[k];
       <span class="fh-pdot" [class]="'fh-pdot st-' + (s?.state ?? 'none')" [style.--c]="info[k].colour"
-            [title]="info[k].label + ': ' + (s ? label[s.state] : 'never run') + (counts(k) ? ' · ' + counts(k) : '') + (s?.reason ? ' · ' + s.reason : '')"></span>
+            [title]="info[k].label + ': ' + (s ? label[s.state] : 'never run') + (counts(k) ? ' · ' + counts(k) : '') + (s?.reason ? ' · ' + s.reason : '') + (s?.note ? ' · ' + s.note : '')"></span>
       @if (!last) { <span class="fh-pline" [class.on]="s?.state === 'done' || s?.state === 'skipped'"></span> }
     }
   </span>`,

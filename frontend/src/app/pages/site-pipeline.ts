@@ -22,6 +22,7 @@ export function toOwn(form: Form, defaults: Form): Partial<Form> {
   const out: Partial<Form> = {};
   for (const k of PIPELINE_STEPS) {
     const f = form[k] ?? {};
+    if (f.na) continue;                           // not part of this site's pipeline: never written
     const step: PipelineStepSettings = { on: f.on !== false };
     if (f.method) step.method = f.method;
     for (const key of FIELDS[k]) {
@@ -90,11 +91,16 @@ function usesAgent(k: PipelineStepKey, f: PipelineStepSettings): boolean {
         <section [class]="'fh-pbox st-' + (run?.state ?? 'none') + (f.on === false ? ' off' : '')" [style.--c]="info[k].colour">
           <header>
             <span class="fh-pbox-n">{{ $index + 1 }}</span><b>{{ info[k].label }}</b>
+            @if (!f.na) {
             <label class="form-check form-switch ms-auto mb-0" [title]="f.on === false ? 'Off: skipped' : 'On'">
               <input class="form-check-input" type="checkbox" [attr.aria-label]="info[k].label + ' on'" [ngModel]="f.on !== false" (ngModelChange)="set(k, 'on', $event)" />
             </label>
+            }
           </header>
           <p class="fh-pbox-what">{{ info[k].what }}</p>
+          @if (f.na) {
+            <div class="fh-pna"><b>Not part of this site's update.</b> {{ f.na }}.</div>
+          } @else {
           @for (key of fields[k]; track key) {
             @if (show(k, key)) {
               <div class="fh-pfield">
@@ -116,6 +122,7 @@ function usesAgent(k: PipelineStepKey, f: PipelineStepSettings): boolean {
             }
           }
           <div class="fh-pcost" title="What this step costs">{{ costOf(k) }}</div>
+          }
           @if (run && run.state !== 'waiting') {
             <div class="fh-plive">
               <span class="fh-chip" [class]="'fh-chip fh-tone-' + tone(run.state)">{{ stateLabel[run.state] }}{{ run.state === 'running' ? ' · ' + since(run.started_at) : '' }}</span>
@@ -153,6 +160,7 @@ function usesAgent(k: PipelineStepKey, f: PipelineStepSettings): boolean {
     .fh-pbox.st-failed { border-color: var(--fh-bad); box-shadow: 0 0 0 3px rgba(229, 62, 62, 0.2); }
     .fh-pfield { display: grid; grid-template-columns: 70px 1fr; align-items: center; gap: 6px; font-size: 0.75rem; }
     .fh-pcost { font-size: 0.7rem; color: var(--fh-muted); margin-top: auto; }
+    .fh-pna { font-size: 0.72rem; color: var(--fh-muted); }
     .fh-plive { display: flex; flex-direction: column; gap: 2px; border-top: 1px dashed var(--fh-muted); padding-top: 4px; }
     .fh-parrow { align-self: center; width: 26px; height: 2px; background: var(--fh-muted); position: relative; margin: 0 4px; }
     .fh-parrow::after { content: ''; position: absolute; right: -2px; top: -4px; border: 5px solid transparent; border-left-color: var(--fh-muted); }

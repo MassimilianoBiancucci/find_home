@@ -172,7 +172,8 @@ How each status is set, cheapest first:
   `open`. A site whose scanner reads the whole region in one response (Bostadsförmedlingen: `scanner.feed_ids`) and
   whose `site.yaml` sets `ad_status.feed_complete_min` closes its open or unknown sources missing from a complete
   feed (`feed_missing_status`, `applications_closed`); a feed with errors or fewer ads than the minimum closes
-  nothing. Browser scans: every source on an imported result page is `open` ([`inbox.py`](../../backend/src/findhome/inbox.py)).
+  nothing. Such a site's update has no status step: the scan already settles every ad
+  ([pipeline.md](pipeline.md#the-pipeline-in-siteyaml)). Browser scans: every source on an imported result page is `open` ([`inbox.py`](../../backend/src/findhome/inbox.py)).
 - **`listing_status` (agent)**: the default subset is the passing listings on Samtrygg and Qasa that are open or
   unknown and whose status is due (`status_due`: never checked, not confirmed in `stale_after_days` (7), or not
   listed by the last scan and not checked since; [`019_status_due.sql`](../../backend/migrations/019_status_due.sql)). Gate E showed why both:

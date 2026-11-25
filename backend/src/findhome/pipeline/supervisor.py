@@ -97,7 +97,9 @@ async def start(bundle, slug: str, trigger: str = "app", update_id: str | None =
     if site.role == "origin" or site.status != "active":
         raise PipelineError(f"{slug}: only active, scanned sites have an update")
     settings = site_pipeline(bundle, slug)
-    steps = {k: {"state": "waiting" if settings[k].get("on", True) else "off"} for k in STEPS}
+    steps = {k: {"state": "waiting" if settings[k].get("on", True) else "off",
+                 **({"note": "not part of this site's update: " + settings[k]["na"]} if settings[k].get("na") else {})}
+             for k in STEPS}
     async with pool().connection() as conn:
         try:
             row = await (await conn.execute(
