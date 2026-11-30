@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, afterRenderEffect, computed, inject, input, output, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { fmtKr, fmtNum, fmtScore, scoreColor } from '../format';
+import { fmtKr, fmtNum, fmtScore, furnishing, scoreColor } from '../format';
 import { indexColour } from '../house/house-bubbles';
 import { ValueScaleStore } from '../value-scale';
 import { Listing } from '../models';
@@ -85,6 +85,7 @@ const LIFT = 26;
                     @if (r.floor != null) { <span class="fh-bcard-chip">floor {{ r.floor }}</span> }
                     @if (r.has_elevator) { <span class="fh-bcard-chip yes">lift</span> }
                     @if (r.has_balcony) { <span class="fh-bcard-chip yes">balcony</span> }
+                    @if (furnishing(r); as f) { <span class="fh-bcard-chip">{{ f }}</span> }
                     @if (r.issue_codes?.length) { <span class="fh-bcard-chip warn" [title]="r.issue_codes!.length + ' issues'">⚠ {{ r.issue_codes!.length }}</span> }
                     @if (r.ad_open === false) { <span class="fh-bcard-chip bad">ad closed</span> }
                   </div>
@@ -198,6 +199,7 @@ export class CandidateBoard {
   /** "7 235": the rent without its unit (the tile says kr). */
   protected rent = (v: number | null | undefined) => (v == null ? '?' : Math.round(v).toLocaleString('sv-SE'));
   protected int = (v: number | null | undefined) => (v == null ? '' : Math.round(v));
+  protected furnishing = furnishing;
 
   protected columns = computed(() => {
     const vis = this.visible(), term = this.terminal();

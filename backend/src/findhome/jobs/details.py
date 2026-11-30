@@ -33,7 +33,7 @@ COLUMNS = ("available_from", "contract_start", "contract_end", "floor", "furnish
 JSON_COLUMNS = ("photo_urls", "floorplan_urls")
 # values the agent may record from free text, each with its quote; the rest of a fields file is refused
 AGENT_FIELDS = {"available_from": "date", "contract_start": "date", "contract_end": "date", "floor": "int",
-                "furnished": "bool", "has_sovalkov": "bool", "deposit_sek": "int", "move_in_raw": "attr",
+                "furnished": "bool", "has_balcony": "bool", "has_sovalkov": "bool", "deposit_sek": "int", "move_in_raw": "attr",
                 "contract_terms": "attr", "max_tenants": "attr", "other_costs": "attr", "pet": "pet"}
 _modules: dict[str, Any] = {}
 
@@ -57,8 +57,8 @@ def _plain(v: Any) -> Any:
 
 
 async def missing_of(conn, listing_id) -> list[str]:
-    L = await _one(conn, """SELECT available_from, photo_urls, description_excerpt, attributes FROM listings
-                            WHERE id = %s""", (listing_id,))
+    L = await _one(conn, """SELECT available_from, photo_urls, description_excerpt, has_balcony, furnished, attributes
+                            FROM listings WHERE id = %s""", (listing_id,))
     out = []
     if L["available_from"] is None:
         out.append("available_from")
@@ -66,6 +66,10 @@ async def missing_of(conn, listing_id) -> list[str]:
         out.append("photo_urls")
     if not L["description_excerpt"]:
         out.append("description_excerpt")
+    if L["has_balcony"] is None:                       # the agent looks for both in the page text
+        out.append("has_balcony")
+    if L["furnished"] is None and not (L["attributes"] or {}).get("furnishing_raw"):
+        out.append("furnished")
     parts = (L["attributes"] or {}).get("address_parts") or {}
     if parts.get("street") and not parts.get("number"):
         out.append("address_number")

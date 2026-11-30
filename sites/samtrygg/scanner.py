@@ -197,6 +197,10 @@ def detail_to_listing(doc: dict, ext: str | None = None) -> dict[str, Any]:
         attrs["photo_count"] = len(photos)
     if doc.get("description"):
         out["description_excerpt"] = str(doc["description"])[:DESCRIPTION_MAX]
+    for row in doc.get("amenity_rows") or []:         # "Balkong/uteplats" ticked = yes, "— saknas" (off) = no
+        name = str(row.get("name") or "").lower()
+        if not row.get("note") and name.startswith(("balkong", "hiss")):
+            out["has_balcony" if name.startswith("balkong") else "has_elevator"] = bool(row.get("on"))
     if doc.get("amenities"):
         attrs["amenities"] = [str(a) for a in doc["amenities"]]
     if doc.get("utilities"):

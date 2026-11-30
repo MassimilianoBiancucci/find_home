@@ -36,7 +36,9 @@ def _setup(client, db_url, status="running"):
 DOC = {"listing": True, "start": "2027-01-04", "end": None, "price": 12500, "rooms": 2, "size": 55,
        "address": {"streetAddress": "Exempelvägen 12B", "postalCode": "123 45", "addressLocality": "Exempelby"},
        "photos": ["https://img.invalid/a.jpg", "https://img.invalid/b.jpg"], "description": "Påhittad beskrivning.",
-       "amenities": ["Balkong"], "utilities": ["El — ingår"], "facts": {"VÅNING": "3", "MÖBLERING": "Omöblerad"},
+       "amenities": ["Balkong/uteplats"], "utilities": ["El — ingår"],
+       "amenity_rows": [{"name": "Balkong/uteplats", "on": True, "note": None}, {"name": "Hiss", "on": False, "note": None},
+                        {"name": "El", "on": True, "note": "ingår"}], "facts": {"VÅNING": "3", "MÖBLERING": "Omöblerad"},
        "pets": "ask", "pets_evidence": "Husdjur tillåtet — saknas"}
 
 
@@ -47,6 +49,7 @@ def test_a_page_post_applies_what_the_page_had(client, db_url):
     assert res["short_id"] == sid and res["outcome"] == "changed" and res["missing"] == []
     L = client.get(f"/api/listings/{sid}").json()["listing"]
     assert L["available_from"] == "2027-01-04" and L["floor"] == 3 and L["furnished"] is False
+    assert L["has_balcony"] is True and L["has_elevator"] is False          # ticked / "Hiss — saknas"
     assert len(L["photo_urls"]) == 2 and L["pet_status"] == "ask" and L["attributes"]["details_checked_at"]
     item = _sql(db_url, "SELECT * FROM job_items WHERE job_run_id = %s", (jr,))[0]
     assert item["state"] == "done" and item["after"]["available_from"] == "2027-01-04"
@@ -90,6 +93,14 @@ def test_gone_translated_and_quoted_free_text(client, db_url):
     L = client.get(f"/api/listings/{sid}").json()["listing"]
     assert L["available_from"] is None and "contract_terms" not in L["attributes"]
     _sql(db_url, "UPDATE listings SET attributes = attributes - 'details_checked_at' WHERE short_id = %s", (sid,))
+    # balcony and furnishing: listed as missing, then read from the text with a quote
+    assert {"has_balcony", "furnished"} <= set(ok.json()["missing"])
+    bal = client.post(f"/api/job-runs/{jr}/submit", json={
+        "short_id": sid, "fields": {"has_balcony": True, "furnished": False},
+        "field_evidence": {"has_balcony": "Inglasad balkong mot gården.", "furnished": "Lägenheten hyrs ut omöblerad."}})
+    assert bal.status_code == 200 and not {"has_balcony", "furnished"} & set(bal.json()["missing"])
+    L = client.get(f"/api/listings/{sid}").json()["listing"]
+    assert L["has_balcony"] is True and L["furnished"] is False
     gone = client.post(f"/api/job-runs/{jr}/submit", json={"short_id": sid, "gone": True}).json()
     assert gone["outcome"] == "gone"
     assert client.get(f"/api/listings/{sid}").json()["listing"]["attributes"]["details_checked_at"]   # read: not again

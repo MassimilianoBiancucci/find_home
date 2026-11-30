@@ -92,7 +92,7 @@ import { statusTone } from '../components/status-badge';
           </div>
           <div class="fh-feats">
             @for (f of features(L); track f.label) {
-              <span class="fh-feat" [class.yes]="f.v === true" [class.no]="f.v === false">{{ f.v === true ? '✓' : f.v === false ? '✕' : '?' }} {{ f.label }}</span>
+              <span class="fh-feat" [class.yes]="f.v === true" [class.no]="f.v === false">{{ f.mark ?? (f.v === true ? '✓' : f.v === false ? '✕' : '?') }} {{ f.label }}</span>
             }
           </div>
           @if (L.description_excerpt) {
@@ -441,9 +441,12 @@ export class DetailPage {
   /** Each floor plan's kind and cached preview (attributes.floorplans), so the gallery shows PDFs and viewer pages. */
   planMeta(l: Listing): FloorPlanMeta[] { const v = l.attributes?.['floorplans']; return Array.isArray(v) ? (v as FloorPlanMeta[]) : []; }
   protected perM2 = (l: Listing) => valueOf(l, 'rent_per_m2');
-  /** Yes / no / unknown features, shown as ✓ / ✕ / ? chips. */
-  protected features(l: Listing): { label: string; v: boolean | null }[] {
-    return [{ label: 'lift', v: l.has_elevator ?? null }, { label: 'balcony', v: l.has_balcony ?? null },
+  /** Yes / no / unknown features, shown as ✓ / ✕ / ? chips; furnishing in between ("Delvis möblerad") as ~. */
+  protected features(l: Listing): { label: string; v: boolean | null; mark?: string }[] {
+    const raw = l.attributes?.['furnishing_raw'];
+    const furn = l.furnished == null && raw ? { label: String(raw).toLowerCase(), v: null, mark: '~' }
+      : { label: 'furnished', v: l.furnished ?? null };
+    return [{ label: 'lift', v: l.has_elevator ?? null }, { label: 'balcony', v: l.has_balcony ?? null }, furn,
       ...(l.has_sovalkov ? [{ label: 'sovalkov', v: true }] : [])];
   }
 
