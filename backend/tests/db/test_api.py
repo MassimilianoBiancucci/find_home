@@ -231,7 +231,7 @@ def test_inbox_import_and_state(client, monkeypatch, tmp_path):
     assert again == []
 
 
-def test_background_recompute_analyses_then_scores(client, sample_listings):
+def test_background_recompute_analyses_then_scores(client, db_url, sample_listings):
     client.post("/api/ingest/listings", json={"listings": sample_listings})
     st = client.post("/api/scores/recompute", json={"background": True}).json()
     assert st["running"] is True
@@ -243,8 +243,17 @@ def test_background_recompute_analyses_then_scores(client, sample_listings):
     assert st["phase"] == "done" and st["error"] is None, st
     items = client.get("/api/listings").json()["items"]
     assert st["result"]["scored"] == len(items)
-    # every home with coordinates was analysed, or reported as failed when the test repo has no geodata for it
-    assert st["result"]["analysed"] + st["result"]["failed"] == sum(1 for i in items if i["lat"] is not None)
+    # every passing home with coordinates was analysed, or reported as failed when the test repo has no geodata for it
+    import psycopg
+    from psycopg.rows import dict_row
+
+    from findhome.api.state import bundle
+    from findhome.rescore import passes
+
+    with psycopg.connect(db_url, row_factory=dict_row) as c:
+        rows = c.execute("SELECT * FROM listings WHERE status <> 'archived'").fetchall()
+    assert st["result"]["analysed"] + st["result"]["failed"] == sum(
+        1 for L in rows if L["lat"] is not None and passes(bundle(), L))
     assert client.post("/api/scores/recompute", json={}).json()["scored"] == len(items)   # the synchronous path stays
 
 

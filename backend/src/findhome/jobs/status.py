@@ -188,38 +188,3 @@ async def run_status_script(pool, run_id: str) -> None:
     async with pool.connection() as conn:
         await _close_run(conn, run_id, "ok")
         await conn.commit()
-
-
-# ── the chain after a details run ───────────────────────────
-async def chain_status(conn, agent_run_id: str) -> dict | None:
-    """When a listing_details run ends ok or partial, start listing_status on the same sites (if its
-    chain_after_details is on and a listing matches). One agent uses your Chrome at a time."""
-    from findhome.agentrun import launcher
-    from findhome.config.store import get_store
-    from findhome.jobs import service
-
-    run = await _one(conn, "SELECT id, profile, status FROM agent_runs WHERE id = %s", (agent_run_id,))
-    if not run or run["profile"] != "listing_details" or run["status"] not in ("ok", "partial"):
-        return None
-    job = await service.get_job(conn, "listing_status")
-    if not job["enabled"] or not job["settings"].get("chain_after_details", True):
-        return None
-    jr_details = await _one(conn, "SELECT settings FROM job_runs WHERE agent_run_id = %s", (agent_run_id,))
-    sites = ((jr_details or {}).get("settings") or {}).get("subset", {}).get("sites")
-    subset = {**(job["settings"].get("subset") or {}), **({"sites": sites} if sites else {})}
-    settings = {**job["settings"], "subset": subset}
-    bundle = get_store().bundle
-    pre = await service.preview(conn, "listing_status", bundle.config_hash, settings)
-    if not pre["count"]:
-        return None
-    try:
-        jr = await service.create_run(conn, "listing_status", bundle.config_hash, settings)
-    except JobError as exc:                          # e.g. a status run is already open
-        log.info("status job not chained after %s: %s", agent_run_id, exc)
-        return None
-    await conn.commit()
-    agent = await launcher.start(bundle, "listing_status", service.agent_params(jr), "cli")
-    await service.link_agent_run(conn, jr["id"], agent["id"])
-    await conn.commit()
-    log.info("status job %s chained after details run %s (%d listings)", jr["id"], agent_run_id, pre["count"])
-    return {"job_run": str(jr["id"]), "agent_run": agent["id"], "items": pre["count"]}

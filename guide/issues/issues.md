@@ -54,3 +54,31 @@ URLs with a query string (Samtrygg's `GetImage.ashx` photos), so a gallery read 
 symptoms: [agent-permissions.md](../documentation/agent-permissions.md#when-a-browser-run-goes-wrong).
 **Fix direction:** a connection check at the start of a details run (one post from each site's page) that stops
 the run with the setup hint instead of falling back page by page.
+
+## Update pipeline
+
+### An update does not survive a restart of the API
+**Impact: medium.** The supervisor runs in the API process ([`run()`](../../backend/src/findhome/pipeline/supervisor.py#L135)).
+When the API restarts (a reload after a code edit, a crash), the pipeline run is marked `failed` ("the app restarted
+during this update", [`reconcile_stale()`](../../backend/src/findhome/pipeline/supervisor.py#L209)) and its next
+steps never start, while the running step's agent goes on and is adopted by the watchdog. Nothing is lost (the next
+update's details step reads what is left), but the update must be started again.
+**Fix direction:** resume a pipeline at startup from `pipeline_runs.steps`: wait for the running step's run (its id
+is recorded), then continue with the next step.
+
+### A repeated update still pays for the whole browser scan
+**Impact: medium.** Every update's scan step reads every result page of a browser site (Qasa 17 pages ≈ $0.80,
+Samtrygg 11 pages ≈ $0.60), also when nothing is new: a second Update all minutes after the first cost $2.38, of
+which $1.43 were the two scans ([`browser_scan_site.md`](../../.agents/skills/find-home/prompts/browser_scan_site.md)).
+**Fix direction:** with the results sorted newest first, stop at the first result page whose cards are all known and
+unchanged (the import already counts new and updated cards per page), and keep a full pass for a weekly or manual scan.
+
+## Tests
+
+### A DB test scans the live Bostadsförmedlingen feed
+**Impact: low.** `test_sites_and_scan_guards` ([`test_api.py`](../../backend/tests/db/test_api.py#L88)) posts
+`/api/scans {"site": "all"}`, which fetches bostad.stockholm.se for real: the test needs the network and hangs as
+long as the site answers slowly.
+**Fix direction:** mock the scanner's HTTP client in that test (as `test_scan_qasa_with_mocked_http` does) or scan
+with `dry_run` against a recorded feed.
+

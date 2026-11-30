@@ -4,7 +4,7 @@ One folder per website: `sites/<slug>/`
 
 | File | Purpose |
 |---|---|
-| `site.yaml` | Machine-readable scan rules: fetch method, URL template / API, selectors or field map, pagination, `filter_map`, politeness, auth. Validated by [`config/schemas/site.schema.json`](../config/schemas/site.schema.json). |
+| `site.yaml` | Machine-readable scan rules: fetch method, URL template / API, selectors or field map, pagination, `filter_map`, politeness, auth, and the site's update `pipeline:` (steps on or off and their settings, [guide](../guide/architecture/pipeline.md)). Validated by [`config/schemas/site.schema.json`](../config/schemas/site.schema.json). |
 | `NAVIGATION.md` | How to use the site well: search flow, filters, listing anatomy, pet wording, traps. Written and kept current by the agent. |
 | `scanner.py` | Optional. `make_scanner(site)` for sites the generic scanner cannot handle (Playwright, embedded JSON, a whole-region feed); `to_listing(doc)` converts browser-extracted items from `inbox/`. |
 | `extract.js` | Browser-only sites: run by the browser agent on a result page already loaded in your Chrome (reads the page, sends no requests). |

@@ -250,10 +250,14 @@ def _duration(r: dict) -> float | None:
 
 
 async def timeline(conn, limit: int = 50, site: str | None = None, status: str | None = None,
-                   kind: str | None = None) -> dict[str, Any]:
-    """Agent runs with their scan runs (and job runs) nested, plus scan runs no agent produced; newest first."""
+                   kind: str | None = None, pipeline: str | None = None) -> dict[str, Any]:
+    """Agent runs with their scan runs (and job runs) nested, plus scan runs no agent produced, and the update
+    pipelines (one row each, its steps inside); newest first. `pipeline` keeps only that pipeline's runs."""
     await expire_waiting(conn)
     where, params = [], []
+    if pipeline:
+        where.append("a.pipeline_run_id::text = %s")
+        params.append(pipeline)
     if site:
         where.append("(a.site_slug = %s OR EXISTS (SELECT 1 FROM scan_runs s WHERE s.agent_run_id = a.id "
                      "AND s.site_slug = %s))")
@@ -275,6 +279,9 @@ async def timeline(conn, limit: int = 50, site: str | None = None, status: str |
         a["scan_runs"] = [dict(s, duration_s=_duration(s)) for s in children if s["agent_run_id"] == a["id"]]
         a["job_runs"] = [j for j in jobs if j["agent_run_id"] == a["id"]]
     s_where, s_params = ["agent_run_id IS NULL"], []
+    if pipeline:
+        s_where.append("pipeline_run_id::text = %s")
+        s_params.append(pipeline)
     if site:
         s_where.append("site_slug = %s")
         s_params.append(site)
@@ -286,7 +293,18 @@ async def timeline(conn, limit: int = 50, site: str | None = None, status: str |
         (*s_params, limit))
     for s in scans:
         s["duration_s"] = _duration(s)
-    return {"agent_runs": agents, "scan_runs": scans}
+    p_where, p_params = [], []
+    if pipeline:
+        p_where.append("id::text = %s")
+        p_params.append(pipeline)
+    if site:
+        p_where.append("site_slug = %s")
+        p_params.append(site)
+    pipes = await _all(conn, "SELECT * FROM pipeline_runs" + (" WHERE " + " AND ".join(p_where) if p_where else "")
+                       + " ORDER BY started_at DESC LIMIT %s", (*p_params, min(limit, 20)))
+    for p in pipes:
+        p["duration_s"] = _duration(p)
+    return {"agent_runs": agents, "scan_runs": scans, "pipelines": pipes}
 
 
 async def _job_runs_for(conn, agent_ids: list) -> list[dict]:

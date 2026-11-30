@@ -111,10 +111,13 @@ def document_to_listing(doc: dict, site_slug: str = "qasa") -> ListingIn:
     if plans:                          # layout pictures are images: no request needed to classify them
         attrs["floorplans"] = [{"url": u, "kind": "image"} for u in plans]
     attrs["qasa_pets_allowed"] = pets
-    # Qasa sets petsAllowed from the landlord's house rules. False is not proof of "no pets" (it is also the
-    # default), so only true is a site flag; the description is checked against it at ingest (findhome.pets).
+    # Qasa sets petsAllowed from the landlord's house rules, and the listing page shows false as "Inga husdjur":
+    # both are the site's answer. The description is checked against it at ingest (findhome.pets): a text that
+    # says the opposite makes a conflict.
     if pets is True:
         attrs["pets_flag"] = {"value": True, "evidence": "Qasa house rules: pets allowed (petsAllowed=true)"}
+    elif pets is False:
+        attrs["pets_flag"] = {"value": False, "evidence": "Qasa house rules: no pets (petsAllowed=false)"}
     attrs["photo_count"] = len(photos)     # tells the UI the gallery is complete (older scans kept only 6)
     if doc.get("endDate") is None:
         attrs["open_ended"] = True     # "Tillsvidare"
@@ -216,6 +219,10 @@ def ad_status_of(doc: dict) -> tuple[str, dict[str, Any]] | None:
     return (status, {"rule": "Home.status", "value": doc.get("status")}) if status else None
 
 
+FURNISHED = {"furnished": True, "fully_furnished": True, "Möblerad": True,
+             "unfurnished": False, "Omöblerad": False}
+
+
 def detail_to_listing(doc: dict, ext: str | None = None) -> dict[str, Any]:
     """The listing page (detail_extract.js output) as the fields it has, for the details job: only what the page
     showed, so a missing value never overwrites a stored one. Rent is stored as the monthly cost (rent + tenant fee),
@@ -225,10 +232,10 @@ def detail_to_listing(doc: dict, ext: str | None = None) -> dict[str, Any]:
     for col, key in (("floor", "floor"), ("build_year", "buildYear"), ("rooms_rok", "roomCount"), ("size_m2", "squareMeters")):
         if doc.get(key) is not None:
             out[col] = doc[key]
-    furnishing = doc.get("furnishing")                 # from the `furniture` trait: furnished / partially_furnished / unfurnished
-    if furnishing in ("furnished", "unfurnished"):
-        out["furnished"] = furnishing == "furnished"
-    elif furnishing:
+    furnishing = doc.get("furnishing")                 # the `furniture` trait: furnished / fully_furnished /
+    if furnishing in FURNISHED:                        # partially_furnished / unfurnished (Swedish on Blocket ads)
+        out["furnished"] = FURNISHED[furnishing]
+    elif furnishing:                                   # partly or flexible: kept as said, no yes / no
         attrs["furnishing_raw"] = furnishing
     elif isinstance(doc.get("furnished"), bool):
         out["furnished"] = doc["furnished"]

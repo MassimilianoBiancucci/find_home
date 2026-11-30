@@ -317,28 +317,26 @@ def estimates(station_walks: dict[str, float], rows: list[dict], zone_rows: list
 
 
 REACH_DEFAULT = {"weight": 0.6, "good_min": 20.0, "bad_min": 60.0}
-# Where a point's minutes come from, best first. The first two are ResRobot answers for this home; the last two are
-# the Connectivity matrix (estimates: the walk to a station + the station's stored minutes, or the zone's own row).
-SOURCES = {"listing_commute": "exact · listing commute (commute_results)",
-           "house_trip": "exact · house itinerary (routing_cache resrobot-trip)",
+# Where a point's minutes come from, best first. The first is a ResRobot itinerary from this home (routes to your
+# points); the last two are the Connectivity matrix (estimates: the walk to a station + the station's stored minutes,
+# or the zone's own row). The Commute card (commute_results) is a manual check and never feeds the reach.
+SOURCES = {"house_trip": "exact · house itinerary (routing_cache resrobot-trip)",
            "stations": "estimate · walk + station → point (centroid_commute)",
            "zone": "estimate · zone row (zone_commute)"}
-EXACT = {"listing_commute", "house_trip"}
+EXACT = {"house_trip"}
 
 
 def reach_cfg(bundle: ConfigBundle) -> dict[str, float]:
     return {**REACH_DEFAULT, **{k: float(v) for k, v in (house_cfg(bundle).get("reach") or {}).items()}}
 
 
-def pick_minutes(listing_commute: dict[str, float], house_trips: dict[str, float],
+def pick_minutes(house_trips: dict[str, float],
                  est: list[dict[str, Any]]) -> dict[str, tuple[float | None, str | None]]:
     """Per point: (minutes, source) from the best source that has it (SOURCES order)."""
     out: dict[str, tuple[float | None, str | None]] = {}
     for e in est:
         pid = e["point_id"]
-        if listing_commute.get(pid) is not None:
-            out[pid] = (float(listing_commute[pid]), "listing_commute")
-        elif house_trips.get(pid) is not None:
+        if house_trips.get(pid) is not None:
             out[pid] = (float(house_trips[pid]), "house_trip")
         elif e.get("minutes") is not None:
             out[pid] = (float(e["minutes"]), e.get("source") or "zone")
@@ -361,7 +359,8 @@ def reach(minutes: dict[str, tuple[float | None, str | None]], labels: dict[str,
         if s is not None and w > 0:
             num, den = num + w * s, den + w
             estimated = estimated or src not in EXACT
-    return {"value": None if den == 0 else round(100 * num / den, 1), "rows": rows, "estimated": estimated}
+    return {"value": None if den == 0 else round(100 * num / den, 1), "rows": rows, "estimated": estimated,
+            "minutes": {pid: [m, src] for pid, (m, src) in minutes.items()}}
 
 
 def house_scores(house: dict[str, Any], r: dict[str, Any], cfg: dict[str, float],
@@ -397,6 +396,7 @@ def house_scores(house: dict[str, Any], r: dict[str, Any], cfg: dict[str, float]
                   "score": None if rv is None else round(rv / 100, 3), "weight": w if access is not None else 1.0}],
     }
     return {"transport": transport, "transport_access": access, "reach": rv, "reach_rows": r["rows"],
+            "reach_minutes": r.get("minutes") or {},
             "services": svc, "combined": combined_v, "combined_parts": parts, "estimated": r["estimated"], "reach_cfg": cfg,
             "derivation": derivation}
 
@@ -417,12 +417,12 @@ def better_than(minutes: float, others: list[float]) -> float | None:
 
 def insights(house: dict[str, Any], zone_detail: dict[str, Any] | None, estimates_: list[dict[str, Any]],
              zone_minutes: dict[str, float | None], all_zones: dict[str, list[float]],
-             listing_commute: dict[str, float]) -> dict[str, list[dict[str, Any]]]:
+             exact: dict[str, float]) -> dict[str, list[dict[str, Any]]]:
     """Short lines comparing the house with its zone and with every zone: per service set and per point.
 
     zone_minutes: per point, the house's zone's window-weighted minutes. all_zones: per point, every zone's minutes
-    (for "better than N % of zones"). listing_commute: per point, the listing's own computed minutes
-    (window-weighted), preferred over the station estimate when present."""
+    (for "better than N % of zones"). exact: per point, the minutes of the home's itinerary (routes to your points),
+    preferred over the station estimate when computed: the same minutes the reach uses."""
     colours = house.get("walk_colours") or {}
     sets = []
     for sid in house.get("sets") or house["walks"]:
@@ -436,7 +436,7 @@ def insights(house: dict[str, Any], zone_detail: dict[str, Any] | None, estimate
     points = []
     for e in estimates_:
         pid = e["point_id"]
-        own = listing_commute.get(pid)
+        own = exact.get(pid)
         m = own if own is not None else e["minutes"]
         if m is None:
             points.append({"point_id": pid, "text": f"{e['label']}: not computed yet", "compare": "", "tone": "neutral"})

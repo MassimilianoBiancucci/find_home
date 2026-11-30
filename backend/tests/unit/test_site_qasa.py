@@ -35,7 +35,10 @@ def test_search_page_documents_and_mapping():
     assert a.address_raw == "Valla torg, Årsta" and a.area == "Årsta" and a.lat == pytest.approx(59.294, abs=1e-3)
     assert a.floorplan_urls and a.photo_urls and a.floorplan_urls[0] not in a.photo_urls
     assert b.contract_end is None and b.attributes["open_ended"] is True and b.rooms_rok == 3.5
-    assert c.contract_type == "first_hand" and c.pet_status == "unknown" and c.attributes["qasa_pets_allowed"] is False
+    assert c.contract_type == "first_hand" and c.attributes["qasa_pets_allowed"] is False
+    # petsAllowed false is the house rule the page shows as "Inga husdjur": the site's no
+    assert c.attributes["pets_flag"] == {"value": False, "evidence": "Qasa house rules: no pets (petsAllowed=false)"}
+    assert ingest_candidate(c)[0::2] == ("no", "site")
     assert c.address_raw == "Ribegatan 12, Kista"
 
 
@@ -154,6 +157,10 @@ def test_listing_page_detail_mapping():
     assert a["open_ended"] and a["qasa_status"] == "normal" and a["pets_flag"]["value"] is True
     assert a["floorplans"] == [{"url": "https://img.invalid/p.jpg", "kind": "image"}]
     assert "furnished" not in out and a["furnishing_raw"] == "partially_furnished"
+    for raw, value in (("fully_furnished", True), ("Möblerad", True), ("Omöblerad", False)):
+        assert mod.detail_to_listing({"listing": True, "furnishing": raw, "traits": []})["furnished"] is value
+    partly = mod.detail_to_listing({"listing": True, "furnishing": "partially_furnished", "traits": []})
+    assert "furnished" not in partly and partly["attributes"]["furnishing_raw"] == "partially_furnished"
     unfurnished = mod.detail_to_listing({"listing": True, "furnishing": "unfurnished", "traits": []})
     assert unfurnished["furnished"] is False
     assert a["move_in_raw"] == "2027-01-01 → Tillsvidare"

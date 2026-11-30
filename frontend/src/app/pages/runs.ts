@@ -1,9 +1,13 @@
 import { Component, DestroyRef, ElementRef, HostListener, OnInit, computed, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Drawer } from '../components/drawer';
+import { PipelineStrip } from '../components/pipeline-strip';
 import { RunRow } from '../components/run-row';
 import { SiteLogo } from '../components/site-logo';
-import { AgentProfile, AgentRun, ScanRun } from '../models';
+import { StatusChip } from '../components/status-chip';
+import { AgentProfile, AgentRun, PIPELINE_STEPS, PipelineRun, ScanRun } from '../models';
+import { STATE_LABEL, STEP_INFO, elapsed, pipelineCost, stepCounts } from '../pipeline-format';
 import { TimelineItem, isLive, jobItem, timeline } from '../run-format';
 import { ApiService, apiError } from '../services/api.service';
 import { LaunchService } from '../services/launch.service';
@@ -33,7 +37,7 @@ export function findRun(items: TimelineItem[], ref: { agent?: string; scan?: str
  */
 @Component({
   selector: 'fh-runs',
-  imports: [RouterLink, Drawer, RunRow, RunDrawer, SiteLogo],
+  imports: [DatePipe, RouterLink, Drawer, PipelineStrip, RunRow, RunDrawer, SiteLogo, StatusChip],
   template: `
   <div class="fh-page-head">
     <h1>Runs</h1>
@@ -76,6 +80,41 @@ export function findRun(items: TimelineItem[], ref: { agent?: string; scan?: str
     @if (anyFilter()) { <button class="btn btn-sm btn-link" (click)="clearFilters()">Clear filters</button> }
   </div>
 
+  @if (pipelines().length) {
+    <div class="fh-section-head">Updates{{ pipe() ? '' : ' · ' + pipelines().length }}</div>
+    <div class="fh-updates mb-3">
+      @for (p of pipelines(); track p.id) {
+        <div class="fh-update-line" [class.on]="pipe() === p.id">
+          <fh-site-logo [slug]="p.site_slug" [withName]="true" />
+          <fh-status-chip [status]="p.status" [title]="p.reason ?? null" />
+          <fh-pipeline-strip [run]="p" />
+          <span class="small" [title]="p.started_at | date: 'medium'">{{ p.started_at | date: 'd MMM HH:mm' }} · {{ since(p.started_at, p.finished_at) }}</span>
+          @if (cost(p)) { <span class="small fh-mono">\${{ cost(p).toFixed(2) }}</span> }
+          @if (p.reason) { <span class="small text-danger text-truncate" style="max-width: 32ch" [title]="p.reason">{{ p.reason }}</span> }
+          <button type="button" class="fh-btn-ghost ms-auto" (click)="setPipe(pipe() === p.id ? '' : p.id)">{{ pipe() === p.id ? 'All runs' : 'Its runs' }}</button>
+        </div>
+        @if (pipe() === p.id) {
+          <table class="fh-steps-table small">
+            @for (k of steps; track k) {
+              @let st = p.steps[k];
+              <tr [class.text-body-secondary]="!st || st.state === 'off' || st.state === 'not_run'">
+                <td><span class="fh-step-dot" [style.background]="info[k].colour"></span>{{ info[k].label }}</td>
+                <td>{{ st ? label[st.state] : '–' }}</td>
+                <td>{{ counts(st) }}{{ st?.note ? ' · ' + st!.note : '' }}{{ st?.reason ? ' · ' + st!.reason : '' }}</td>
+                <td>{{ st?.started_at ? since(st!.started_at, st!.finished_at) : '' }}</td>
+                <td>
+                  @if (st?.agent_run) { <a href="" (click)="$event.preventDefault(); openRef({ agent: st!.agent_run })">agent run →</a> }
+                  @else if (st?.job_run) { <a href="" (click)="$event.preventDefault(); openRef({ job: st!.job_run })">job run →</a> }
+                  @else if (st?.scan_run) { <a href="" (click)="$event.preventDefault(); openRef({ scan: st!.scan_run })">scan run →</a> }
+                </td>
+              </tr>
+            }
+          </table>
+        }
+      }
+    </div>
+  }
+
   <div class="fh-timeline">
     @for (it of items(); track it.type + it.id) {
       <fh-run-row [item]="it" [selected]="isSelected(it)" [expanded]="expanded().has(it.id)" (pick)="select($event)" (toggle)="toggle($event)" />
@@ -105,6 +144,13 @@ export class RunsPage implements OnInit {
   protected profiles = signal<AgentProfile[]>([]);
   protected agentRuns = signal<AgentRun[]>([]);
   protected scanRuns = signal<ScanRun[]>([]);
+  protected pipelines = signal<PipelineRun[]>([]);
+  /** ?pipeline=<id>: only that update's runs. */
+  protected pipe = signal('');
+  protected steps = PIPELINE_STEPS; protected info = STEP_INFO; protected label = STATE_LABEL;
+  protected since = (a?: string | null, b?: string | null) => elapsed(a, b);
+  protected cost = (p: PipelineRun) => pipelineCost(p);
+  protected counts = stepCounts;
   protected f = signal<Filters>({ site: '', kind: '', status: '', launcher: '' });
   protected expanded = signal<ReadonlySet<string>>(new Set());
   protected ref = signal<{ agent?: string; scan?: string; job?: string }>({});
@@ -144,6 +190,7 @@ export class RunsPage implements OnInit {
       this.ref.set(ref);
       const site = q.get('site') ?? '';
       if (site !== this.f().site) { this.f.update((f) => ({ ...f, site })); }
+      this.pipe.set(q.get('pipeline') ?? '');
       this.refresh();
     });
   }
@@ -151,15 +198,17 @@ export class RunsPage implements OnInit {
   refresh(): void {
     clearTimeout(this.timer);
     const { site, kind, status } = this.f();
-    this.api.runs({ limit: 50, site, kind, status }).subscribe({
+    this.api.runs({ limit: 50, site, kind, status, pipeline: this.pipe() || undefined }).subscribe({
       next: (r) => {
         this.agentRuns.set(r.agent_runs);
         this.scanRuns.set(r.scan_runs);
+        this.pipelines.set(r.pipelines ?? []);
         this.loading.set(false);
         this.error.set('');
         this.ensureSelectedVisible();
         // poll fast only while something runs or waits for you; slowly otherwise (runs started elsewhere)
-        this.timer = setTimeout(() => this.refresh(), this.liveCount() ? 5000 : 30000);
+        const updating = (r.pipelines ?? []).some((p) => p.status === 'running');
+        this.timer = setTimeout(() => this.refresh(), this.liveCount() || updating ? 5000 : 30000);
       },
       error: (e) => { this.error.set(apiError(e)); this.loading.set(false); },
     });
@@ -188,7 +237,9 @@ export class RunsPage implements OnInit {
     this.f.update((f) => ({ ...f, [k]: f[k] === v ? '' : v }));
     if (k !== 'launcher') { this.loading.set(true); this.refresh(); }
   }
-  clearFilters(): void { this.f.set({ site: '', kind: '', status: '', launcher: '' }); this.refresh(); }
+  clearFilters(): void { this.f.set({ site: '', kind: '', status: '', launcher: '' }); this.setPipe(''); this.refresh(); }
+  /** Show only one update's runs (?pipeline=), or all. */
+  setPipe(id: string): void { this.router.navigate([], { queryParams: { pipeline: id || null }, queryParamsHandling: 'merge' }); }
 
   isSelected(it: TimelineItem): boolean { const s = this.selected(); return !!s && s.type === it.type && s.id === it.id; }
   select(it: TimelineItem): void { this.openRef({ [it.type]: it.id }); }

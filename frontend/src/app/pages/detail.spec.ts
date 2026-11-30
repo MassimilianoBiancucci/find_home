@@ -33,7 +33,7 @@ describe('DetailPage', () => {
     expect(api.listingLocation).toHaveBeenCalledTimes(1);
   });
 
-  it('counts the calls first for a home outside the analysed zones and computes only after Proceed', () => {
+  it('counts the calls first for every home and computes only after Proceed (a manual check, no re-score)', () => {
     const commute = vi.fn((_ids: string[], dry: boolean) => of({ results: { 'L-TEST': dry
       ? { requests: 8, cached: 2, calls: 6, estimated: 0 } : { requests: 8, cached: 8, calls: 6, estimated: 0 } } }));
     const api = {
@@ -49,16 +49,13 @@ describe('DetailPage', () => {
     f.componentRef.setInput('shortId', 'L-TEST');
     f.detectChanges();
     const page = f.componentInstance as any;
-    page.computeCommute({ ...listing, zone_id: null });
-    expect(commute).toHaveBeenLastCalledWith(['L-TEST'], true);                      // forced dry run
+    page.computeCommute();
+    expect(commute).toHaveBeenLastCalledWith(['L-TEST'], true);                      // dry run first
     expect(page.commuteAsk()).toEqual({ calls: 6, requests: 8, cached: 2, estimated: 0 });
     expect(commute).toHaveBeenCalledTimes(1);                                         // nothing spent yet
-    page.computeCommute({ ...listing, zone_id: null });                               // Proceed
+    page.computeCommute();                                                            // Proceed
     expect(commute).toHaveBeenLastCalledWith(['L-TEST'], false);
     expect(page.commuteAsk()).toBeNull();
-    commute.mockClear();
-    page.computeCommute({ ...listing, zone_id: 'Z1' });                               // inside: straight to compute
-    expect(commute).toHaveBeenCalledTimes(1);
-    expect(commute).toHaveBeenLastCalledWith(['L-TEST'], false);
+    expect(api.recompute).not.toHaveBeenCalled();                                     // the score does not read it
   });
 });

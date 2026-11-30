@@ -23,8 +23,9 @@ config guide and [`data_contract.md`](../../.agents/skills/find-home/references/
   recent rejections with tags, items seen per site, listings whose pet policy is unclear, and how many new
   listings lack an evaluation. Lists are capped (`list_limit`), so its size stays bounded.
 - `GET /api/digest/listing/{short_id}` ([`digest/listing.py`](../../backend/src/findhome/digest/listing.py)): four
-  fixed lines (facts, pets and contract, commute per point with its best mode, score and status and tags), and with
-  `full=true` text excerpt, latest evaluation, image links and sources. Commute values marked `~` are estimates.
+  fixed lines (facts, pets and contract, the minutes to each of your points the score uses, score and status and
+  tags), and with `full=true` the Commute table when computed (a manual check, not scored), text excerpt, latest
+  evaluation, image links and sources. Minutes marked `~` are estimates.
 - `GET /api/listings/exists?site=&ref=` tells whether a site item (external id or URL) is already known.
 
 Listings are referred to by `short_id` (`L-` + 4 characters without ambiguous letters).
@@ -35,7 +36,8 @@ Listings are referred to by `short_id` (`L-` + 4 characters without ambiguous le
 |---|---|---|
 | Listings (`ListingIn` list) | `POST /api/ingest/listings` (`run` groups calls into one scan run per site) | `findhome ingest listings -f file.json [--source agent_browser] [--parser <slug>] [--run <id>]` |
 | Evaluations (`EvaluationIn` list) | `POST /api/ingest/evaluations` | `findhome ingest evaluations -f file.json` |
-| Pet check of a job's listing | `POST /api/job-runs/{id}/next`, `POST /api/job-runs/{id}/submit` | `findhome jobs next <job_run>`, `findhome jobs submit <job_run> <short_id> --pet … --evidence "…"` |
+| Batch read of a job run's pages | `GET /api/job-runs/{id}/batch-script?run=<agent run>` | `findhome jobs batch-script <job_run>` (writes `runs/batch/<job_run>.js`, prints the page to open) |
+| Pet check of a job's listing | `POST /api/job-runs/{id}/next` (`?batch=N`: up to N at once, `items`), `POST /api/job-runs/{id}/submit` | `findhome jobs next <job_run> [--batch N]`, `findhome jobs submit <job_run> <short_id> --pet … --evidence "…"` |
 | Status | `POST /api/listings/{id}/status` (statuses from `tags.yaml`) | `findhome listings status` |
 | Feedback | `POST /api/listings/{id}/feedback` (tags must exist in `tags.yaml`) | `findhome listings feedback` |
 | Config | YAML files directly, then `findhome config validate`; the UI uses `PATCH`/`PUT /api/config/{name}` | — |
@@ -61,7 +63,7 @@ next to it, for example:
  "move_in_raw": "enligt överenskommelse", "address_parts": {"street": "Exempelgatan", "number": null}}
 ```
 
-An update merges `attributes` key by key ([`_update_listing()`](../../backend/src/findhome/db/repo.py#L79)): a key
+An update merges `attributes` key by key ([`_update_listing()`](../../backend/src/findhome/db/repo.py#L81)): a key
 sent again replaces its old value whole, and keys not sent are kept. So a scan that reads only a site's list keeps
 what an earlier read of the listing page stored. Descriptions are kept up to 10 000 characters (`DESCRIPTION_MAX`);
 digests cut them shorter.
@@ -113,7 +115,7 @@ Every scan of a site is a **scan run** (`scan_runs`), whatever its method: a scr
 ([`scan_site()`](../../backend/src/findhome/scanning/runner.py)), the inbox import of a browser scan, or an
 agent's `ingest listings --run`. Every agent session is an **agent run** (`agent_runs`), and the scan runs and
 job runs it produced point to it. The Runs page shows them as one timeline
-([`timeline()`](../../backend/src/findhome/db/runs_repo.py#L228)); the Sites page's "last scan" is the latest scan
+([`timeline()`](../../backend/src/findhome/db/runs_repo.py#L252)); the Sites page's "last scan" is the latest scan
 run of the site.
 
 ```mermaid
@@ -141,25 +143,25 @@ the profile's prompt) but was not closed ends as `ended_no_handover`. Profiles t
 Runs page.
 
 **Starting an agent.** The app starts an agent only through
-[`launcher.start()`](../../backend/src/findhome/agentrun/launcher.py#L165), from a profile in `config/agent.yaml`.
-It validates the profile's parameters first ([`resolve_params()`](../../backend/src/findhome/agentrun/launcher.py#L52):
+[`launcher.start()`](../../backend/src/findhome/agentrun/launcher.py#L166), from a profile in `config/agent.yaml`.
+It validates the profile's parameters first ([`resolve_params()`](../../backend/src/findhome/agentrun/launcher.py#L53):
 site exists and allows a browser scan, pages within the site's limit, job run id). Then it creates the run folder
 and the `agent_runs` row **before** the agent starts, so the run is recorded whatever the agent does. Two launchers:
 
 | Launcher | What the app does | How the run is recorded |
 |---|---|---|
-| `cli` | spawns `command args…` without a shell, `{prompt}`, `{run_id}`, `{session_id}`, `{profile}`, `{run_short}`, `{max_turns}`, `{allowed_tools}` and the parameters substituted ([`build_argv()`](../../backend/src/findhome/agentrun/launcher.py#L134)); every `claude` profile passes `--session-id` and a name, `-n findhome-<profile>-<run_short>`; environment limited to `env_passthrough` plus `FINDHOME_RUN_DIR`, `FINDHOME_API`, `FINDHOME_AGENT_RUN_ID`, `FINDHOME_ROOT`; output to `stream.jsonl` through a file handle (no pipe), copied into `log.jsonl` by a follower | pid and session name stored at spawn; status from the exit code and the final stream-json `result` event (cost, turns, `is_error`, permission denials) |
-| `vscode` | no process: returns `vscode://anthropic.claude-code/open?prompt=…` ([`vscode_link()`](../../backend/src/findhome/agentrun/launcher.py#L160)); the UI opens it, VS Code shows a Claude Code tab with the prompt filled in, you press Enter | `waiting` until the agent runs `findhome run attach <id>` (stores `CLAUDE_CODE_SESSION_ID`); `expired` after 2 h |
+| `cli` | spawns `command args…` without a shell, `{prompt}`, `{run_id}`, `{session_id}`, `{profile}`, `{run_short}`, `{max_turns}`, `{allowed_tools}` and the parameters substituted ([`build_argv()`](../../backend/src/findhome/agentrun/launcher.py#L135)); every `claude` profile passes `--session-id` and a name, `-n findhome-<profile>-<run_short>`; environment limited to `env_passthrough` plus `FINDHOME_RUN_DIR`, `FINDHOME_API`, `FINDHOME_AGENT_RUN_ID`, `FINDHOME_ROOT`; output to `stream.jsonl` through a file handle (no pipe), copied into `log.jsonl` by a follower | pid and session name stored at spawn; status from the exit code and the final stream-json `result` event (cost, turns, `is_error`, permission denials) |
+| `vscode` | no process: returns `vscode://anthropic.claude-code/open?prompt=…` ([`vscode_link()`](../../backend/src/findhome/agentrun/launcher.py#L161)); the UI opens it, VS Code shows a Claude Code tab with the prompt filled in, you press Enter | `waiting` until the agent runs `findhome run attach <id>` (stores `CLAUDE_CODE_SESSION_ID`); `expired` after 2 h |
 
 `claude` is found through `FINDHOME_CLAUDE_BIN`, else on the passed-through `PATH`
-([`resolve_command()`](../../backend/src/findhome/agentrun/launcher.py#L148)). One run at a time per profile and
+([`resolve_command()`](../../backend/src/findhome/agentrun/launcher.py#L149)). One run at a time per profile and
 site (or job run). A profile that lets the agent write files grants both `Write(<path>)` and `Edit(<path>)`: in
 `--permission-mode dontAsk` a lone `Write` rule is denied, and config validation refuses one.
 
 **The run's process.** The agent writes to `runs/<…>/stream.jsonl` through a file handle, so a backend reload (dev
 `--reload`, a restart) neither kills it nor cuts its output: a shutdown stops only the app's follower
-([`_follow()`](../../backend/src/findhome/agentrun/launcher.py#L245)), never the agent. A **watchdog**
-([`reconcile()`](../../backend/src/findhome/agentrun/launcher.py#L379)) runs at startup and every 60 s and matches
+([`_follow()`](../../backend/src/findhome/agentrun/launcher.py#L256)), never the agent. A **watchdog**
+([`reconcile()`](../../backend/src/findhome/agentrun/launcher.py#L425)) runs at startup and every 60 s and matches
 the open runs with `claude agents --json` ([`agentrun/sessions.py`](../../backend/src/findhome/agentrun/sessions.py)):
 a listed session sets the run's `liveness` (busy / idle) and a CLI run nobody follows is adopted again; a session that
 is gone with no process of ours ends the run as `ended_no_handover` ("session ended without run close", with the
@@ -178,7 +180,7 @@ result page and each submitted job item takes a **usage mark**: the run's usage 
 `job_items.usage` and written to the run's log as "page 3: 12 cards, 2 new · … · ≈$0.05". The run drawer shows the
 tokens by model and the cost per page. A scripted scan spends no tokens; its summary counts its `requests`.
 
-**Cancel** ([`cancel_run()`](../../backend/src/findhome/agentrun/launcher.py#L327), `POST /api/agent-runs/{id}/cancel`)
+**Cancel** ([`cancel_run()`](../../backend/src/findhome/agentrun/launcher.py#L373), `POST /api/agent-runs/{id}/cancel`)
 stops exactly the run's agent: the pid from the session list (or the stored one), after checking that its command
 line carries the run's session id, and that pid's child commands found by parent pid (Claude runs each Bash command
 in its own process group, so a group kill would miss them). SIGTERM, then SIGKILL after 10 s. Chrome, your own chats
@@ -193,12 +195,12 @@ browser tab stays open.
 [`browser_scan_site.md`](../../.agents/skills/find-home/prompts/browser_scan_site.md): the agent attaches to its
 run, opens the URLs of `runs/state/<site>.json` in your Chrome, runs `sites/<site>/extract.js` on each loaded page
 and writes `inbox/<site>-<ts>-p<N>.json` with `"run": "<run id>"`.
-[`import_file()`](../../backend/src/findhome/inbox.py#L124) puts every file with the same `run` into one scan run
+[`import_file()`](../../backend/src/findhome/inbox.py#L183) puts every file with the same `run` into one scan run
 ([`batch_scan_run()`](../../backend/src/findhome/db/runs_repo.py#L55), linked to the agent run when `run` is one,
 otherwise a batch id) and adds its counts ([`add_to_scan_run()`](../../backend/src/findhome/db/runs_repo.py#L74)).
 A file without `run` is a scan run of its own. `listing_sources.scan_run_id` is the last run that saw a source,
 `first_scan_run_id` the run that found it. `findhome run backfill-inbox`
-([`backfill_runs()`](../../backend/src/findhome/inbox.py#L288)) records runs for older files in `inbox/processed`.
+([`backfill_runs()`](../../backend/src/findhome/inbox.py#L332)) records runs for older files in `inbox/processed`.
 
 **Runs started outside the app.** `findhome run new` registers a run (`POST /api/agent-runs/register`) and stores
 the session id when `CLAUDE_CODE_SESSION_ID` is set; `findhome run close --outcome ok|partial|failed [--run id] [--summary]`

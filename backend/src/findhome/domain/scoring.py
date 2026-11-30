@@ -25,8 +25,10 @@ def _as_date(v: Any) -> date | None:
     return date.fromisoformat(str(v))
 
 
-def hard_filter_failures(hf: dict[str, Any], listing: dict[str, Any], commute: list[dict],
-                         area: dict[str, Any] | None = None) -> list[str]:
+def hard_filter_failures(hf: dict[str, Any], listing: dict[str, Any], area: dict[str, Any] | None = None,
+                         reach: dict[str, list[tuple[float, bool]]] | None = None) -> list[str]:
+    """The hard filters the listing fails. `reach`: per point category, the reach's (minutes, exact) of its points
+    (exact routes when computed, else the free estimate); a category without minutes is never rejected."""
     fails: list[str] = []
     rent, size, rooms = listing.get("rent_sek"), listing.get("size_m2"), listing.get("rooms_rok")
     if hf.get("max_rent_sek") and rent is not None and rent > hf["max_rent_sek"]:
@@ -62,10 +64,24 @@ def hard_filter_failures(hf: dict[str, Any], listing: dict[str, Any], commute: l
             and avail < _as_date(hf["move_in_from"]) - timedelta(days=int(slack)):
         fails.append("move_in_from_slack")
     for cat, limit in (hf.get("max_commute_min_by_category") or {}).items():
-        meds = [float(c["median_min"]) for c in commute if c.get("category") == cat and c.get("median_min") is not None]
-        if meds and min(meds) > limit:
-            fails.append(f"max_commute_min_by_category.{cat}")
+        mins = (reach or {}).get(cat) or []
+        if mins and min(m for m, _ in mins) > limit:      # every point of the category is farther than the limit
+            exact = all(x for _, x in mins)
+            fails.append(f"max_commute_min_by_category.{cat}" + ("" if exact else " (estimate)"))
     return fails
+
+
+def reach_by_category(bundle: ConfigBundle, location: dict[str, Any] | None) -> dict[str, list[tuple[float, bool]]]:
+    """The reach's minutes per point (location `reach_minutes`: {point_id: [minutes, source]}) grouped by the points'
+    categories, each with whether it is exact (a ResRobot itinerary from the home) or an estimate."""
+    from findhome.zone.house import EXACT
+
+    cats = {pt.id: pt.category for pt in bundle.locations.points}
+    out: dict[str, list[tuple[float, bool]]] = {}
+    for pid, (m, src) in ((location or {}).get("reach_minutes") or {}).items():
+        if m is not None and pid in cats:
+            out.setdefault(cats[pid], []).append((float(m), src in EXACT))
+    return out
 
 
 def _cost(p, hf, L):
@@ -94,27 +110,6 @@ def _space(p, hf, L):
     rooms_s = 1.0 if r_ideal <= r_low else _lin(-float(rooms), -float(r_ideal), -float(r_low))
     w = float(p.get("rooms_weight", 0.3))
     return (1 - w) * size_s + w * rooms_s, f"{size} m² vs ideal {ideal} · {float(rooms):g} rok vs ideal {float(r_ideal):g}"
-
-
-def _commute(p, hf, L, commute: list[dict], bundle: ConfigBundle):
-    if not commute:
-        return None, "no commute results yet (run findhome commute)"
-    good, bad = p.get("good_min", 20), p.get("bad_min", 60)
-    spread_pen = p.get("reliability_spread_penalty_min", 10)
-    weights = {pt.id: bundle.locations.effective_weight(pt) for pt in bundle.locations.points}
-    num = den = 0.0
-    for c in commute:
-        if c.get("median_min") is None:
-            continue
-        s = _lin(float(c["median_min"]), good, bad)
-        spread = float(c.get("spread_min") or 0)
-        if spread_pen and spread > spread_pen:
-            s *= max(0.5, 1 - 0.1 * (spread - spread_pen) / spread_pen)
-        w = weights.get(c["point_id"], 0) * float(c.get("window_weight") or 1)
-        num, den = num + w * s, den + w
-    if den == 0:
-        return None, "no weighted commute windows"
-    return num / den, f"{len(commute)} windows"
 
 
 def _cats(p, hf, L):
@@ -170,8 +165,8 @@ NEIGHBOURHOOD_DEFAULT = {"house_services": 0.5, "house_transport": 0.3, "zone_se
 
 def _neighbourhood(p, location: dict[str, Any] | None):
     """The home's surroundings from its exact address (house analysis) and its zone's services index (0-100 each):
-    house services, house transport and zone services, weighted by params; missing parts renormalise. Commute is
-    not counted here: it has its own group."""
+    house services, house transport and zone services, weighted by params; missing parts renormalise. The minutes to
+    your points are in transport (reach)."""
     if not location or location.get("outside"):
         return None, _no_house(location, "neighbourhood"), None
     w = {**NEIGHBOURHOOD_DEFAULT, **{k: float(v) for k, v in (p or {}).items() if k in NEIGHBOURHOOD_DEFAULT}}
@@ -234,23 +229,23 @@ def evaluate_area(bundle: ConfigBundle, listing: dict[str, Any]) -> dict[str, An
     return area_eval(area, float(listing["lat"]), float(listing["lon"])).as_dict()
 
 
-def score_listing(bundle: ConfigBundle, listing: dict[str, Any], commute: list[dict],
+RETIRED = {"commute"}           # groups the app no longer scores (config warning: see config/loader.py)
+
+
+def score_listing(bundle: ConfigBundle, listing: dict[str, Any],
                   location: dict[str, Any] | None = None) -> dict[str, Any]:
-    """location: the house analysis' transport / services scores plus `zone_services` (the zone's services index),
-    for the neighbourhood group; None leaves that group without data."""
+    """location: the house analysis' transport / services scores, the reach's minutes per point (`reach_minutes`) and
+    `zone_services` (the zone's services index); None leaves those groups without data and the work limit unjudged."""
     kind = listing.get("listing_kind", "rent")
     prof = bundle.profile.kinds.get(kind)
     if prof is None or not prof.enabled:
         return {"total": None, "rejected_by": [f"kind_disabled.{kind}"], "breakdown": {}}
-    cats = {pt.id: pt.category for pt in bundle.locations.points}
-    commute = [{**c, "category": cats.get(c["point_id"])} for c in commute]
     hf = prof.hard_filters
     area = evaluate_area(bundle, listing)
-    failures = hard_filter_failures(hf, listing, commute, area)
+    failures = hard_filter_failures(hf, listing, area, reach_by_category(bundle, location))
     groups = {
         "cost": lambda p: _cost(p, hf, listing),
         "space": lambda p: _space(p, hf, listing),
-        "commute": lambda p: _commute(p, hf, listing, commute, bundle),
         "cat_suitability": lambda p: _cats(p, hf, listing),
         "building_comfort": lambda p: _building(p, hf, listing),
         "contract_availability": lambda p: _contract(p, hf, listing),
@@ -260,16 +255,13 @@ def score_listing(bundle: ConfigBundle, listing: dict[str, Any], commute: list[d
         "services": lambda p: _services(p, location),
     }
     on = {n for n, g in prof.preferences.items() if g.enabled}
-    # no double counting: the transport group already holds the minutes to your points (reach), and the transport and
-    # services groups hold what neighbourhood blends
-    if "transport" in on and location and location.get("reach") is not None:
-        groups["commute"] = lambda p: (None, "counted in the transport group (reach), not twice")
+    # no double counting: the transport and services groups hold what neighbourhood blends
     if on & {"transport", "services"}:
         groups["neighbourhood"] = lambda p: (None, "replaced by the transport and services groups")
     breakdown: dict[str, Any] = {}
     num = den = 0.0
     for name, pref in prof.preferences.items():
-        if not pref.enabled:
+        if not pref.enabled or name in RETIRED:
             continue
         fn = groups.get(name)
         if fn is None:

@@ -35,6 +35,18 @@ def test_weight_change_changes_config_hash(tmp_repo):
     assert before != after
 
 
+def test_a_retired_commute_group_warns_and_still_loads(tmp_repo):
+    assert load_all(tmp_repo / "config", tmp_repo / "sites").warnings == []
+    apply_ops("profile", [{"op": "add", "path": "/kinds/rent/preferences/commute",
+                           "value": {"enabled": True, "weight": 4, "params": {"good_min": 20}}}],
+              tmp_repo / "config", tmp_repo / "sites")
+    b = load_all(tmp_repo / "config", tmp_repo / "sites")
+    assert len(b.warnings) == 1 and "preferences/commute: ignored" in b.warnings[0]
+    from findhome.domain.scoring import score_listing
+
+    assert "commute" not in score_listing(b, {"listing_kind": "rent", "pet_status": "yes"})["breakdown"]
+
+
 def test_midnight_window_expands_to_ten_slots():
     slots = window_slots({"type": "depart_at", "from": "18:00", "to": "03:00", "step_min": 60})
     assert len(slots) == 10
@@ -105,3 +117,52 @@ def test_writer_styles_inserted_values(tmp_repo):
     assert "&id" not in text and "*id" not in text
     assert '{type: arrive_by, from: "08:00", to: "09:00"}' in text
     assert "modes: [walk]" in text
+
+
+def test_a_pipeline_with_an_unknown_step_or_a_disallowed_method_is_refused(tmp_repo):
+    path = tmp_repo / "sites" / "qasa" / "site.yaml"
+    text = path.read_text()
+    path.write_text(text.replace("scan:     {on: true, method: browser, pages: 20}",
+                                 "scan:     {on: true, method: script}"))
+    errors = validate_all(tmp_repo / "config", tmp_repo / "sites")
+    assert any("pipeline/scan/method: script not allowed" in e for e in errors)
+    path.write_text(text.replace("  score:    {on: true}\n", "  score:    {on: true}\n  later:    {on: true}\n", 1))
+    assert any("later" in e for e in validate_all(tmp_repo / "config", tmp_repo / "sites"))
+    path.write_text(text)
+    from findhome.pipeline.config import site_pipeline
+
+    b = load_all(tmp_repo / "config", tmp_repo / "sites")
+    bf = site_pipeline(b, "bostadsformedlingen")
+    assert bf["scan"]["method"] == "script" and bf["status"]["on"] is False and bf["details"]["n"] == 50
+    assert bf["status"].get("na")                                       # not part of its pipeline
+    assert site_pipeline(b, "qasa")["pets"] == {"on": True, "model": "haiku", "n": 50}
+
+
+def test_batch_reads_only_where_the_site_declares_them(tmp_repo):
+    path = tmp_repo / "sites" / "samtrygg" / "site.yaml"
+    text = path.read_text()
+    line = next(x for x in text.splitlines() if x.strip().startswith("details:") and "on: true" in x)
+    path.write_text(text.replace(line, "  details: {on: true, method: batch}"))
+    errors = validate_all(tmp_repo / "config", tmp_repo / "sites")
+    assert any("details/method: batch not allowed" in e for e in errors)
+    path.write_text(text)
+    from findhome.pipeline.config import site_pipeline
+
+    b = load_all(tmp_repo / "config", tmp_repo / "sites")
+    q = site_pipeline(b, "qasa")
+    assert q["details"]["method"] == "batch" and q["status"]["method"] == "batch"
+
+
+def test_a_site_whose_scan_reads_a_complete_feed_has_no_status_step(tmp_repo):
+    from findhome.pipeline.config import not_applicable, site_pipeline
+
+    b = load_all(tmp_repo / "config", tmp_repo / "sites")
+    assert set(not_applicable(b.sites["bostadsformedlingen"])) == {"status"}
+    assert not_applicable(b.sites["qasa"]) == {}
+    st = site_pipeline(b, "bostadsformedlingen")["status"]
+    assert st["on"] is False and "complete feed" in st["na"] and "method" not in st
+    path = tmp_repo / "sites" / "bostadsformedlingen" / "site.yaml"
+    text = path.read_text()
+    path.write_text(text.replace("  analysis: {on: true}", "  status: {on: true, method: script}\n  analysis: {on: true}", 1))
+    errors = validate_all(tmp_repo / "config", tmp_repo / "sites")
+    assert any("pipeline/status: not part of this site's pipeline" in e for e in errors)

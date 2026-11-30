@@ -90,8 +90,22 @@ async def job_run(key: str, body: RunIn, conn=Depends(get_conn)):
         _background.add(task)
         task.add_done_callback(_background.discard)
         return {"run": run, "note": "reading the pages in the background, 3 s apart"}
+    if run["kind"] == "inapp" and run["job_key"] == "routes_exact":
+        await conn.commit()
+        from findhome.core.db import pool
+        from findhome.routes_exact import run_routes_job
+
+        task = asyncio.create_task(run_routes_job(pool(), str(run["id"])))
+        _background.add(task)
+        task.add_done_callback(_background.discard)
+        return {"run": run, "note": "asking ResRobot for the routes in the background"}
     if run["kind"] == "inapp":
         return {"run": await service.run_keywords(conn, run["id"])}
+    decided = await service.keywords_first(conn, run["id"]) if run["job_key"] == "pet_text" else 0
+    left = run["counts"].get("queued", 0) - decided
+    if not left:
+        return {"run": await service._close_run(conn, run["id"], "ok"),
+                "note": f"the keyword rules decided {decided}" if decided else "no listing matches the subset"}
     if not run["counts"].get("queued"):
         return {"run": await service._close_run(conn, run["id"], "ok"), "note": "no listing matches the subset"}
     await conn.commit()                                  # the agent reads the queue through the API
@@ -134,10 +148,27 @@ async def _refuse_cancelled(conn, job_run_id: str) -> None:
         raise HTTPException(409, why)
 
 
-@router.post("/job-runs/{run_id}/next")
-async def job_next(run_id: str, conn=Depends(get_conn)):
+@router.get("/job-runs/{run_id}/batch-script")
+async def job_batch_script(run_id: str, run: str, conn=Depends(get_conn)):
+    """The batch read script of a job run's queued items (details or status, one site): the agent runs it in a page
+    of the site; it posts each page itself. `run`: the agent run the posts belong to."""
+    from findhome.core.settings import get_settings
+    from findhome.jobs.batch import batch_script
+
     await _refuse_cancelled(conn, run_id)
     try:
+        return await batch_script(conn, bundle(), run_id, run, get_settings().api_base)
+    except JobError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.post("/job-runs/{run_id}/next")
+async def job_next(run_id: str, batch: int | None = None, conn=Depends(get_conn)):
+    """The next listing to check; with `batch`, up to that many at once (`items`)."""
+    await _refuse_cancelled(conn, run_id)
+    try:
+        if batch:
+            return {"items": await service.next_batch(conn, run_id, batch)}
         return {"item": await service.next_item(conn, run_id)}
     except JobError as exc:
         raise _err(exc) from exc

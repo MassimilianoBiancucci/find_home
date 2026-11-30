@@ -7,7 +7,7 @@ from typing import Any
 
 from findhome.db import repo
 
-GROUP_SHORT = {"cost": "cost", "space": "space", "commute": "commute", "cat_suitability": "cats",
+GROUP_SHORT = {"cost": "cost", "space": "space", "cat_suitability": "cats",
                "building_comfort": "building", "contract_availability": "contract", "neighbourhood": "neighbourhood", "area": "area",
                "transport": "transport", "services": "services"}
 CONTRACT_SHORT = {"first_hand": "1st-hand", "second_hand": "2nd-hand", "sublet": "sublet", "unknown": "?"}
@@ -51,6 +51,15 @@ def commute_summary(commute: list[dict]) -> str:
     return " · ".join(parts) if parts else "not computed"
 
 
+def reach_summary(scores: dict | None) -> str:
+    """Per point: the minutes the score uses (transport's reach): exact routes, or the free estimate ('~')."""
+    from findhome.zone.house import EXACT
+
+    parts = [f"{pid} {round(float(m))}′" + ("" if src in EXACT else "~")
+             for pid, (m, src) in ((scores or {}).get("reach_minutes") or {}).items() if m is not None]
+    return " · ".join(parts) if parts else "not computed (no house analysis yet)"
+
+
 def tags_summary(feedback: list[dict]) -> str:
     out = []
     for fb in feedback:
@@ -60,7 +69,10 @@ def tags_summary(feedback: list[dict]) -> str:
 
 
 def render(L: dict, commute: list[dict], feedback: list[dict], score: dict | None,
-           evaluations: list[dict] | None = None, sources: list[dict] | None = None, full: bool = False) -> str:
+           evaluations: list[dict] | None = None, sources: list[dict] | None = None, full: bool = False,
+           house_scores: dict | None = None) -> str:
+    """`house_scores`: the listing_location payload's `scores` (the reach's minutes per point); `commute`: the Commute
+    card's rows, a manual check shown only in the full digest."""
     rooms = f"{_num(L.get('rooms_rok'))}rok" + ("+alkov" if L.get("has_sovalkov") else "")
     money = _fmt_money(L.get("rent_sek")) if L["listing_kind"] == "rent" else _fmt_money(L.get("price_sek"))
     where = ", ".join(x for x in (L.get("area"), L.get("address_raw")) if x) or "address ?"
@@ -80,7 +92,7 @@ def render(L: dict, commute: list[dict], feedback: list[dict], score: dict | Non
         contract += f" → {L['contract_end']}"
     avail = f"  from: {L['available_from']}" if L.get("available_from") else ""
     line2 = f"pets: {L.get('pet_status', 'unknown')}{ev}  contract: {contract}{avail}"
-    line3 = f"commute: {commute_summary(commute)}"
+    line3 = f"to your points: {reach_summary(house_scores)}"
     if score and (score.get("total") is not None or score.get("rejected_by")):
         if score.get("total") is not None:
             parts = [f"{GROUP_SHORT.get(k, k)} {v['score']:.2f}".replace(" 0.", " .")
@@ -93,6 +105,8 @@ def render(L: dict, commute: list[dict], feedback: list[dict], score: dict | Non
     line4 = f"{sc}  status: {L['status']}  tags: {tags_summary(feedback)}"
     lines = [line1, line2, line3, line4]
     if full:
+        if commute:
+            lines.append(f"commute check (manual, not scored): {commute_summary(commute)}")
         if L.get("description_excerpt"):
             lines.append(f"text: {L['description_excerpt'][:280]}")
         for e in (evaluations or [])[:1]:
@@ -120,4 +134,6 @@ async def listing_digest(conn, bundle, short_id: str, full: bool = False) -> str
                                       "AND config_hash = %s", (L["id"], bundle.config_hash))).fetchone()
     evals = await repo.evaluations_for(conn, L["id"]) if full else None
     sources = await repo.listing_sources(conn, L["id"]) if full else None
-    return render(L, commute, feedback, score, evals, sources, full)
+    loc = await (await conn.execute("SELECT payload->'scores' AS scores FROM listing_location WHERE listing_id = %s",
+                                    (L["id"],))).fetchone()
+    return render(L, commute, feedback, score, evals, sources, full, (loc or {}).get("scores"))

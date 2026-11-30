@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import type { MapSettings } from '../pages/map/map-state.service';
 import {
-  RecomputeStatus,
+  RecomputeStatus, RecomputeScope, RecomputePlan, PipelineRun, SitePipeline, PipelineStepKey, PipelineStepSettings, UpdateAll,
   AddressSuggestion, AgentProfile, AgentRun, AgentStart, Job, JobPreview, JobRun, JobRunDetail, JobRunStart, JobSettings, Launcher,
   RunsTimeline, ScanRunDetail, AreaResult, AreaState, CommuteRow, ConfigFile, ConfigStatus, ConnectivityJob, ConnectivityMatrix, ConnectivityMinutes,
   ConnectivityPlan, ConnectivityRoutes, ConnectivityScope,
@@ -48,8 +48,10 @@ export class ApiService {
   recompute(shortIds?: string[]) {
     return this.http.post<{ scored: number; rejected: number; config_hash: string }>('/api/scores/recompute', { short_ids: shortIds ?? null });
   }
-  /** Every listing in the background: house analyses (transport, services) missing, then all scores. */
-  recomputeAll() { return this.http.post<RecomputeStatus>('/api/scores/recompute', { background: true }); }
+  /** A scope's listings in the background: coordinates and house analyses (transport, services) missing, then scores. */
+  recomputeAll(scope: RecomputeScope = 'all') { return this.http.post<RecomputeStatus>('/api/scores/recompute', { background: true, scope }); }
+  /** What a Recompute of this scope would do (listings, analyses, geocoder and ResRobot calls); writes nothing. */
+  recomputePlan(scope: RecomputeScope) { return this.http.post<RecomputePlan>('/api/scores/recompute', { scope, dry: true }); }
   recomputeStatus() { return this.http.get<RecomputeStatus>('/api/scores/recompute/status');
   }
   computeCommute(shortIds: string[], dryRun = false) {
@@ -64,8 +66,22 @@ export class ApiService {
       { site, dry_run: dryRun, max_pages: maxPages ?? (dryRun ? 1 : null), trigger: 'app' });
   }
 
-  runs(f: { limit?: number; site?: string; status?: string; kind?: string } = {}) {
+  /** Start a site's update pipeline. */
+  updateSite(slug: string) { return this.http.post<{ pipeline: PipelineRun }>(`/api/sites/${slug}/update`, {}); }
+  /** Every active site's update at once (one update id). */
+  updateAll() { return this.http.post<UpdateAll>('/api/update-all', {}); }
+  updateRun(id: string) { return this.http.get<{ update_id: string; pipelines: PipelineRun[] }>(`/api/updates/${id}`); }
+  pipelineRun(id: string) { return this.http.get<PipelineRun>(`/api/pipelines/${id}`); }
+  cancelPipeline(id: string) { return this.http.post<{ status: string }>(`/api/pipelines/${id}/cancel`, {}); }
+  sitePipeline(slug: string) { return this.http.get<SitePipeline>(`/api/sites/${slug}/pipeline`); }
+  /** Write the site's pipeline section to its site.yaml (null: back to the defaults). */
+  saveSitePipeline(slug: string, pipeline: Partial<Record<PipelineStepKey, PipelineStepSettings>> | null) {
+    return this.http.put<{ steps: SitePipeline['steps']; own: SitePipeline['own'] }>(`/api/sites/${slug}/pipeline`, { pipeline });
+  }
+
+  runs(f: { limit?: number; site?: string; status?: string; kind?: string; pipeline?: string } = {}) {
     let p = new HttpParams().set('limit', String(f.limit ?? 50));
+    if (f.pipeline) p = p.set('pipeline', f.pipeline);
     if (f.site) p = p.set('site', f.site);
     if (f.status) p = p.set('status', f.status);
     if (f.kind) p = p.set('kind', f.kind);

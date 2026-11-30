@@ -14,7 +14,7 @@ output. Everything except `db`, `config validate|hash|show|schema` and `run new`
 | `listings feedback <id> like\|dislike\|neutral --tags a,b [--note]` | reason tags (config/tags.yaml) | `feedback stored` |
 | `digest history [--since ISO] [--out file]` | what is known, liked, rejected; read first | ~1.5k tokens |
 | `digest listing <id>... [--fields core\|full]` | compact facts per listing | 4 lines (core) |
-| `commute <id>... [--dry-run] [--budget N] [--provider name]` | commute matrix per point/trip/window/mode | counts + one line per window |
+| `commute <id>... [--dry-run] [--budget N] [--provider name]` | the Commute table per point/trip/window/mode: a manual check, never scored; only when the user asks | counts + one line per window |
 | `scores recompute [<id>...]` | scores under the current config hash | `scored N (M rejected)` |
 | `ingest listings -f file.json [--source agent_browser\|manual] [--parser slug] [--run id]` | write listings (ListingIn list); `--run` (default `FINDHOME_AGENT_RUN_ID`) records them in one scan run per site | created/updated/unchanged/duplicate + ids |
 | `ingest evaluations -f file.json` | write evaluations (EvaluationIn list) | `stored N` |

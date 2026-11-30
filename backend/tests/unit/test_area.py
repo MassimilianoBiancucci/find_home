@@ -97,16 +97,16 @@ def test_scoring_rejects_beyond_buffer_and_scores_inside(area_repo):
     b = load_all(area_repo / "config", area_repo / "sites")
     base = {"listing_kind": "rent", "pet_status": "yes", "area": "Somewhere else"}
     lat, lon = ll(X0 + 500, Y0 + 500)
-    inside = score_listing(b, {**base, "lat": lat, "lon": lon}, [])
+    inside = score_listing(b, {**base, "lat": lat, "lon": lon})
     assert inside["rejected_by"] == [] and inside["breakdown"]["area"]["score"] == 1.0
     lat, lon = ll(X0 + 5000, Y0 + 500)
-    far = score_listing(b, {**base, "lat": lat, "lon": lon}, [])
+    far = score_listing(b, {**base, "lat": lat, "lon": lon})
     assert "outside_search_area" in far["rejected_by"] and far["total"] is None
 
 
 def test_no_coordinates_is_area_unknown_not_rejected(area_repo):
     b = load_all(area_repo / "config", area_repo / "sites")
-    res = score_listing(b, {"listing_kind": "rent", "pet_status": "yes"}, [])
+    res = score_listing(b, {"listing_kind": "rent", "pet_status": "yes"})
     assert res["rejected_by"] == []
     assert res["breakdown"]["area"]["score"] is None and "area_unknown" in res["breakdown"]["area"]["why"]
 
@@ -114,5 +114,5 @@ def test_no_coordinates_is_area_unknown_not_rejected(area_repo):
 def test_text_area_filters_apply_only_without_a_search_area(tmp_repo):
     b = load_all(tmp_repo / "config", tmp_repo / "sites")
     b.profile.kinds["rent"].hard_filters["areas_include"] = ["Södermalm"]
-    res = score_listing(b, {"listing_kind": "rent", "pet_status": "yes", "area": "Bromma"}, [])
+    res = score_listing(b, {"listing_kind": "rent", "pet_status": "yes", "area": "Bromma"})
     assert "areas_include" in res["rejected_by"]

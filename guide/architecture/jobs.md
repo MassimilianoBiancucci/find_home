@@ -8,18 +8,20 @@ evidence, the outcome) that can be undone. Types register in
 | Job | Kind | What it does |
 |---|---|---|
 | `pet_keywords` | in-app | re-runs the pet wording rules ([config_and_locations.md](pets.md)) on the subset, e.g. after `config/pet_rules.yaml` changed; never above the agent, the site or you, never resolves a conflict |
+| `pet_text` | agent | the passing homes whose pet policy is `unknown` and that have a stored description: the keyword rules first (free), then a small model (Haiku) reads the stored descriptions 10 at a time, no browser, and records yes / no / ask with the sentence ([below](#the-pet-check-on-stored-descriptions)) |
 | `pet_agent_check` | agent | the agent opens each listing in your Chrome, finds the exact pet sentence and records yes / no / ask with the quote (unknown when the page says nothing); results apply at once |
 | `listing_details` | agent | browser sites: the agent opens each listing's own page; the site's `detail_extract.js` hands the page's data to the app, and the agent adds only what is still missing from the free text, each value with its quote (below) |
 | `listing_details_script` | in-app | scripted sites (Bostadsförmedlingen): reads each listing's page again with the scanner's `enrich`, in the background, 3 s apart, no tokens |
 | `listing_status` | agent | browser sites: the agent opens each listing's page; the site's `status_check.js` hands the app the ad status (open, let, removed, not found) with its evidence and the current price ([below](#ad-status)) |
+| `routes_exact` | in-app | the homes scoring at or above the routes threshold whose minutes to your points are still estimates: one ResRobot itinerary per point, then a new score ([below](#exact-routes-for-the-best-homes)); the preview counts the calls |
 | `listing_status_script` | in-app | scripted sites (Bostadsförmedlingen): reads the page of each listing whose applications closed, to tell a let flat from a removed ad (`ad_status` rules in `site.yaml`), no tokens |
 
 ## Tables
 
 | Table | Holds |
 |---|---|
-| `jobs` | `key`, `type`, `label`, `settings` (`subset`, `n` per execution, `launcher`, `model`, `chain_after_scan`, `chain_after_details`), `enabled`; seeded by [`013_jobs.sql`](../../backend/migrations/013_jobs.sql), [`017_listing_details_job.sql`](../../backend/migrations/017_listing_details_job.sql) and [`018_ad_status.sql`](../../backend/migrations/018_ad_status.sql) |
-| `job_runs` | one execution: `status` running / ok / partial / error / cancelled, the frozen `settings`, `counts` by outcome, `agent_run_id` |
+| `jobs` | `key`, `type`, `label`, `settings` (`subset`, `n` per execution, `launcher`, `model`), `enabled`; seeded by [`013_jobs.sql`](../../backend/migrations/013_jobs.sql), [`017_listing_details_job.sql`](../../backend/migrations/017_listing_details_job.sql) and [`018_ad_status.sql`](../../backend/migrations/018_ad_status.sql) |
+| `job_runs` | one execution: `status` running / ok / partial / error / cancelled, the frozen `settings`, `sites` (the subset's sites, `NULL` = every site; [`021_job_sites.sql`](../../backend/migrations/021_job_sites.sql)), `counts` by outcome, `agent_run_id` |
 | `job_items` | one listing of one execution: `state` queued / leased / done / undone / skipped, `before`, `after`, `evidence`, `page_url`, `outcome` changed / unchanged / conflict / skipped / error / gone / unread / translated, `note`, `usage` (the tokens the agent spent on it) |
 
 ## The subset
@@ -30,11 +32,21 @@ One filter for every job type ([`subset_sql()`](../../backend/src/findhome/jobs/
 the agent or you checked recently is skipped), `missing_fields` (no move-in, no photos, no description, no street
 number, or a page never read), `exclude_details_checked_within_days` (`attributes.details_checked_at`), `agent_run`
 (the listings a browser scan run saw), `ad_status_in` (a source, on the chosen `sites`, in one of these ad statuses),
-`not_seen_since_last_scan` (a source the site's last completed scan did not list), `status_due` (a source on the
-chosen sites not listed by the last scan, or whose status was last confirmed more than `agent.yaml`
-`ad_status.stale_after_days` ago) and `order` (`score_desc`, `newest`, `oldest`). The first `n`
-matches are frozen into `job_items` when the execution starts ([`create_run()`](../../backend/src/findhome/jobs/service.py#L88));
+`not_seen_since_last_scan` (a source the site's last completed scan did not list), `min_score` (scoring at or above,
+under the current config), `reach_estimated` (some minutes to your points are still estimates: the house analysis'
+`scores.estimated`), `status_due` (a source on the
+chosen sites whose status was never checked, was last confirmed more than `agent.yaml` `ad_status.stale_after_days`
+ago, or that the last scan did not list and no check followed that scan; with `ad_status_in` both conditions hold for
+the same source, so the closed old source of a reposted ad never makes the open one due. "Not listed" leaves a minute
+of margin: a browser scan's run row is created when its first page is imported, just after that page's cards were
+marked seen; [`subset_sql()`](../../backend/src/findhome/jobs/subset.py#L31)) and `order` (`score_desc`, `newest`, `oldest`). The first `n`
+matches are frozen into `job_items` when the execution starts ([`create_run()`](../../backend/src/findhome/jobs/service.py#L104));
 `POST /api/jobs/{key}/preview` counts the matches before you start.
+
+**One running execution per job and site.** `create_run()` refuses a new execution while one of the same job runs
+on an overlapping set of sites (`job_runs.sites`; no sites means every site), so Qasa's and Samtrygg's details or
+status runs go side by side while a second run on the same site is refused with the site's name. The launcher
+already allows one agent per profile and site, or per job run.
 
 ## An agent execution
 
@@ -60,10 +72,10 @@ sequenceDiagram
 | Step | Code |
 |---|---|
 | Start, launch the agent | [`POST /api/jobs/{key}/run`](../../backend/src/findhome/api/routers/jobs.py) |
-| Next listing, with a lease | [`next_item()`](../../backend/src/findhome/jobs/service.py#L196) |
-| Record the answer through the pet precedence | [`submit()`](../../backend/src/findhome/jobs/service.py#L241), [`set_pet()`](../../backend/src/findhome/db/repo.py) |
-| Close executions whose agent ended early | [`finalize_agent_runs()`](../../backend/src/findhome/jobs/service.py#L146) |
-| Undo one item | [`undo()`](../../backend/src/findhome/jobs/service.py#L279) |
+| Next listing, with a lease | [`next_item()`](../../backend/src/findhome/jobs/service.py#L257) |
+| Record the answer through the pet precedence | [`submit()`](../../backend/src/findhome/jobs/service.py#L306), [`set_pet()`](../../backend/src/findhome/db/repo.py) |
+| Close executions whose agent ended early | [`finalize_agent_runs()`](../../backend/src/findhome/jobs/service.py#L169) |
+| Undo one item | [`undo()`](../../backend/src/findhome/jobs/service.py#L344) |
 | Prompt and profile | [`pet_agent_check.md`](../../.agents/skills/find-home/prompts/pet_agent_check.md), `pet_agent_check` in `config/agent.yaml` |
 
 `submit` requires a quote for yes, no and ask. An answer that ranks below the listing's current source (your own
@@ -76,7 +88,26 @@ process, exactly as the run drawer's Cancel does, and refuses that run's later `
 first (`partial` with listings left, `error` when the agent failed). The agent run appears on the Runs page with
 the job run nested under it.
 
+## The pet check on stored descriptions
+
+The details jobs store a listing's description in full (`description_excerpt`, up to 10 000 characters), so most pet
+answers need no page: `pet_text` reads that text. When it starts ([`POST /api/jobs/pet_text/run`](../../backend/src/findhome/api/routers/jobs.py)),
+[`keywords_first()`](../../backend/src/findhome/jobs/service.py#L219) runs the wording rules on every queued item
+and closes the ones they decide (note "keyword rules"); the agent (profile `pet_text`, Haiku by default, only
+`findhome run|jobs` commands, no browser) gets the rest with `findhome jobs next <job_run> --batch 10`
+([`next_batch()`](../../backend/src/findhome/jobs/service.py#L245): up to 10 leased items, each with its title and
+description), and submits each with `jobs submit … --pet … --evidence "<sentence>"` as above. Its default subset:
+passing, `pet_status` unknown, `has_description`, not checked in 30 days, best first
+([`023_pet_text_job.sql`](../../backend/migrations/023_pet_text_job.sql)). Prompt:
+[`pet_text.md`](../../.agents/skills/find-home/prompts/pet_text.md).
+
+`pet_agent_check` stays a manual job for what the stored text cannot answer: a home without a stored description,
+or whose page or a document may state the policy (only that job opens the page).
+
 ## The details jobs
+
+In an update a site's details and status steps may read in batch instead (one script for the job run's pages,
+[pipeline.md](pipeline.md#batch-reads)); the job, its items and the page posts are the same.
 
 A browser site's listing page is read by its `sites/<site>/detail_extract.js`, which the agent runs on the open page
 with `window.FH_POST = {api, site, run, job_run}`. The script posts its result to `POST /api/inbox/raw` (kind
@@ -88,22 +119,24 @@ through the agent's context. [`raw_detail()`](../../backend/src/findhome/jobs/de
 `gone` (the ad is gone), `unread` (the page state could not be read) or `translated` (the run stops). The answer to
 the agent names the fields still missing. For those, the agent reads the page's free text and sends each value with its
 quote (`findhome jobs submit <job_run> <id> --fields-file f.json`,
-[`submit_details()`](../../backend/src/findhome/jobs/details.py#L226)): move-in and contract dates, contract terms,
+[`submit_details()`](../../backend/src/findhome/jobs/details.py#L235)): move-in and contract dates, contract terms,
 deposit, max tenants, other costs, floor, furnishing, sleeping alcove, pets (through the pet precedence, source
 agent). A value without a quote is refused. `--gone` records a missing ad; `findhome jobs post-detail` posts a page's
-data from the CLI when the page could not post (Chrome's local network access, the app down). A Qasa page read also
+data from the CLI when the page could not post (Chrome's local network access, the app down). After each page post and each
+set of quoted values the listing is refreshed at once (the passing ones get their house analysis, then every one
+its score: [`refresh_listings()`](../../backend/src/findhome/rescore.py#L166)), so a move-in date read on the page
+rejects or admits the home without a recompute. A Qasa page read also
 sets the source's ad status (`ad_status_of()` in its `scanner.py`: `Home.status`, or no Home object). Undo
-([`undo_details()`](../../backend/src/findhome/jobs/details.py#L270)) puts back the fields an item changed, only while
+([`undo_details()`](../../backend/src/findhome/jobs/details.py#L281)) puts back the fields an item changed, only while
 the listing still holds the values it wrote.
 
-**The chain.** When a `browser_scan` run's process ends `ok` or `partial`, the launcher starts `listing_details` on
-the passing listings that run saw (`chain_after_scan`, on by default;
-[`chain_after_run()`](../../backend/src/findhome/jobs/details.py#L352)): one agent uses your Chrome at a time, and a
-details run already open covers it later. Nothing starts when no listing matches.
+**In an update.** The pipeline's details step starts this job on its site's passing homes that are new or miss data
+([pipeline.md](pipeline.md)); a manual browser scan chains nothing.
 
 **Scripted sites.** `listing_details_script` runs in the API process in the background
-([`run_details_script()`](../../backend/src/findhome/jobs/details.py#L304)): each item's page is read by the site's
-scanner, the run closes `ok` when every item is done, and the touched listings are scored.
+([`run_details_script()`](../../backend/src/findhome/jobs/details.py#L315)): each item's page is read by the site's
+scanner, the run closes `ok` when every item is done, and the touched listings are refreshed (analysis of the
+passing ones, then the score).
 
 ## Ad status
 
@@ -111,9 +144,9 @@ Every source (`listing_sources`) has an `ad_status`: `open` (you can apply), `un
 `applications_closed` (page still there, applications over), `rented`, `removed` or `not_found`, with
 `status_checked_at` and `status_evidence` (`{rule, value, http, url_final, …}`); every change is a row of
 `source_status_events` (`from_status`, `to_status`, `evidence`, `actor` scan / job / user), written only when the
-status changes ([`_bulk_ad_status()`](../../backend/src/findhome/db/repo.py#L224)). Nothing is deleted. A listing is
+status changes ([`_bulk_ad_status()`](../../backend/src/findhome/db/repo.py#L231)). Nothing is deleted. A listing is
 **open** while any of its sources is open or unknown, computed per request
-([`AD_OPEN_SQL`](../../backend/src/findhome/db/repo.py#L220)), so a flat let on one site but open on another stays.
+([`AD_OPEN_SQL`](../../backend/src/findhome/db/repo.py#L227)), so a flat let on one site but open on another stays.
 `GET /api/listings` hides closed listings by default (`closed=exclude | include | only`); Candidates has a "Hide
 closed" toggle, a status pill on closed rows and a clock at the end of a row whose status is stale (`ad_stale`:
 still open, but no open source confirmed in `stale_after_days`), the listing page a pill per source (evidence and check time on
@@ -135,14 +168,15 @@ stateDiagram-v2
 ```
 
 How each status is set, cheapest first:
-- **Scans, free** ([`feed_status()`](../../backend/src/findhome/scanning/runner.py#L250)): every source a scan lists is
+- **Scans, free** ([`feed_status()`](../../backend/src/findhome/scanning/runner.py#L251)): every source a scan lists is
   `open`. A site whose scanner reads the whole region in one response (Bostadsförmedlingen: `scanner.feed_ids`) and
   whose `site.yaml` sets `ad_status.feed_complete_min` closes its open or unknown sources missing from a complete
   feed (`feed_missing_status`, `applications_closed`); a feed with errors or fewer ads than the minimum closes
-  nothing. Browser scans: every source on an imported result page is `open` ([`inbox.py`](../../backend/src/findhome/inbox.py)).
+  nothing. Such a site's update has no status step: the scan already settles every ad
+  ([pipeline.md](pipeline.md#the-pipeline-in-siteyaml)). Browser scans: every source on an imported result page is `open` ([`inbox.py`](../../backend/src/findhome/inbox.py)).
 - **`listing_status` (agent)**: the default subset is the passing listings on Samtrygg and Qasa that are open or
-  unknown and whose status is due (`status_due`: not listed by the last scan, or not confirmed in
-  `stale_after_days`, 7; [`019_status_due.sql`](../../backend/migrations/019_status_due.sql)). Gate E showed why both:
+  unknown and whose status is due (`status_due`: never checked, not confirmed in `stale_after_days` (7), or not
+  listed by the last scan and not checked since; [`019_status_due.sql`](../../backend/migrations/019_status_due.sql)). Gate E showed why both:
   with a two-week-old scan, "not listed by the last scan" alone found nothing while 9 of 10 Qasa ads had closed. The agent runs `sites/<site>/status_check.js` with `FH_POST`;
   the script posts `{status, evidence, price?}` to `POST /api/inbox/raw` (kind `status`) and
   [`apply_status()`](../../backend/src/findhome/jobs/status.py#L40) sets the status (an `unknown` result never
@@ -152,12 +186,28 @@ How each status is set, cheapest first:
   while the source still has what the item set. The rules per site are in the scripts' headers (Samtrygg: HTTP 410
   + badge, 404, JSON-LD availability; Qasa: no Home object, `Home.status`, the overlay text; robots meta is no
   signal).
-- **`listing_status_script` (in-app)**: [`page_status()`](../../backend/src/findhome/jobs/status.py#L115) applies the
+- **`listing_status_script` (in-app)**: [`page_status()`](../../backend/src/findhome/jobs/status.py#L122) applies the
   site's `ad_status` rules (`removed_url`, `box_selector` + `box` prefixes, a deadline in the past) to the listing
   page, following redirects, 3 s apart.
-- **The chain**: when a `listing_details` run ends `ok` or `partial`, the launcher starts `listing_status` on the same
-  sites (`chain_after_details`, on by default; [`chain_status()`](../../backend/src/findhome/jobs/status.py#L183)).
-  Scan → details → status, one agent in your Chrome at a time.
+- **In an update**: the pipeline's status step starts `listing_status` (or the script) on its site, with this
+  job's subset ([pipeline.md](pipeline.md)).
+
+## Exact routes for the best homes
+
+Every home is scored with the free estimate of its minutes to your points. The ones scoring at or above the routes
+threshold (`config/agent.yaml` `pipeline.defaults.routes.min_score`, 0.70) deserve exact minutes:
+[`compute_routes()`](../../backend/src/findhome/routes_exact.py#L57) asks ResRobot for one itinerary per point
+(`trips_to`, cached per ~100 m cell for `routing_ttl_days`, so a neighbour's routes are free), refreshes the house
+scores (the reach turns exact) and scores the homes again. The second score is the true one and may fall below the
+threshold. It never spends more than `providers.yaml` `budget.max_routing_calls_per_run`: a home whose calls would
+pass the budget is left for later. With `dry` it only counts the calls.
+
+The `routes_exact` job ([`022_routes_exact_job.sql`](../../backend/migrations/022_routes_exact_job.sql)) runs it in
+the background, one home per item ([`run_routes_job()`](../../backend/src/findhome/routes_exact.py#L103)): subset
+passing, `reach_estimated`, best first; `min_score` defaults to the threshold when the job sets none. Its preview
+adds `calls`, what the next execution's first `n` homes would spend. Items record the score before and after;
+there is nothing to undo (the routes are only more data). The listing page's Routes card says when a home is at or
+above the threshold with its routes still to compute (`GET .../location` → `routes.due`).
 
 ## Where the code lives
 
@@ -166,9 +216,10 @@ How each status is set, cheapest first:
 | Types | [`jobs/registry.py`](../../backend/src/findhome/jobs/registry.py) |
 | Subset filter | [`jobs/subset.py`](../../backend/src/findhome/jobs/subset.py) |
 | Executions, agent protocol, undo | [`jobs/service.py`](../../backend/src/findhome/jobs/service.py) |
-| Details jobs: page posts, free-text values, undo, the chain | [`jobs/details.py`](../../backend/src/findhome/jobs/details.py) |
-| Status jobs: page posts, the page rules, undo, the chain | [`jobs/status.py`](../../backend/src/findhome/jobs/status.py) |
+| Details jobs: page posts, free-text values, undo | [`jobs/details.py`](../../backend/src/findhome/jobs/details.py) |
+| Status jobs: page posts, the page rules, undo | [`jobs/status.py`](../../backend/src/findhome/jobs/status.py) |
 | Ad status storage and the open rule | [`db/repo.py`](../../backend/src/findhome/db/repo.py) (`set_ad_status`, `mark_seen_open`, `close_missing`) |
+| Exact routes: the step and its job | [`routes_exact.py`](../../backend/src/findhome/routes_exact.py) |
 | API | [`api/routers/jobs.py`](../../backend/src/findhome/api/routers/jobs.py) |
 | CLI | `findhome jobs list|next|submit` in [`cli/main.py`](../../backend/src/findhome/cli/main.py) |
 | Tests | [`tests/db/test_jobs.py`](../../backend/tests/db/test_jobs.py) |

@@ -12,7 +12,7 @@ only, with the quoted evidence kept, and by a fixed precedence of who may decide
 |---|---|---|
 | `user` (4) | `POST /api/listings/{id}/pet`, the `no_pets` feedback tag | "landlord confirmed by phone" |
 | `agent` (3) | evaluations with `pet_status` + `pet_evidence`, `findhome jobs submit` | "'Husdjur efter överenskommelse.'" |
-| `site` (2) | the site's structured flag, `attributes.pets_flag`: `true` (Qasa `petsAllowed=true`, a "Husdjur ok" badge), or `"ask"` for a site that leaves pets to the landlord (Samtrygg's unticked row "Husdjur tillåtet — saknas"; an explicit yes or no in the text then decides) | "Qasa house rules: pets allowed" |
+| `site` (2) | the site's structured flag, `attributes.pets_flag`: `true` (Qasa `petsAllowed=true`, a "Husdjur ok" badge), `false` (Qasa `petsAllowed=false`, the house rule its page shows as "Inga husdjur"), or `"ask"` for a site that leaves pets to the landlord (Samtrygg's unticked row "Husdjur tillåtet — saknas"; an explicit yes or no in the text then decides) | "Qasa house rules: pets allowed" |
 | `keywords` (1) | the wording rules on title, description and `attributes.pets_text` | "Inga husdjur." |
 
 [`apply_pet()`](../../backend/src/findhome/pets/apply.py#L13) is the single rule: a candidate replaces the current
@@ -60,7 +60,8 @@ like `unknown`), and `pet_status_exclude` may list it.
 [`pet_rules.schema.json`](../../config/schemas/pet_rules.schema.json)) holds one pack per language (`sv`, `en`)
 with `no`, `ask` and `yes` patterns and `exceptions`. [`detect()`](../../backend/src/findhome/pets/detect.py#L31)
 lower-cases the text and folds å/ä/ö (one character per character, so offsets quote the original), blanks the
-exceptions ("inga problem med husdjur", "husdjur ej tillåtna i tvättstugan"), then decides: `no` and `yes` both
+exceptions ("inga problem med husdjur", "husdjur ej tillåtna i tvättstugan"), skips a `yes` match that overlaps a
+`no` match (the negated phrase: "no **pets allowed**", "inga **djur tillåtet**"), then decides: `no` and `yes` both
 present → `conflict`; else `no`, then `ask` (also with `yes`), then `yes`; nothing explicit → `unknown`. The
 evidence is the sentence around the match. Ambiguous wording (allergy-adapted flats, "enligt överenskommelse",
 "pets negotiable") is `ask`, never `no`. A bare word ("djur", "pets") never decides. Adding a language or a city
@@ -74,5 +75,5 @@ means adding a pack, not code; the corpus test keeps false positives at zero.
 | Detection | [`pets/detect.py`](../../backend/src/findhome/pets/detect.py) |
 | Precedence, ingest candidate | [`pets/apply.py`](../../backend/src/findhome/pets/apply.py) |
 | Storage | [`012_pets.sql`](../../backend/migrations/012_pets.sql) |
-| Re-checking subsets | [jobs.md](jobs.md) (`pet_keywords`, `pet_agent_check`) |
+| Re-checking subsets | [jobs.md](jobs.md) (`pet_keywords`, `pet_text` on the stored descriptions, `pet_agent_check` on the page) |
 | Tests | [`tests/unit/test_pets.py`](../../backend/tests/unit/test_pets.py) (corpus), [`tests/db/test_pets_db.py`](../../backend/tests/db/test_pets_db.py) |

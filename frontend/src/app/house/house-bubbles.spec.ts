@@ -23,7 +23,7 @@ const LOC = {
   services_detail: {}, stops: { reachable_stops: 3, modes: ['bus'] }, choice_within_min: 10, cutoff_min: 30,
   walk_colours: { green: 5, yellow: 10 }, station_walks: { s1: 4 }, stations: { s1: { name: 'near Exempel C', group: 'rail', lat: 0, lon: 0 } },
   estimates: [{ point_id: 'office', label: 'Office', minutes: 31, source: 'stations', station: 's1', walk_min: 4 }],
-  listing_commute: {}, zone_index: null,
+  zone_index: null,
   insights: { sets: [], points: [{ point_id: 'office', text: 'Office: 31 min estimate (better than 70% of zones)', compare: 'better than 70% of zones', tone: 'good' }] },
 } as unknown as HouseLocation;
 
@@ -99,6 +99,24 @@ describe('house bubbles', () => {
     expect(api.listingTransit).toHaveBeenCalledWith('L-TEST', false, 'services');
     expect(store.tab()).toBe('services');
     store.tab.set('points');
+  });
+
+  it('loads cached routes by itself when the dry run counts 0 calls, without switching the tab', async () => {
+    const api = { listingTransit: vi.fn((_id: string, dry: boolean, which = 'all') => of(dry
+      ? { destinations: 1, calls: which === 'points' ? 0 : 1, cached: which === 'points' ? 1 : 0, ttl_days: 30, provider: 'resrobot' }
+      : { ...TRANSIT, trips: TRANSIT.trips.filter((x) => x.kind === 'point') })) };
+    TestBed.configureTestingModule({ imports: [HouseRoutes], providers: [provideRouter([]), { provide: ApiService, useValue: api }] });
+    const f = TestBed.createComponent(HouseRoutes);
+    f.componentRef.setInput('loc', LOC);
+    f.detectChanges();
+    await Promise.resolve();
+    f.detectChanges();
+    const store = TestBed.inject(HouseTravelStore);
+    expect(api.listingTransit).toHaveBeenCalledWith('L-TEST', false, 'points');          // cached: fetched at once
+    expect(api.listingTransit).not.toHaveBeenCalledWith('L-TEST', false, 'services');    // would cost a call: waits
+    expect(store.isDone('L-TEST', 'points')).toBe(true);
+    expect(store.tab()).toBe('points');
+    expect((f.nativeElement as HTMLElement).textContent).toContain('27 min');
   });
 
   it('shows transport with reach, marked estimate with an orange dot when some minutes are estimated', () => {

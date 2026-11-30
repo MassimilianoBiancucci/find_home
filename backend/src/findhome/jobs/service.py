@@ -64,6 +64,16 @@ async def update_settings(conn, key: str, settings: dict) -> dict:
     return await get_job(conn, key)
 
 
+def _with_defaults(settings: dict, job: dict) -> dict:
+    """Settings a job type takes from the config when its own leave them unset (routes_exact: the routes threshold)."""
+    if job["type"] == "routes_exact" and (settings.get("subset") or {}).get("min_score") is None:
+        from findhome.api.state import bundle
+        from findhome.routes_exact import min_score
+
+        return {**settings, "subset": {**(settings.get("subset") or {}), "min_score": min_score(bundle())}}
+    return settings
+
+
 def _validate(settings: dict, job: dict) -> None:
     subset_sql(settings.get("subset") or {}, "x", 1)                 # raises on unknown keys
     n = int(settings.get("n") or 1)
@@ -77,26 +87,39 @@ def _validate(settings: dict, job: dict) -> None:
 
 async def preview(conn, key: str, config_hash: str, settings: dict | None = None) -> dict:
     job = await get_job(conn, key)
-    s = {**job["settings"], **(settings or {})}
+    s = _with_defaults({**job["settings"], **(settings or {})}, job)
     _validate(s, job)
     sql, params = subset_sql(s.get("subset") or {}, config_hash, 100000)
     rows = await _all(conn, sql, params)
-    return {"count": len(rows), "n": int(s.get("n") or 1), "items": rows[:20]}
+    out = {"count": len(rows), "n": int(s.get("n") or 1), "items": rows[:20]}
+    if job["type"] == "routes_exact":                 # what the next execution (its first n) would spend
+        from findhome.api.state import bundle
+        from findhome.routes_exact import preview_calls
+
+        out["calls"] = await preview_calls(conn, bundle(), rows[:out["n"]])
+    return out
 
 
 # ── runs ────────────────────────────────────────────────────
 async def create_run(conn, key: str, config_hash: str, settings: dict | None = None) -> dict:
+    """Freeze the subset into a new execution. Refused while an execution of the same job runs on an overlapping set
+    of sites (no sites = every site), so two sites' runs go side by side."""
     job = await get_job(conn, key)
     if not job["enabled"]:
         raise JobError(f"job '{key}' is disabled")
-    if await _one(conn, "SELECT 1 FROM job_runs WHERE job_key = %s AND status = 'running'", (key,)):
-        raise JobError(f"job '{key}' is already running")
-    s = {**job["settings"], **(settings or {})}
+    s = _with_defaults({**job["settings"], **(settings or {})}, job)
     _validate(s, job)
+    sites = sorted(set((s.get("subset") or {}).get("sites") or [])) or None       # None: every site
+    busy = await _one(conn, """SELECT id, sites FROM job_runs WHERE job_key = %s AND status = 'running'
+                               AND (sites IS NULL OR %s::text[] IS NULL OR sites && %s::text[]) LIMIT 1""",
+                      (key, sites, sites))
+    if busy:
+        on = ", ".join(sorted(set(busy["sites"] or []) & set(sites or busy["sites"] or []))) or "every site"
+        raise JobError(f"job '{key}' is already running on {on}")
     sql, params = subset_sql(s.get("subset") or {}, config_hash, int(s.get("n") or 1))
     picked = await _all(conn, sql, params)
-    run = await _one(conn, "INSERT INTO job_runs (job_key, settings, counts) VALUES (%s,%s,%s) RETURNING *",
-                     (key, Jsonb(s), Jsonb({"queued": len(picked)})))
+    run = await _one(conn, "INSERT INTO job_runs (job_key, settings, counts, sites) VALUES (%s,%s,%s,%s) RETURNING *",
+                     (key, Jsonb(s), Jsonb({"queued": len(picked)}), sites))
     for i, r in enumerate(picked):
         await conn.execute("INSERT INTO job_items (job_run_id, listing_id, position) VALUES (%s,%s,%s)",
                            (run["id"], r["id"], i))
@@ -193,7 +216,45 @@ async def cancel_run(conn, run_id: str) -> dict:
 
 
 # ── agent protocol ──────────────────────────────────────────
-async def next_item(conn, run_id: str) -> dict | None:
+async def keywords_first(conn, run_id) -> int:
+    """pet_text: the free keyword rules on every queued item first; an item they decide is done (note "keyword
+    rules"), so the agent reads only what they leave unknown. Returns how many they decided."""
+    items = await _all(conn, """SELECT i.id, i.listing_id, l.title, l.description_excerpt, l.attributes
+                                FROM job_items i JOIN listings l ON l.id = i.listing_id
+                                WHERE i.job_run_id = %s AND i.state = 'queued' ORDER BY i.position""", (run_id,))
+    decided = 0
+    for it in items:
+        fake = SimpleNamespace(title=it["title"], description_excerpt=it["description_excerpt"],
+                               attributes=it["attributes"] or {}, pet_status=None, pet_evidence=None,
+                               source=SimpleNamespace(method="script"))
+        status, evidence, source = ingest_candidate(fake)
+        if status == "unknown":
+            continue
+        res = await repo.set_pet(conn, it["listing_id"], status, evidence, source)
+        after = res["after"] if res else None
+        await conn.execute("""UPDATE job_items SET state = 'done', before = %s, after = %s, evidence = %s, outcome = %s,
+                                     note = 'keyword rules', at = clock_timestamp() WHERE id = %s""",
+                           (Jsonb(res["before"]) if res else None, Jsonb(after) if after else None, evidence,
+                            "changed" if after else "unchanged", it["id"]))
+        decided += 1
+    if decided:
+        await conn.execute("UPDATE job_runs SET counts = %s WHERE id = %s", (Jsonb(await _counts(conn, run_id)), run_id))
+    return decided
+
+
+async def next_batch(conn, run_id: str, n: int) -> list[dict]:
+    """Up to n items at once (each leased), for agents that read stored text (pet_text): one turn for a batch. The
+    run closes when a call finds nothing left."""
+    out = []
+    for _ in range(max(1, min(int(n), 25))):
+        item = await next_item(conn, run_id, close_when_empty=not out)
+        if not item:
+            break
+        out.append(item)
+    return out
+
+
+async def next_item(conn, run_id: str, close_when_empty: bool = True) -> dict | None:
     run = await _one(conn, "SELECT status, job_key, settings FROM job_runs WHERE id = %s", (run_id,))
     if not run:
         raise JobError("no such job run")
@@ -205,10 +266,11 @@ async def next_item(conn, run_id: str) -> dict | None:
                                            ORDER BY position LIMIT 1 FOR UPDATE SKIP LOCKED)
                                RETURNING id, listing_id, position""", (run_id,))
     if not item:
-        await _close_run(conn, run_id, "ok")
+        if close_when_empty:
+            await _close_run(conn, run_id, "ok")
         return None
-    L = await _one(conn, """SELECT short_id, title, area, address_raw, origin_site, pet_status, pet_evidence, pet_source
-                            FROM listings WHERE id = %s""", (item["listing_id"],))
+    L = await _one(conn, """SELECT short_id, title, area, address_raw, origin_site, pet_status, pet_evidence, pet_source,
+                                   description_excerpt FROM listings WHERE id = %s""", (item["listing_id"],))
     sources = await _all(conn, "SELECT site_slug, url FROM listing_sources WHERE listing_id = %s AND url IS NOT NULL "
                                "ORDER BY first_seen_at", (item["listing_id"],))
     left = await _one(conn, "SELECT count(*) AS n FROM job_items WHERE job_run_id = %s AND state = 'queued'", (run_id,))
@@ -222,6 +284,9 @@ async def next_item(conn, run_id: str) -> dict | None:
         return {"short_id": L["short_id"], "title": L["title"], "area": L["area"], "address": L["address_raw"],
                 "urls": [s["url"] for s in srcs], "sites": [s["site_slug"] for s in srcs], "ad_status": now,
                 "why": f"ad status now: {now}", "left_after_this": left["n"]}
+    if run["job_key"] == "pet_text":                # the stored text is all the agent reads
+        return {"short_id": L["short_id"], "title": L["title"], "area": L["area"],
+                "description": L["description_excerpt"] or "", "left_after_this": left["n"]}
     if run["job_key"] == "listing_details":         # what the page read should fill
         from findhome.jobs.details import missing_of
 

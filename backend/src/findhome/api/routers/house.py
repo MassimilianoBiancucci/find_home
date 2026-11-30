@@ -67,16 +67,6 @@ async def house_payload(conn, b, L: dict) -> dict[str, Any]:
     return {**payload, "cached": False}
 
 
-def _listing_minutes(commute: list[dict]) -> dict[str, float]:
-    """Per point, the listing's own transit minutes (window-weighted median), when computed."""
-    per: dict[str, list[tuple[float, float]]] = {}
-    for c in commute:
-        if c.get("median_min") is None or c.get("mode") not in (None, "transit"):
-            continue
-        per.setdefault(c["point_id"], []).append((float(c["median_min"]), float(c.get("window_weight") or 1)))
-    return {p: round(sum(m * w for m, w in v) / (sum(w for _, w in v) or 1), 1) for p, v in per.items()}
-
-
 async def _station_estimates(conn, b, house: dict[str, Any], labels: dict[str, str]) -> list[dict[str, Any]]:
     """The free estimate per point (walk to a station + its stored minutes, else the zone's row): two targeted reads."""
     ih = inputs_hash(b)
@@ -108,8 +98,7 @@ async def house_scores_for(conn, b, L: dict, house: dict[str, Any], coords: dict
     labels = {p.id: p.label for p in b.locations.points if p.enabled and p.trips}
     if est is None:
         est = await _station_estimates(conn, b, house, labels)
-    picked = zh.pick_minutes(_listing_minutes(await repo.commute_for(conn, L["id"], b.config_hash)),
-                             await _house_trip_minutes(conn, b, L, coords), est)
+    picked = zh.pick_minutes(await _house_trip_minutes(conn, b, L, coords), est)   # never the Commute card
     weights = {p.id: b.locations.effective_weight(p) for p in b.locations.points}
     cfg = zh.reach_cfg(b)
     sc = zh.house_scores(house, zh.reach(picked, labels, weights, cfg), cfg, (b.zone.combined or {}).get("parts"))
@@ -141,7 +130,9 @@ async def location(short_id: str, conn=Depends(get_conn)):
         for pid, m in z["by_point"].items():
             all_zones.setdefault(pid, []).append(m)
     zone_minutes = (agg.get(zone_id) or {}).get("by_point", {})
-    listing_commute = _listing_minutes(await repo.commute_for(conn, L["id"], b.config_hash))
+    coords = await resolve_point_coords(conn, registry(), b.locations.points,
+                                        int(b.providers.cache.get("geocode_ttl_days", 365)))
+    exact = await _house_trip_minutes(conn, b, L, coords)       # routes to your points, when computed
 
     zones = load_zones()
     zone_index: dict[str, Any] | None
@@ -152,11 +143,19 @@ async def location(short_id: str, conn=Depends(get_conn)):
         zone_index["percentiles"] = await index_percentiles(conn, b, zone_id)
     except za.MissingData:
         zone_index = None
-    scores = await house_scores_for(conn, b, L, house, est=est)
+    scores = await house_scores_for(conn, b, L, house, coords, est=est)
+    from findhome.routes_exact import min_score
+
+    total = await (await conn.execute("SELECT total FROM scores WHERE listing_id = %s AND config_hash = %s",
+                                      (L["id"], b.config_hash))).fetchone()
+    threshold = min_score(b)
+    routes = {"min_score": threshold, "score": None if not total or total["total"] is None else float(total["total"]),
+              "due": bool(total and total["total"] is not None and float(total["total"]) >= threshold
+                          and scores.get("estimated"))}
     return {**house, "listing": {"short_id": L["short_id"], "lat": float(L["lat"]), "lon": float(L["lon"])},
-            "scores": scores, "estimates": est, "listing_commute": listing_commute, "zone_index": zone_index,
+            "scores": scores, "estimates": est, "zone_index": zone_index, "routes": routes,
             "insights": zh.insights(house, (zone_index or {}).get("services_detail"), est, zone_minutes, all_zones,
-                                    listing_commute)}
+                                    exact)}
 
 
 def _service_destinations(b, house: dict[str, Any]) -> list[Destination]:
@@ -201,8 +200,11 @@ async def transit(short_id: str, dry: bool = False, which: str = "all", conn=Dep
     if dry:
         return summary
     trips = await trips_to(conn, reg, b, origin, dests)
-    if which in ("points", "all"):
-        await house_scores_for(conn, b, L, house)            # exact minutes replace the estimates in transport
+    if which in ("points", "all"):                           # exact minutes replace the estimates: score again
+        from findhome.rescore import score_listings
+
+        await house_scores_for(conn, b, L, house)
+        await score_listings(conn, [L["id"]], b)
     for t in trips:
         if t["kind"] == "service":
             walk = house["walks"].get(t["category"], {}).get("minutes")

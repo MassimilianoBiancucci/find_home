@@ -22,12 +22,16 @@ CORPUS: list[tuple[str, str]] = [
     ("Inga katter eller hundar.", "no"),
     ("Djur är inte välkomna.", "no"),
     ("Ej husdjur.", "no"),
+    ("Inga djur tillåtet då jag själv har en hund.", "no"),     # the yes words inside the no phrase
+    ("Husdjur: inga husdjur. Pets: no pets allowed", "no"),
     # explicit no (en)
     ("No pets, no smoking.", "no"),
     ("Pets are not allowed in this apartment.", "no"),
     ("Pet-free building.", "no"),
     ("Cats not permitted.", "no"),
     ("Pets are prohibited.", "no"),
+    ("No pets allowed.", "no"),
+    ("- Inga husdjur, rökfri. No pets allowed.", "no"),
     # explicit yes (sv)
     ("Husdjur är tillåtna.", "yes"),
     ("Husdjur tillåtet.", "yes"),

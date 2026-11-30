@@ -85,9 +85,9 @@ The search node is kept whole: `extract.js` sends every field without `__typenam
 
 ## 6. Pet wording
 The per-listing `petsAllowed` flag (and the URL filter "Husdjur tillåtet", `rules=pets`, which the scan never sends) come from the landlord's house
-rules; the trait `pets` appears on the detail page when allowed. Mapping: `petsAllowed: true` → `pet_status: yes`
-(evidence "Qasa house rules"); `false` → `unknown` (false is also the default, so it is not treated as a "no";
-the landlord is asked). Free text in descriptions may still say "inga husdjur": the evaluation run checks it.
+rules; the trait `pets` appears on the detail page when allowed, and the page's house rules show `false` as
+"Inga husdjur". Mapping: `petsAllowed: true` → site flag yes, `false` → site flag no (evidence "Qasa house rules");
+a description that says the opposite makes the status `conflict`, which the pet check or you resolve.
 
 ## 7. Pagination and limits
 `page=N`, about 59 listings per page, `pagesCount` in the data. Newest first, so 5 pages (≈300 listings) cover

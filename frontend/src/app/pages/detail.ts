@@ -156,13 +156,15 @@ import { statusTone } from '../components/status-badge';
 
         <section class="fh-hcard">
           <header><h2>Commute</h2><span class="fh-hsub">{{ x.commute.length ? x.commute.length + ' trips' : 'not computed' }}</span><fh-info id="listing.commute" /></header>
+          <div class="fh-hnote mb-2">A manual check of every time window of your trips, for a home you get close to. It is not part of the
+            score: the minutes to your points count in Transport, from the routes to your points (or the free estimate).</div>
           <div class="d-flex flex-wrap gap-2 mb-2">
             <button type="button" class="fh-btn-ghost" (click)="commute(true)" title="Count the calls, without calling">Dry run</button>
-            <button type="button" class="fh-btn-glow" [disabled]="commuteBusy()" (click)="computeCommute(x.listing)">Compute</button>
+            <button type="button" class="fh-btn-glow" [disabled]="commuteBusy()" (click)="computeCommute()" title="Counts the calls first and asks before spending them">Compute</button>
           </div>
           @if (commuteAsk(); as a) {
             <div class="alert alert-warning py-2 small mb-2">
-              This home is outside the analysed zones, so there is no free estimate: computing its commute asks
+              Computing this home's commute asks
               <b>{{ a.calls }} ResRobot call{{ a.calls === 1 ? '' : 's' }}</b> ({{ a.requests }} requests, {{ a.cached }} cached{{ a.estimated ? ', ' + a.estimated + ' estimated' : '' }}).
               <div class="d-flex gap-2 mt-2">
                 <button type="button" class="fh-btn-glow t-warn" (click)="commuteAsk.set(null); commute(false)">Proceed ({{ a.calls }} call{{ a.calls === 1 ? '' : 's' }})</button>
@@ -469,11 +471,11 @@ export class DetailPage {
       error: (e) => this.error.set(apiError(e)),
     });
   }
-  /** Compute: a home outside the analysed zones first counts the calls (dry run) and asks before spending them. */
-  computeCommute(l: Listing): void {
-    if (l.zone_id || this.commuteAsk()) { this.commuteAsk.set(null); this.commute(false); return; }
+  /** Compute: counts the calls first (dry run) and asks before spending them; nothing to ask when all are cached. */
+  computeCommute(): void {
+    if (this.commuteAsk()) { this.commuteAsk.set(null); this.commute(false); return; }
     this.commuteBusy.set(true);
-    this.info.set('Counting calls before computing (outside the analysed zones)…');
+    this.info.set('Counting calls before computing…');
     this.api.computeCommute([this.shortId()], true).subscribe({
       next: (r) => {
         this.commuteBusy.set(false);
@@ -494,7 +496,7 @@ export class DetailPage {
         const res = Object.values(r.results)[0] ?? {};
         this.info.set(res.error ? res.error : `${res.requests} requests · ${res.cached} cached · ${res.calls} ${dry ? 'would call' : 'calls'} · ${res.estimated} estimated`
           + (res.missing_coords?.length ? ` · no coordinates for ${res.missing_coords.join(', ')}` : ''));
-        if (!dry) this.api.recompute([this.shortId()]).subscribe(() => this.load(this.shortId()));
+        if (!dry) this.load(this.shortId());                 // a manual check: the score does not read it
       },
       error: (e) => this.error.set(apiError(e)),
     });

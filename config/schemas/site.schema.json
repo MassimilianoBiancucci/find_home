@@ -180,10 +180,215 @@
                   ]
                 }
               }
+            },
+            "batch_reads": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "What a batch script may read from inside the browser instead of one agent read per page (gate G3): each kind with the fields a read must have to be posted (else that page is read by the agent)",
+              "properties": {
+                "details": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "require": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "status": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "require": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         }
       }
+    },
+    "pipeline": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scan": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Find new and changed listings: the scripted scan, or the browser agent in your Chrome.",
+          "properties": {
+            "on": {
+              "type": "boolean",
+              "description": "run this step (off: skipped, drawn dimmed)"
+            },
+            "method": {
+              "type": "string",
+              "enum": [
+                "script",
+                "browser"
+              ]
+            },
+            "pages": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "browser: result pages to read"
+            },
+            "model": {
+              "type": "string",
+              "enum": [
+                "haiku",
+                "sonnet",
+                "opus"
+              ],
+              "description": "the agent's model"
+            }
+          }
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Read the listing pages of the passing homes that are new or miss data (again only after refresh_days).",
+          "properties": {
+            "on": {
+              "type": "boolean",
+              "description": "run this step (off: skipped, drawn dimmed)"
+            },
+            "method": {
+              "type": "string",
+              "enum": [
+                "agent",
+                "script",
+                "batch"
+              ]
+            },
+            "model": {
+              "type": "string",
+              "enum": [
+                "haiku",
+                "sonnet",
+                "opus"
+              ],
+              "description": "the agent's model"
+            },
+            "n": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "description": "listings per run"
+            },
+            "refresh_days": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "a listing read within this many days is not read again"
+            }
+          }
+        },
+        "pets": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The pet policy from the stored descriptions of the passing homes still unknown (keyword rules, then a small model).",
+          "properties": {
+            "on": {
+              "type": "boolean",
+              "description": "run this step (off: skipped, drawn dimmed)"
+            },
+            "model": {
+              "type": "string",
+              "enum": [
+                "haiku",
+                "sonnet",
+                "opus"
+              ],
+              "description": "the agent's model"
+            },
+            "n": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          }
+        },
+        "status": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Check whether the due ads are still open (not listed by the last scan, or not confirmed recently).",
+          "properties": {
+            "on": {
+              "type": "boolean",
+              "description": "run this step (off: skipped, drawn dimmed)"
+            },
+            "method": {
+              "type": "string",
+              "enum": [
+                "agent",
+                "script",
+                "batch"
+              ]
+            },
+            "model": {
+              "type": "string",
+              "enum": [
+                "haiku",
+                "sonnet",
+                "opus"
+              ],
+              "description": "the agent's model"
+            },
+            "n": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          }
+        },
+        "analysis": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Coordinates and the house analysis (walks, transit access) of the passing homes, then their scores. Local, free.",
+          "properties": {
+            "on": {
+              "type": "boolean",
+              "description": "run this step (off: skipped, drawn dimmed)"
+            }
+          }
+        },
+        "routes": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Exact routes to your points (ResRobot) for the homes scoring at or above min_score, then a new score.",
+          "properties": {
+            "on": {
+              "type": "boolean",
+              "description": "run this step (off: skipped, drawn dimmed)"
+            },
+            "min_score": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        "score": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Score the pipeline's listings under the current config.",
+          "properties": {
+            "on": {
+              "type": "boolean",
+              "description": "run this step (off: skipped, drawn dimmed)"
+            }
+          }
+        }
+      },
+      "description": "The update pipeline of this site: scan → details → pets → status → analysis → routes → score, in this order. Each step can be off and has its settings; unset settings come from config/agent.yaml pipeline.defaults."
     },
     "platforms": {
       "type": "object",

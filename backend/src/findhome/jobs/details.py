@@ -205,8 +205,17 @@ async def raw_detail(conn, site: str, url: str, doc: dict, job_run: str | None) 
     await _record(conn, job_run, item, before, after, "changed" if after else "unchanged", "; ".join(notes) or None, url)
     if item and job_run:
         await mark_item_usage(conn, str(job_run), item["id"])
+    await _refresh(conn, L["id"], L["short_id"])
     return {"short_id": L["short_id"], "outcome": "changed" if after else "unchanged", "changed": sorted(after),
             "missing": missing}
+
+
+async def _refresh(conn, listing_id, short_id: str) -> None:
+    """After a page read: the position may have moved and the move-in date decides the hard filters, so the house
+    analysis (passing homes) and the score follow at once."""
+    from findhome.rescore import refresh_quietly
+
+    await refresh_quietly(conn, [listing_id], f"details of {short_id}")
 
 
 def _coerce(field: str, kind: str, value: Any) -> Any:
@@ -264,6 +273,8 @@ async def submit_details(conn, run_id: str, short_id: str, fields: dict[str, Any
     await _record(conn, run_id, item, before, after, "changed" if after or item["after"] else "unchanged",
                   ("still missing: " + ", ".join(missing)) if missing else None, page_url, quotes or None)
     await mark_item_usage(conn, run_id, item["id"])
+    if after:
+        await _refresh(conn, item["listing_id"], short_id.upper())
     return {"short_id": short_id.upper(), "changed": sorted(after), "missing": missing}
 
 
@@ -341,42 +352,8 @@ async def run_details_script(pool, run_id: str) -> None:
                                    (str(exc)[:300], it["id"]))
             await conn.commit()
     async with pool.connection() as conn:
-        from findhome.rescore import score_listings
+        from findhome.rescore import refresh_quietly
 
-        await score_listings(conn, [it["listing_id"] for it in items])
+        await refresh_quietly(conn, [it["listing_id"] for it in items], f"details job {run_id}")
         await _close_run(conn, run_id, "ok")
         await conn.commit()
-
-
-# ── the chain after a browser scan ──────────────────────────
-async def chain_after_run(conn, agent_run_id: str) -> dict | None:
-    """When a browser scan run ends ok or partial, start the details job on the passing listings that run saw (if the
-    job's chain_after_scan is on and there is anything to read). One agent uses your Chrome at a time, so it starts only
-    after the scan's process has ended."""
-    from findhome.agentrun import launcher
-    from findhome.config.store import get_store
-    from findhome.jobs import service
-
-    run = await _one(conn, "SELECT id, profile, status, site_slug FROM agent_runs WHERE id = %s", (agent_run_id,))
-    if not run or run["profile"] != "browser_scan" or run["status"] not in ("ok", "partial") or not run["site_slug"]:
-        return None
-    job = await service.get_job(conn, "listing_details")
-    if not job["enabled"] or not job["settings"].get("chain_after_scan", True):
-        return None
-    bundle = get_store().bundle
-    subset = {**(job["settings"].get("subset") or {}), "agent_run": str(run["id"]), "sites": [run["site_slug"]]}
-    settings = {**job["settings"], "subset": subset}
-    pre = await service.preview(conn, "listing_details", bundle.config_hash, settings)
-    if not pre["count"]:
-        return None
-    try:
-        jr = await service.create_run(conn, "listing_details", bundle.config_hash, settings)
-    except JobError as exc:                          # e.g. a details run is already open: it covers this scan later
-        log.info("details job not chained after %s: %s", agent_run_id, exc)
-        return None
-    await conn.commit()
-    agent = await launcher.start(bundle, "listing_details", service.agent_params(jr), "cli")
-    await service.link_agent_run(conn, jr["id"], agent["id"])
-    await conn.commit()
-    log.info("details job %s chained after scan run %s (%d listings)", jr["id"], agent_run_id, pre["count"])
-    return {"job_run": str(jr["id"]), "agent_run": agent["id"], "items": pre["count"]}

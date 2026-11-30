@@ -19,6 +19,14 @@ brand: {logo: null, colour: "#00607a"}
 scan:
   script: {enabled: true}
   browser: {enabled: false, reason: "the scripted feed covers the site; no browser needed"}
+pipeline:                       # the update (findhome update <site>); unset settings: agent.yaml pipeline.defaults
+  scan:     {on: true, method: script}                   # the scan reads the new passing homes' pages itself
+  details:  {on: true, method: script, n: 50, refresh_days: 15}   # what the scan's cap skipped
+  pets:     {on: true}
+  # no status step: the scan reads the complete feed and closes the ads missing from it (ad_status below)
+  analysis: {on: true}
+  routes:   {on: true, min_score: 0.70}
+  score:    {on: true}
 last_verified: '2026-11-05 (feed /AllaAnnonser/ 200, JSON list; listing pages carry the description)'
 fetch:
   order: [api, http, playwright, agent_browser]

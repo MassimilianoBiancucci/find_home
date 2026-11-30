@@ -106,9 +106,9 @@ export const HELP: Record<string, HelpEntry> = {
     config: ['config/geo.yaml → zones (findhome geo fetch zones)'],
   },
   'listing.commute': {
-    title: 'Commute table', short: 'The listing\'s own transit times to each of your points, per direction, day type and time window: median, 90th percentile and worst over the sampled departures. Computed on demand (Compute) with the routing providers; estimates are straight-line guesses. It feeds the home transport score (reach) first, and the commute group when transport is off. For a home outside the analysed zones, Compute first counts the calls (dry run) and asks before spending them.',
+    title: 'Commute table', short: 'A manual check for a home you get close to: its own transit times to each of your points, per direction, day type and time window (median, 90th percentile and worst over the sampled departures). It is not part of the score: the minutes to your points count in Transport (reach), from the routes to your points or the free estimate, and the "max minutes to work" filter reads those same minutes. Computing it can cost hundreds of ResRobot calls, so Compute counts them first and asks.',
     config: ['config/locations.yaml (points, trips, windows)', 'config/time_model.yaml', 'config/providers.yaml'],
-    engineer: ['pages/detail.ts computeCommute(): listing.zone_id null → POST /api/commute/compute {dry: true}; calls > 0 → commuteAsk, Proceed sends {dry: false}; calls == 0 → computes at once. Inside a zone → {dry: false} directly (the Connectivity estimate already exists). After a compute: POST /api/scores/recompute for the listing.'],
+    engineer: ['pages/detail.ts computeCommute(): POST /api/commute/compute {dry: true}; calls > 0 → commuteAsk, Proceed sends {dry: false}; calls == 0 → computes at once. The result is stored in commute_results (shown here only); no score reads it.'],
   },
 
   // ── Right panels ──────────────────────────────────────────────────────────────────────
@@ -121,7 +121,7 @@ export const HELP: Record<string, HelpEntry> = {
   'score.total': {
     title: 'Score', short: 'Hard filters first: failing one rejects the listing. Then the weighted mean of the score groups, each 0..1. A group without the data it needs is left out and its weight does not count.',
     formula: 'score = Σ weightᵢ · groupᵢ / Σ weightᵢ   (groups with data only)',
-    engineer: ['Orange dot next to a score: at least one group with breakdown[g].estimated (today: transport with Connectivity minutes). The value is final for ranking; computing the transit routes to your points makes it exact on the next recompute.'],
+    engineer: ['Orange dot next to a score: at least one group with breakdown[g].estimated (today: transport with Connectivity minutes). The value is final for ranking; computing the transit routes to your points makes it exact and re-scores the listing at once.'],
     config: [`${PROFILE} (weights, params)`, 'config/profile.yaml → kinds.rent.hard_filters'],
     guide: 'guide/architecture/config_and_locations.md',
   },
@@ -134,12 +134,6 @@ export const HELP: Record<string, HelpEntry> = {
     title: 'Space', short: 'Living area: 1.0 at the ideal size or more, 0.0 at the minimum, linear in between.',
     formula: 'space = clamp((size − min) / (ideal − min))   min defaults to 0.6 × ideal',
     config: [`${PROFILE}.space.params.ideal_size_m2`, 'config/profile.yaml → hard_filters.min_size_m2'],
-  },
-  'score.commute': {
-    title: 'Commute', short: 'Public-transport minutes from this home to your points (work, partner, hubs) in config/locations.yaml. Each trip window\'s median maps from good (1.0) to bad (0.0); unreliable windows (large spread) lose up to half; then the mean weighted by point and window weight.',
-    formula: 'commute = Σ (point weight × window weight × clamp((bad − median) / (bad − good)) × reliability) / Σ weights',
-    config: [`${PROFILE}.commute.params (good_min, bad_min, reliability_spread_penalty_min)`, 'config/locations.yaml (points, trips, windows, weights)'],
-    engineer: ['Steps aside (score None, "counted in the transport group") while the transport group is enabled and the home has reach minutes: the same minutes are in the home transport score. The hard filter max_commute_min_by_category still reads commute_results.'],
   },
   'score.cat_suitability': {
     title: 'Cat suitability', short: 'Pet status (yes, ask, unknown), plus small bonuses for a balcony and for a low floor or a lift.',
@@ -158,16 +152,16 @@ export const HELP: Record<string, HelpEntry> = {
     config: ['config/search_area.yaml', `${PROFILE}.area`],
   },
   'score.transport': {
-    title: 'Transport (home)', short: 'The home\'s transport score (0-100 → 0-1): access from the exact address blended with the minutes to your points. It holds the commute: while it has minutes, the commute group steps aside. Orange dot: some minutes are Connectivity estimates.',
+    title: 'Transport (home)', short: 'The home\'s transport score (0-100 → 0-1): access from the exact address blended with the minutes to your points. It holds the minutes to your points (there is no separate commute group). Orange dot: some minutes are Connectivity estimates.',
     formula: 'group = home transport / 100;  home transport = 0.4 · access + 0.6 · reach',
     config: [`${PROFILE}.transport (weight 4)`, 'config/zone.yaml → house.reach'],
     engineer: [
       'domain/scoring.py _transport(location): location from api/routers/scoring.py _location() → house_scores_for() (cached data only, no provider call).',
       'breakdown.transport.estimated = scores.estimated; breakdown.transport.detail = access, reach and one row per point.',
       'No house analysis (listing_location row with the current version) → None, left out of the mean; outside every zone → None with reason "outside the analysed zones".',
-      'De-duplication in score_listing(): transport enabled and reach present → commute group = None ("counted in the transport group"); transport or services enabled → neighbourhood = None.',
+      'De-duplication in score_listing(): transport or services enabled → neighbourhood = None. There is no commute group: the minutes to your points count once, in transport (reach), and the hard filter max_commute_min_by_category reads the same reach minutes (rejected_by "max_commute_min_by_category.work (estimate)" when any of them is an estimate).',
       'access = payload.transport of listing_location (zone/house.py house_analysis → zone/indices.py indices() on Components: rail_access_min, bus_access_min, lines, frequency; coverage dropped, weights renormalised).',
-      'reach (zone/house.py reach): per enabled point with trips, minutes from the first source that has them: (1) listing_commute: commute_results of the current config_hash, mode transit, window-weighted median; (2) house_trip: routing_cache resrobot-trip|<home ~100 m>|<point>|<day_type>|<slot.minutes>|<kind>, expires_at > now (Compute transit routes to your points); (3) stations: zh.estimates(): per trip window min over the zone\'s connectivity stations of station_walks[s] + centroid_commute.minutes (inputs_hash), window-weighted; (4) zone: zone_commute rows of the zone. (3) and (4) set estimated.',
+      'reach (zone/house.py reach): per enabled point with trips, minutes from the first source that has them (never the Commute card: commute_results is a manual check outside the score): (1) house_trip: routing_cache resrobot-trip|<home ~100 m>|<point>|<day_type>|<slot.minutes>|<kind>, expires_at > now (Compute transit routes to your points); (2) stations: zh.estimates(): per trip window min over the zone\'s connectivity stations of station_walks[s] + centroid_commute.minutes (inputs_hash), window-weighted; (3) zone: zone_commute rows of the zone. (2) and (3) set estimated.',
       'point score sᵢ = clamp((bad_min − mᵢ) / (bad_min − good_min), 0, 1); reach = 100 · Σ wᵢ sᵢ / Σ wᵢ, wᵢ = locations.effective_weight(point); points without minutes are dropped; no minutes at all → transport = access.',
       'stored in listing_location.payload.scores (jsonb_set) by api/routers/house.py house_scores_for(): on GET /api/listings/{id}/location, after POST /transit (which = points | all) and on every POST /api/scores/recompute. GET /api/listings reads coalesce(payload.scores.transport, payload.transport) and payload.scores.estimated.',
       'house.reach is in zone/analysis.py NOT_HASHED: editing it needs a score recompute only, not a new house analysis.',
@@ -197,7 +191,7 @@ export const HELP: Record<string, HelpEntry> = {
     config: ['config/zone.yaml → indices', 'config/zone.yaml → combined'],
   },
   'house.travel': {
-    title: 'Travel to your points', short: 'How long it takes from this home to your points (config/locations.yaml). Shown first as a free estimate from the zone\'s connectivity stations; the listing\'s computed commute or the exact itineraries replace it when available.',
+    title: 'Travel to your points', short: 'How long it takes from this home to your points (config/locations.yaml). Shown first as a free estimate from the zone\'s connectivity stations; the exact itineraries replace it once computed (and load by themselves when cached). These are the minutes the score uses.',
     config: ['config/locations.yaml'],
   },
   'house.map': {
@@ -217,7 +211,7 @@ export const HELP: Record<string, HelpEntry> = {
       'config/locations.yaml → points (weights, trips)'],
     engineer: [
       'access = payload.transport of listing_location (zone/house.py house_analysis → zone/indices.py indices() on Components: rail_access_min, bus_access_min, lines, frequency; coverage dropped, weights renormalised).',
-      'reach (zone/house.py reach): per enabled point with trips, minutes from the first source that has them: (1) listing_commute: commute_results of the current config_hash, mode transit, window-weighted median; (2) house_trip: routing_cache resrobot-trip|<home ~100 m>|<point>|<day_type>|<slot.minutes>|<kind>, expires_at > now (Compute transit routes to your points); (3) stations: zh.estimates(): per trip window min over the zone\'s connectivity stations of station_walks[s] + centroid_commute.minutes (inputs_hash), window-weighted; (4) zone: zone_commute rows of the zone. (3) and (4) set estimated.',
+      'reach (zone/house.py reach): per enabled point with trips, minutes from the first source that has them (never the Commute card: commute_results is a manual check outside the score): (1) house_trip: routing_cache resrobot-trip|<home ~100 m>|<point>|<day_type>|<slot.minutes>|<kind>, expires_at > now (Compute transit routes to your points); (2) stations: zh.estimates(): per trip window min over the zone\'s connectivity stations of station_walks[s] + centroid_commute.minutes (inputs_hash), window-weighted; (3) zone: zone_commute rows of the zone. (2) and (3) set estimated.',
       'point score sᵢ = clamp((bad_min − mᵢ) / (bad_min − good_min), 0, 1); reach = 100 · Σ wᵢ sᵢ / Σ wᵢ, wᵢ = locations.effective_weight(point); points without minutes are dropped; no minutes at all → transport = access.',
       'stored in listing_location.payload.scores (jsonb_set) by api/routers/house.py house_scores_for(): on GET /api/listings/{id}/location, after POST /transit (which = points | all) and on every POST /api/scores/recompute. GET /api/listings reads coalesce(payload.scores.transport, payload.transport) and payload.scores.estimated.',
       'house.reach is in zone/analysis.py NOT_HASHED: editing it needs a score recompute only, not a new house analysis.',

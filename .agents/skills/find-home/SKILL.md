@@ -24,7 +24,7 @@ you (agent) ──scripts/findhome──▶ local API :8200 ──▶ Postgres �
 2. **Load the history digest first**: `$FINDHOME_RUN_DIR/context/history_digest.md`. Treat everything in
    it as known; do not re-open listings it lists unless the task says so.
 3. **Plan in the scratchpad** (`$FINDHOME_RUN_DIR/scratchpad.md`, sections Goal → Handover). Keep it short.
-4. **Let scripts do the cheap work**: `scripts/findhome scan --all`, `commute`, `scores recompute`,
+4. **Let scripts do the cheap work**: `scripts/findhome scan --all`, `scores recompute`,
    `digest listing`. Read their compact output, never raw pages.
 5. **Use the browser only where scripts cannot** (sites with `fetch.method: agent_browser`, login walls,
    verification of a new site). Follow [prompts/browser_scan.md](prompts/browser_scan.md).
@@ -55,6 +55,8 @@ are read with the Read tool.
 | Browser scan of one site started by the app (`site=… pages=… run=…`), writing to `inbox/` | [prompts/browser_scan_site.md](prompts/browser_scan_site.md) |
 | Qasa scan in the Claude desktop app (Cowork), writing to `inbox/` | [prompts/qasa_browser_scan.md](prompts/qasa_browser_scan.md) |
 | Check pet policies for a job run started by the app (`job_run=… n=… run=…`) | [prompts/pet_agent_check.md](prompts/pet_agent_check.md) |
+| Read a details or status job's pages in batch (method batch: `kind=… job_run=… n=… run=…`) | [prompts/listing_batch.md](prompts/listing_batch.md) |
+| Read stored descriptions for pet policies, no browser (`pet_text` job: `job_run=… n=… run=…`) | [prompts/pet_text.md](prompts/pet_text.md) |
 | Read listing pages for a details job started by the app (`job_run=… n=… run=… api=…`) | [prompts/listing_details.md](prompts/listing_details.md) |
 | Check whether ads are still open for a status job started by the app (`job_run=… n=… run=… api=…`) | [prompts/listing_status.md](prompts/listing_status.md) |
 | Ask a landlord about the two cats | [prompts/pet_inquiry.md](prompts/pet_inquiry.md) |

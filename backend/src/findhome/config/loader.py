@@ -70,6 +70,22 @@ class ConfigBundle:
     raw: dict[str, Any] = field(repr=False)
     config_hash: str = ""
     site_hashes: dict[str, str] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
+
+
+# keys the app no longer reads: a warning, never an error, so an older personal file still loads
+RETIRED_PREFERENCES = {"commute": "the minutes to your points count in the transport group (its reach); the Commute "
+                                  "card on the listing page is a manual check outside the score. Remove it from your "
+                                  "profile.yaml"}
+
+
+def _warnings(raw: dict[str, Any]) -> list[str]:
+    out = []
+    for kind, k in ((raw.get("profile") or {}).get("kinds") or {}).items():
+        for name, why in RETIRED_PREFERENCES.items():
+            if name in ((k or {}).get("preferences") or {}):
+                out.append(f"profile.yaml: kinds/{kind}/preferences/{name}: ignored ({why})")
+    return out
 
 
 def _yaml() -> YAML:
@@ -253,12 +269,18 @@ def load_all(config_dir: Path | None = None, sites_dir: Path | None = None) -> C
         raise ConfigError(errors)
     parsed = {name: model.model_validate(_jsonable(raw[name])) for name, model in CONFIG_FILES.items()}
     sites = {slug: m.SiteConfig.model_validate(_jsonable(d)) for slug, d in raw_sites.items()}
+    from findhome.pipeline.config import pipeline_errors
+
+    errors += pipeline_errors(parsed["agent"], sites)
+    if errors:
+        raise ConfigError(errors)
     return ConfigBundle(
         **parsed,
         sites=sites,
         raw=raw,
         config_hash=canonical_hash(*(raw[n] for n in SCORING_FILES)),
         site_hashes={slug: canonical_hash(d) for slug, d in raw_sites.items()},
+        warnings=_warnings(raw),
     )
 
 

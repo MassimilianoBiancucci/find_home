@@ -81,15 +81,18 @@ def db_migrate(check: bool = typer.Option(False, "--check", help="Exit 1 if migr
 @config_app.command("validate")
 def config_validate():
     """Validate every config/*.yaml and sites/*/site.yaml (schemas + cross-file checks)."""
-    from findhome.config.loader import validate_all
+    from findhome.config.loader import ConfigError, load_all
 
-    errors = validate_all()
-    if errors:
-        typer.secho(f"{len(errors)} problem(s):", fg="red")
-        for e in errors:
+    try:
+        warnings = load_all().warnings
+    except ConfigError as exc:
+        typer.secho(f"{len(exc.errors)} problem(s):", fg="red")
+        for e in exc.errors:
             typer.echo(f"  - {e}")
-        raise typer.Exit(1)
-    typer.secho("config valid", fg="green")
+        raise typer.Exit(1) from exc
+    for w in warnings:
+        typer.secho(f"  ! {w}", fg="yellow")
+    typer.secho("config valid" + (f" ({len(warnings)} warning(s))" if warnings else ""), fg="green")
 
 
 @config_app.command("hash")
@@ -144,6 +147,48 @@ def serve(port: int = 8200, reload: bool = False):
     import uvicorn
 
     uvicorn.run("findhome.api.main:app", host="127.0.0.1", port=port, reload=reload)
+
+
+# ── update ──────────────────────────────────────────────────
+def _pipeline_line(p: dict) -> str:
+    steps = " → ".join(f"{k} {(p['steps'].get(k) or {}).get('state', '?')}" for k in
+                       ("scan", "details", "pets", "status", "analysis", "routes", "score"))
+    return f"{p['site_slug']} {str(p['id'])[:8]} {p['status']}: {steps}" + (f"\n  {p['reason']}" if p.get("reason") else "")
+
+
+@app.command()
+def update(site: Optional[str] = typer.Argument(None, help="Site slug (or --all)"),
+           all_: bool = typer.Option(False, "--all", help="Every active site at once (Update all)"),
+           wait: bool = typer.Option(False, "--wait", help="Follow it until it ends (one line per change)")):
+    """Run a site's update pipeline (scan → details → pets → status → analysis → routes → score, as its site.yaml
+    says), or every site's at once with --all. Prints the pipeline ids; --wait follows them."""
+    import time
+
+    api = _api()
+    if all_ or site in ("all", "--all"):
+        res = api.post("/api/update-all", {})
+        ids = [p["id"] for p in res["pipelines"]]
+        typer.echo(f"update {res['update_id']}: " + ", ".join(p["site_slug"] for p in res["pipelines"]) + " started"
+                   + "".join(f"\n  skipped {s['site']}: {s['reason']}" for s in res["skipped"]))
+    elif site:
+        ids = [api.post(f"/api/sites/{site}/update", {})["pipeline"]["id"]]
+        typer.echo(f"{site}: pipeline {ids[0]} started")
+    else:
+        typer.secho("give a site slug or --all", fg="red")
+        raise typer.Exit(2)
+    last: dict[str, str] = {}
+    while wait and ids:
+        running = False
+        for pid in ids:
+            p = api.get(f"/api/pipelines/{pid}")
+            line = _pipeline_line(p)
+            if line != last.get(pid):
+                typer.echo(line)
+                last[pid] = line
+            running = running or p["status"] == "running"
+        if not running:
+            break
+        time.sleep(5)
 
 
 # ── scan ────────────────────────────────────────────────────
@@ -401,8 +446,19 @@ def jobs_list():
 
 
 @jobs_app.command("next")
-def jobs_next(job_run: str = typer.Argument(..., help="The job run id from your prompt (job_run=<id>)")):
+def jobs_next(job_run: str = typer.Argument(..., help="The job run id from your prompt (job_run=<id>)"),
+              batch: Optional[int] = typer.Option(None, "--batch", help="Up to N listings at once (pet_text: each "
+                                                                         "with its stored description)")):
     """The next listing of a job run for you to check (nothing left → 'done')."""
+    if batch:
+        items = _api().post(f"/api/job-runs/{job_run}/next?batch={int(batch)}")["items"]
+        if not items:
+            _out({"items": []}, "done: no listing left in this job run")
+            return
+        _out({"items": items}, "\n\n".join(
+            f"=== {it['short_id']}  {it['title'] or ''} · {it['area'] or ''}\n{it.get('description') or '(no text)'}"
+            for it in items) + f"\n\n{items[-1]['left_after_this']} more after these")
+        return
     item = _api().post(f"/api/job-runs/{job_run}/next")["item"]
     if not item:
         _out({"item": None}, "done: no listing left in this job run")
@@ -415,6 +471,23 @@ def jobs_next(job_run: str = typer.Argument(..., help="The job run id from your 
             f"  now: pets {item['current']['pet_status']} ({item['current']['pet_source'] or 'no source'}): "
             f"{item['current']['pet_evidence'] or '-'}"]),
         f"  {item['left_after_this']} more after this one"]))
+
+
+@jobs_app.command("batch-script")
+def jobs_batch_script(job_run: str = typer.Argument(..., help="The job run id from your prompt (job_run=<id>)")):
+    """Write the batch read script of a job run to runs/batch/<job_run>.js and print the page to open first."""
+    from findhome.core.paths import repo_root
+
+    run = os.environ.get("FINDHOME_AGENT_RUN_ID")
+    if not run:
+        typer.secho("FINDHOME_AGENT_RUN_ID is not set (the app sets it for runs it starts)", fg="red")
+        raise typer.Exit(2)
+    res = _api().get(f"/api/job-runs/{job_run}/batch-script", run=run)
+    path = repo_root() / "runs" / "batch" / f"{job_run}.js"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(res["script"], encoding="utf-8")
+    _out({k: v for k, v in res.items() if k != "script"} | {"file": str(path.relative_to(repo_root()))},
+         f"file: runs/batch/{job_run}.js\nopen: {res['open']}\n{res['pages']} {res['kind']} pages on {res['site']}")
 
 
 @jobs_app.command("post-detail")

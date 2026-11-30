@@ -24,6 +24,12 @@ TYPES: dict[str, JobType] = {
         "The agent opens each chosen listing in your Chrome, finds the exact pet sentence and records yes / no / ask "
         "with the quote (unknown when the page says nothing). Results apply at once; undo per listing.",
         profile="pet_agent_check", max_n=50),
+    "pet_text": JobType(
+        "pet_text", "agent", "Pet policy from the stored descriptions",
+        "The pet wording rules run first on the chosen homes (free). For what they leave unknown, a small model reads "
+        "the descriptions the app already stored, 10 at a time, without a browser, and records yes / no / ask with the "
+        "exact sentence (unknown when the text says nothing). Results apply at once; undo per listing.",
+        profile="pet_text", max_n=200),
     "listing_details": JobType(
         "listing_details", "agent", "Listing details by the agent",
         "The agent opens each chosen listing's page in your Chrome and runs the site's detail_extract.js, which hands "
@@ -44,6 +50,12 @@ TYPES: dict[str, JobType] = {
         "listing_status_script", "inapp", "Ad status check by script",
         "For sites the app may read by script (Bostadsförmedlingen): reads the page of each chosen listing whose "
         "applications closed, to tell a let flat from a removed ad (site.yaml ad_status rules). No tokens.", max_n=200),
+    "routes_exact": JobType(
+        "routes_exact", "inapp", "Exact routes for the best homes",
+        "For each chosen home scoring at or above the routes threshold (agent.yaml pipeline.defaults.routes.min_score), "
+        "asks ResRobot for one itinerary to each of your points (cached per ~100 m, so neighbours share them) and "
+        "scores the home again with the exact minutes instead of the estimate. The preview counts the calls first.",
+        max_n=200),
 }
 
 
