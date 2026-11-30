@@ -165,7 +165,7 @@ applied in the page). The **board** ([`candidate-board.ts`](../../frontend/src/a
 the homes that pass your hard filters as cards in one column per status, in `tags.yaml` order (each card: the first
 photo with the id, the glowing score, the origin site and the photo count on it; area, address and zone; four tiles,
 rent, size, move-in and access, coloured like the table; badges for pets, contract with the fixed-term dot, floor,
-lift, balcony, issues); dragging a card to
+lift, balcony, furnishing, issues); dragging a card to
 another column sets its status (the same call as the keys, logged with its time); the terminal statuses are folded to
 narrow columns that still take a drop; a column shows 40 cards, then **Show more**; the status filter hides columns.
 A column with more than 10 cards is a **deck**, like files in an archive drawer: each card tucked under the next and
@@ -300,7 +300,7 @@ same badges.
 when the listing has issues (the same tape tooltip), loads the listing and its
 house analysis (`GET /api/listings/{id}/location`) side by side. Its main column, top to bottom: the photo band;
 the description card (title, address, the key facts as labelled bubbles coloured like the candidates table, as many per row as fit, each value sized to its tile and its own length so nothing is cut with "…" (`--len` and container units in `.fh-fact-v`), a fixed term's end in orange under the contract type, ✓ / ✕ / ?
-chips for lift and balcony, the ad's text folded to a one-line peek until **Description** is clicked); **Issues** (one row per issue with its class and hint, and **Complete
+chips for lift, balcony and furnished (~ and the site's words for partly furnished), the ad's text folded to a one-line peek until **Description** is clicked); **Issues** (one row per issue with its class and hint, and **Complete
 details**, which runs the details job on this listing only: the agent one for browser sites, the in-app one for
 Bostadsförmedlingen); **Contract and conditions** (contract terms with the ad's wording on hover, requirements,
 what the rent includes, amenities; display-only, never scored, hidden when the ad gives none); **On the map**; **This home** and **Its zone** side by side; the **Commute** table (a manual check, outside the score);
@@ -369,7 +369,7 @@ flowchart LR
 | The store | [`CandidateOrderStore.set()`](../../frontend/src/app/services/candidate-order.store.ts#L17) |
 | Fallback to the unfiltered list | [`ensure()`](../../frontend/src/app/services/candidate-order.store.ts#L23) |
 | Neighbours and position | [`around()`](../../frontend/src/app/services/candidate-order.store.ts#L33), [`nav`](../../frontend/src/app/pages/detail.ts#L388) |
-| `j` / `k` keys | [`onKey()`](../../frontend/src/app/pages/detail.ts#L452) |
+| `j` / `k` keys | [`onKey()`](../../frontend/src/app/pages/detail.ts#L455) |
 
 The results live in [`HouseTravelStore`](../../frontend/src/app/house/house-travel.store.ts), per listing, so
 the 3D house view reuses them. A service row shows "or N min by transit" when transit beats walking to the same
@@ -434,7 +434,7 @@ the tab is hidden, still under reduced motion); layers that tint zones go below 
 other, plus Hide closed. Hovering a house shows the Candidates hover card
 ([`fh-listing-card`](../../frontend/src/app/components/listing-card.ts): a header with the id, the title on one line, the
 issue count and the score; four figure tiles, rent, size, move-in and Access (transport and services as two equal rows, the
-numbers right-aligned with a fixed slot for the estimate LED), coloured like the table; one row of badges, pets, floor, lift, balcony; then a two-column table whose values never wrap, the full text
+numbers right-aligned with a fixed slot for the estimate LED), coloured like the table; one row of badges, pets, floor, lift, balcony, furnishing ([`furnishing()`](../../frontend/src/app/format.ts#L5)); then a two-column table whose values never wrap, the full text
 on hover: pets quote, ad status and when it was checked, contract, origin, seen, and best-for or the rejection reasons
 as chips) next to the pointer; clicking it pins the card
 in the Inspector with the photos, the score and Open listing. Leaving Explore puts every home back on the map.

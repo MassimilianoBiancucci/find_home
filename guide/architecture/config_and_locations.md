@@ -639,10 +639,10 @@ comes from filtering on posting dates.
 entry points:
 - [`score_listings()`](../../backend/src/findhome/rescore.py#L85) scores from what is stored (a browser scan's import,
   a status check that changed the rent, exact routes to your points);
-- [`refresh_listings()`](../../backend/src/findhome/rescore.py#L166) first brings the listings up to date
-  ([`refresh_rows()`](../../backend/src/findhome/rescore.py#L125)): coordinates when missing (Nominatim, cached, at
+- [`refresh_listings()`](../../backend/src/findhome/rescore.py#L182) first brings the listings up to date
+  ([`refresh_rows()`](../../backend/src/findhome/rescore.py#L141)): coordinates when missing (Nominatim, cached, at
   most 60 per call), the house analysis of the listings that pass the hard filters and have none for the current
-  inputs (local data, 1-2 s each; [`passes()`](../../backend/src/findhome/rescore.py#L95) judges on the listing's own
+  inputs (local data, 1-2 s each; [`passes()`](../../backend/src/findhome/rescore.py#L111) judges on the listing's own
   data, so a rejected home never costs an analysis), then the score of every one. A listing whose analysis cannot
   be computed (outside every zone, missing data) is scored without it.
 
@@ -661,19 +661,19 @@ flowchart LR
 | Moment | Code |
 |---|---|
 | Scripted scan (it reads the pages itself) | [`scan_site()`](../../backend/src/findhome/scanning/runner.py#L196) |
-| A details page post, the agent's quoted values | [`raw_detail()`](../../backend/src/findhome/jobs/details.py#L170), [`submit_details()`](../../backend/src/findhome/jobs/details.py#L235) |
+| A details page post, the agent's quoted values | [`raw_detail()`](../../backend/src/findhome/jobs/details.py#L174), [`submit_details()`](../../backend/src/findhome/jobs/details.py#L239) |
 | Exact routes to your points: the button, the step for homes ≥ the threshold | [`transit()`](../../backend/src/findhome/api/routers/house.py#L181), [`compute_routes()`](../../backend/src/findhome/routes_exact.py#L57) |
 | Recompute | [`recompute()`](../../backend/src/findhome/api/routers/scoring.py#L77), [`_recompute_all()`](../../backend/src/findhome/api/routers/scoring.py#L115) |
 
 Callers whose own write must stand (a details read, a scan) go through
-[`refresh_quietly()`](../../backend/src/findhome/rescore.py#L177): a failure is logged inside a savepoint, and
+[`refresh_quietly()`](../../backend/src/findhome/rescore.py#L193): a failure is logged inside a savepoint, and
 Recompute catches up.
 
 **Recompute** is a split button on Candidates
 ([`fh-recompute-button`](../../frontend/src/app/components/recompute-button.ts)). Its main part recomputes the **new**
 listings; its menu, the **active** ones or **all**. Each choice asks `POST /api/scores/recompute {scope, dry: true}`
 first and opens a confirmation with the counts: listings scored, house analyses (and their seconds), geocoder calls,
-ResRobot calls (always 0). Then `{scope, background: true}` runs [`refresh_rows()`](../../backend/src/findhome/rescore.py#L125)
+ResRobot calls (always 0). Then `{scope, background: true}` runs [`refresh_rows()`](../../backend/src/findhome/rescore.py#L141)
 in the background, committing after each step; `GET /api/scores/recompute/status` reports the phase (geocoding,
 analysing, scoring). The scopes ([`scope_rows()`](../../backend/src/findhome/api/routers/scoring.py#L56)):
 
