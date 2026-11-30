@@ -35,7 +35,10 @@ def test_search_page_documents_and_mapping():
     assert a.address_raw == "Valla torg, Årsta" and a.area == "Årsta" and a.lat == pytest.approx(59.294, abs=1e-3)
     assert a.floorplan_urls and a.photo_urls and a.floorplan_urls[0] not in a.photo_urls
     assert b.contract_end is None and b.attributes["open_ended"] is True and b.rooms_rok == 3.5
-    assert c.contract_type == "first_hand" and c.pet_status == "unknown" and c.attributes["qasa_pets_allowed"] is False
+    assert c.contract_type == "first_hand" and c.attributes["qasa_pets_allowed"] is False
+    # petsAllowed false is the house rule the page shows as "Inga husdjur": the site's no
+    assert c.attributes["pets_flag"] == {"value": False, "evidence": "Qasa house rules: no pets (petsAllowed=false)"}
+    assert ingest_candidate(c)[0::2] == ("no", "site")
     assert c.address_raw == "Ribegatan 12, Kista"
 
 

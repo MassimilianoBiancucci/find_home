@@ -35,13 +35,17 @@ def detect(text: str | None, rules: RuleSet | None = None) -> PetFinding:
     norm = normalise(text)
     for exc in rs.exceptions:                       # blank phrases that only look like a rule
         norm = exc.sub(lambda m: " " * len(m.group(0)), norm)
+    # a yes phrase inside a no phrase is the negated one ("no pets allowed", "inga djur tillåtet"): not a yes
+    no_spans = [m.span() for r in rs.rules if r.status == "no" for m in r.pattern.finditer(norm)]
     hits: dict[str, tuple[str, int, int]] = {}
     for rule in rs.rules:
         if rule.status in hits:
             continue
-        m = rule.pattern.search(norm)
-        if m:
+        for m in rule.pattern.finditer(norm):
+            if rule.status == "yes" and any(a < m.end() and m.start() < b for a, b in no_spans):
+                continue
             hits[rule.status] = (rule.id, m.start(), m.end())
+            break
 
     def quote(cls: str) -> str:
         _, a, b = hits[cls]

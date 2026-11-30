@@ -111,10 +111,13 @@ def document_to_listing(doc: dict, site_slug: str = "qasa") -> ListingIn:
     if plans:                          # layout pictures are images: no request needed to classify them
         attrs["floorplans"] = [{"url": u, "kind": "image"} for u in plans]
     attrs["qasa_pets_allowed"] = pets
-    # Qasa sets petsAllowed from the landlord's house rules. False is not proof of "no pets" (it is also the
-    # default), so only true is a site flag; the description is checked against it at ingest (findhome.pets).
+    # Qasa sets petsAllowed from the landlord's house rules, and the listing page shows false as "Inga husdjur":
+    # both are the site's answer. The description is checked against it at ingest (findhome.pets): a text that
+    # says the opposite makes a conflict.
     if pets is True:
         attrs["pets_flag"] = {"value": True, "evidence": "Qasa house rules: pets allowed (petsAllowed=true)"}
+    elif pets is False:
+        attrs["pets_flag"] = {"value": False, "evidence": "Qasa house rules: no pets (petsAllowed=false)"}
     attrs["photo_count"] = len(photos)     # tells the UI the gallery is complete (older scans kept only 6)
     if doc.get("endDate") is None:
         attrs["open_ended"] = True     # "Tillsvidare"
