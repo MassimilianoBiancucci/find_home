@@ -28,13 +28,13 @@ scan:
     batch_reads:                # gate G3: status by one script in your Chrome (410 answered as to a navigation);
       status: {}                # not details: amenities and facts are rendered by the page's JavaScript
 pipeline:                       # the update (findhome update <site>); unset settings: agent.yaml pipeline.defaults
-  scan:     {on: true, method: browser, pages: 20}
-  details:  {on: true, method: agent, n: 40, refresh_days: 15}
-  pets:     {on: true}
-  status:   {on: true, method: agent, n: 30}
+  scan: {on: true, method: browser, pages: 20}
+  details: {on: true, method: agent}
+  pets: {on: true}
+  status: {on: true, method: agent}
   analysis: {on: true}
-  routes:   {on: true, min_score: 0.70}
-  score:    {on: true}
+  routes: {on: true, min_score: 0.65}
+  score: {on: true}
 last_verified: '2026-11-19 (search by URL: /RentalObject/NewSearch?place=Stockholm&sort=newest&page=N, 24 cards per page)'
 fetch:
   order: [api, http, playwright, agent_browser]
