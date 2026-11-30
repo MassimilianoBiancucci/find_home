@@ -34,4 +34,11 @@ async def ingest_listings(body: IngestRequest, conn=Depends(get_conn)):
 
 @router.post("/evaluations")
 async def ingest_evaluations(body: EvaluationsRequest, conn=Depends(get_conn)):
-    return {"results": [await repo.add_evaluation(conn, ev) for ev in body.evaluations]}
+    results = [await repo.add_evaluation(conn, ev) for ev in body.evaluations]
+    pets = [ev.short_id for ev in body.evaluations if ev.pet_status and ev.pet_evidence]
+    if pets:                                         # a pet status decides a hard filter: score them again
+        from findhome.rescore import score_quietly
+
+        ids = [(await repo.get_listing(conn, s))["id"] for s in dict.fromkeys(pets)]
+        await score_quietly(conn, ids, "evaluations")
+    return {"results": results}

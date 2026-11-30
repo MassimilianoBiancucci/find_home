@@ -10,6 +10,7 @@ from findhome.db import repo
 from findhome.jobs import registry
 from findhome.jobs.subset import subset_sql
 from findhome.pets import ingest_candidate
+from findhome.rescore import score_quietly
 
 LEASE = "10 minutes"
 
@@ -132,6 +133,7 @@ async def run_keywords(conn, run_id) -> dict:
                                        l.pet_source, l.pet_evidence
                                 FROM job_items i JOIN listings l ON l.id = i.listing_id
                                 WHERE i.job_run_id = %s ORDER BY i.position""", (run_id,))
+    changed: list = []
     for it in items:
         fake = SimpleNamespace(title=it["title"], description_excerpt=it["description_excerpt"],
                                attributes=it["attributes"] or {}, pet_status=None, pet_evidence=None,
@@ -141,10 +143,13 @@ async def run_keywords(conn, run_id) -> dict:
         after = res["after"] if res else None
         outcome = ("conflict" if after["pet_status"] == "conflict" else "changed") if after else "unchanged"
         note = None if after or status == "unknown" else f"kept the {it['pet_source'] or 'existing'} value"
+        if after:
+            changed.append(it["listing_id"])
         await conn.execute("""UPDATE job_items SET state = 'done', before = %s, after = %s, evidence = %s, outcome = %s,
                                      note = %s, at = clock_timestamp() WHERE id = %s""",
                            (Jsonb(res["before"]) if res else None, Jsonb(after) if after else None, evidence, outcome,
                             note, it["id"]))
+    await score_quietly(conn, changed, f"pet_keywords {run_id}")
     return await _close_run(conn, run_id, "ok")
 
 
@@ -222,7 +227,7 @@ async def keywords_first(conn, run_id) -> int:
     items = await _all(conn, """SELECT i.id, i.listing_id, l.title, l.description_excerpt, l.attributes
                                 FROM job_items i JOIN listings l ON l.id = i.listing_id
                                 WHERE i.job_run_id = %s AND i.state = 'queued' ORDER BY i.position""", (run_id,))
-    decided = 0
+    decided, changed = 0, []
     for it in items:
         fake = SimpleNamespace(title=it["title"], description_excerpt=it["description_excerpt"],
                                attributes=it["attributes"] or {}, pet_status=None, pet_evidence=None,
@@ -232,11 +237,14 @@ async def keywords_first(conn, run_id) -> int:
             continue
         res = await repo.set_pet(conn, it["listing_id"], status, evidence, source)
         after = res["after"] if res else None
+        if after:
+            changed.append(it["listing_id"])
         await conn.execute("""UPDATE job_items SET state = 'done', before = %s, after = %s, evidence = %s, outcome = %s,
                                      note = 'keyword rules', at = clock_timestamp() WHERE id = %s""",
                            (Jsonb(res["before"]) if res else None, Jsonb(after) if after else None, evidence,
                             "changed" if after else "unchanged", it["id"]))
         decided += 1
+    await score_quietly(conn, changed, f"pet_text keyword rules {run_id}")
     if decided:
         await conn.execute("UPDATE job_runs SET counts = %s WHERE id = %s", (Jsonb(await _counts(conn, run_id)), run_id))
     return decided
@@ -327,6 +335,8 @@ async def submit(conn, run_id: str, short_id: str, pet: str, evidence: str | Non
                         item["id"]))
     await conn.execute("UPDATE job_runs SET counts = %s WHERE id = %s", (Jsonb(await _counts(conn, run_id)), run_id))
     await mark_item_usage(conn, run_id, item["id"])
+    if after:
+        await score_quietly(conn, [item["listing_id"]], f"pet check of {short_id.upper()}")
     return {"short_id": short_id.upper(), "outcome": outcome, "after": after, "note": note}
 
 
@@ -354,6 +364,7 @@ async def undo(conn, item_id: int) -> dict:
                        "WHERE id = %s", (b.get("pet_status") or "unknown", b.get("pet_evidence"), b.get("pet_source"),
                                          it["listing_id"]))
     await conn.execute("UPDATE job_items SET state = 'undone' WHERE id = %s", (item_id,))
+    await score_quietly(conn, [it["listing_id"]], f"undo of job item {item_id}")
     return {"undone": item_id, "restored": b}
 
 
