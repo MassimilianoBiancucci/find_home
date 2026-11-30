@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { fmtKr, fmtNum, fmtScore, scoreColor } from '../format';
+import { fmtKr, fmtNum, fmtScore, furnishing, scoreColor } from '../format';
 import { indexColour } from '../house/house-bubbles';
 import { Listing } from '../models';
 import { SitesStore } from '../services/sites.store';
@@ -82,6 +82,7 @@ const REASON: Record<string, string> = {
         @if (t.floor != null) { <span class="fh-lc-chip">floor {{ t.floor }}</span> }
         @if (t.has_elevator) { <span class="fh-lc-chip yes">lift</span> }
         @if (t.has_balcony) { <span class="fh-lc-chip yes">balcony</span> }
+        @if (furnishing(t); as f) { <span class="fh-lc-chip">{{ f }}</span> }
       </div>
 
       <div class="fh-lc-table">
@@ -118,6 +119,7 @@ export class ListingCard {
   protected kr = fmtKr; protected num = fmtNum; protected score = fmtScore; protected color = scoreColor;
   protected idx = indexColour;
   protected int = (v: number | null | undefined) => (v == null ? '' : Math.round(v));
+  protected furnishing = furnishing;
   protected perM2 = (l: Listing) => valueOf(l, 'rent_per_m2');
   protected label = AD_STATUS_LABEL;
   /** The two score groups that add the most to the total, in plain words with their 0–100 value. */

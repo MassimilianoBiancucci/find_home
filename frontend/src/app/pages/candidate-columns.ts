@@ -51,7 +51,7 @@ export const COLUMNS: ColumnDef[] = [
   { key: 'balcony', label: 'Balcony', group: 'building', cls: 'text-center', sort: (l) => bool(l.has_balcony), first: -1 },
   { key: 'build_year', label: 'Built', group: 'building', cls: 'text-center', sort: (l) => l.build_year ?? null, first: -1 },
   { key: 'furnished', label: 'Furnished', group: 'building', cls: 'text-center', first: -1,
-    sort: (l) => bool((l as Listing & { furnished?: boolean | null }).furnished) },
+    sort: (l) => bool(l.furnished) },
   { key: 'sovalkov', label: 'Alcove', group: 'building', cls: 'text-center', sort: (l) => bool(l.has_sovalkov), first: -1,
     tip: 'A sleeping alcove (sovalkov). Click to sort.' },
   // contract & dates

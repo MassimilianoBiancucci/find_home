@@ -35,13 +35,17 @@ tools (write only under `runs/details/`). Never try to get around a refusal, a C
         Write tool as `runs/details/<short_id>.json`, exactly as returned: keep every `[BLOCKED: …]` entry (the app
         then keeps the photos it already has instead of a shortened list). Then run
         `scripts/findhome jobs post-detail <job_run> --site <site> --url "<url>" --doc-file runs/details/<short_id>.json`.
-   d. If `missing` lists `available_from` or the page shows contract terms the script cannot read: read the page
-      text (`get_page_text`; `find` for "tillträde", "inflytt", "uppsägning", "deposition", "hyresgäster" when the
-      text is long). Record only values the page states in words, each with its exact quote (one or two sentences):
+   d. If `missing` lists `available_from`, `has_balcony` or `furnished`, or the page shows contract terms the script
+      cannot read: read the page text (`get_page_text`; `find` for "tillträde", "inflytt", "uppsägning", "deposition",
+      "hyresgäster", "balkong", "uteplats", "möblerad" when the text is long). Record only values the page states in words, each with its exact quote (one or two sentences):
       - `available_from` / `contract_start` / `contract_end`: a date YYYY-MM-DD the text gives ("Tillträde 1 mars
         2027"). "Enligt överenskommelse" or "snarast" is not a date: record it as `move_in_raw`.
       - `contract_terms`: `{"notice_raw": "…", "guaranteed_raw": "…", "extension_raw": "…"}` (the raw wording).
-      - `deposit_sek`, `max_tenants`, `other_costs`, `has_sovalkov`, `floor`, `furnished` when stated in words.
+      - `has_balcony`: `true` when the text names the flat's own balcony, patio or terrace ("balkong", "uteplats",
+        "fransk balkong"); `false` only when it says there is none ("ingen balkong"). A shared roof terrace is not one.
+      - `furnished`: `true` for "möblerad", `false` for "omöblerad"; "delvis möblerad" or "enligt överenskommelse" is
+        neither: skip it.
+      - `deposit_sek`, `max_tenants`, `other_costs`, `has_sovalkov`, `floor` when stated in words.
       - `pet`: `yes` / `no` / `ask` only when the text says so explicitly (the same rules as the pet check).
       Write `runs/details/<short_id>-fields.json` as
       `{"fields": {...}, "evidence": {"<field>": "<exact quote>", ...}, "page_url": "<url>"}` and run

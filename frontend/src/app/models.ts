@@ -20,6 +20,7 @@ export interface Listing {
   floor?: number | null;
   has_elevator?: boolean | null;
   has_balcony?: boolean | null;
+  furnished?: boolean | null;
   build_year?: number | null;
   rent_sek?: number | null;
   deposit_sek?: number | null;

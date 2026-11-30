@@ -40,7 +40,7 @@ ago, or that the last scan did not list and no check followed that scan; with `a
 the same source, so the closed old source of a reposted ad never makes the open one due. "Not listed" leaves a minute
 of margin: a browser scan's run row is created when its first page is imported, just after that page's cards were
 marked seen; [`subset_sql()`](../../backend/src/findhome/jobs/subset.py#L31)) and `order` (`score_desc`, `newest`, `oldest`). The first `n`
-matches are frozen into `job_items` when the execution starts ([`create_run()`](../../backend/src/findhome/jobs/service.py#L104));
+matches are frozen into `job_items` when the execution starts ([`create_run()`](../../backend/src/findhome/jobs/service.py#L105));
 `POST /api/jobs/{key}/preview` counts the matches before you start.
 
 **One running execution per job and site.** `create_run()` refuses a new execution while one of the same job runs
@@ -72,15 +72,17 @@ sequenceDiagram
 | Step | Code |
 |---|---|
 | Start, launch the agent | [`POST /api/jobs/{key}/run`](../../backend/src/findhome/api/routers/jobs.py) |
-| Next listing, with a lease | [`next_item()`](../../backend/src/findhome/jobs/service.py#L257) |
-| Record the answer through the pet precedence | [`submit()`](../../backend/src/findhome/jobs/service.py#L306), [`set_pet()`](../../backend/src/findhome/db/repo.py) |
-| Close executions whose agent ended early | [`finalize_agent_runs()`](../../backend/src/findhome/jobs/service.py#L169) |
-| Undo one item | [`undo()`](../../backend/src/findhome/jobs/service.py#L344) |
+| Next listing, with a lease | [`next_item()`](../../backend/src/findhome/jobs/service.py#L265) |
+| Record the answer through the pet precedence | [`submit()`](../../backend/src/findhome/jobs/service.py#L314), [`set_pet()`](../../backend/src/findhome/db/repo.py) |
+| Close executions whose agent ended early | [`finalize_agent_runs()`](../../backend/src/findhome/jobs/service.py#L174) |
+| Undo one item | [`undo()`](../../backend/src/findhome/jobs/service.py#L354) |
 | Prompt and profile | [`pet_agent_check.md`](../../.agents/skills/find-home/prompts/pet_agent_check.md), `pet_agent_check` in `config/agent.yaml` |
 
 `submit` requires a quote for yes, no and ask. An answer that ranks below the listing's current source (your own
 answer) is recorded as `unchanged` with a note. Undo puts back the `before` value only when nobody changed the
-listing's pet status since the job; otherwise it is refused and the listing is changed on its own page.
+listing's pet status since the job; otherwise it is refused and the listing is changed on its own page. A changed
+pet status, and its undo, scores the listing again at once, so a `no` is rejected without a recompute
+([pets.md](pets.md#statuses-and-sources)).
 
 The execution ends when `jobs next` finds nothing left (`ok`), when you cancel it (which also stops its agent run's
 process, exactly as the run drawer's Cancel does, and refuses that run's later `jobs next` and `jobs submit` with
@@ -92,10 +94,10 @@ the job run nested under it.
 
 The details jobs store a listing's description in full (`description_excerpt`, up to 10 000 characters), so most pet
 answers need no page: `pet_text` reads that text. When it starts ([`POST /api/jobs/pet_text/run`](../../backend/src/findhome/api/routers/jobs.py)),
-[`keywords_first()`](../../backend/src/findhome/jobs/service.py#L219) runs the wording rules on every queued item
+[`keywords_first()`](../../backend/src/findhome/jobs/service.py#L224) runs the wording rules on every queued item
 and closes the ones they decide (note "keyword rules"); the agent (profile `pet_text`, Haiku by default, only
 `findhome run|jobs` commands, no browser) gets the rest with `findhome jobs next <job_run> --batch 10`
-([`next_batch()`](../../backend/src/findhome/jobs/service.py#L245): up to 10 leased items, each with its title and
+([`next_batch()`](../../backend/src/findhome/jobs/service.py#L253): up to 10 leased items, each with its title and
 description), and submits each with `jobs submit … --pet … --evidence "<sentence>"` as above. Its default subset:
 passing, `pet_status` unknown, `has_description`, not checked in 30 days, best first
 ([`023_pet_text_job.sql`](../../backend/migrations/023_pet_text_job.sql)). Prompt:
@@ -113,28 +115,29 @@ A browser site's listing page is read by its `sites/<site>/detail_extract.js`, w
 with `window.FH_POST = {api, site, run, job_run}`. The script posts its result to `POST /api/inbox/raw` (kind
 `detail`; only from the site's own origin and for an open agent run, see
 [agent_contract.md](agent_contract.md#file-inbox-agents-without-api-access)), so the page's data never passes
-through the agent's context. [`raw_detail()`](../../backend/src/findhome/jobs/details.py#L170) maps it with the site's
+through the agent's context. [`raw_detail()`](../../backend/src/findhome/jobs/details.py#L174) maps it with the site's
 `detail_to_listing`, writes only the values the page had (a missing value never overwrites a stored one), merges
 `attributes`, sets `details_checked_at`, and records the item: `changed` / `unchanged` with before and after,
 `gone` (the ad is gone), `unread` (the page state could not be read) or `translated` (the run stops). The answer to
-the agent names the fields still missing. For those, the agent reads the page's free text and sends each value with its
+the agent names the fields still missing ([`missing_of()`](../../backend/src/findhome/jobs/details.py#L59): move-in,
+photos, description, street number, balcony, furnishing). For those, the agent reads the page's free text and sends each value with its
 quote (`findhome jobs submit <job_run> <id> --fields-file f.json`,
-[`submit_details()`](../../backend/src/findhome/jobs/details.py#L235)): move-in and contract dates, contract terms,
-deposit, max tenants, other costs, floor, furnishing, sleeping alcove, pets (through the pet precedence, source
+[`submit_details()`](../../backend/src/findhome/jobs/details.py#L239)): move-in and contract dates, contract terms,
+deposit, max tenants, other costs, floor, balcony, furnishing, sleeping alcove, pets (through the pet precedence, source
 agent). A value without a quote is refused. `--gone` records a missing ad; `findhome jobs post-detail` posts a page's
 data from the CLI when the page could not post (Chrome's local network access, the app down). After each page post and each
 set of quoted values the listing is refreshed at once (the passing ones get their house analysis, then every one
-its score: [`refresh_listings()`](../../backend/src/findhome/rescore.py#L166)), so a move-in date read on the page
+its score: [`refresh_listings()`](../../backend/src/findhome/rescore.py#L182)), so a move-in date read on the page
 rejects or admits the home without a recompute. A Qasa page read also
 sets the source's ad status (`ad_status_of()` in its `scanner.py`: `Home.status`, or no Home object). Undo
-([`undo_details()`](../../backend/src/findhome/jobs/details.py#L281)) puts back the fields an item changed, only while
+([`undo_details()`](../../backend/src/findhome/jobs/details.py#L285)) puts back the fields an item changed, only while
 the listing still holds the values it wrote.
 
 **In an update.** The pipeline's details step starts this job on its site's passing homes that are new or miss data
 ([pipeline.md](pipeline.md)); a manual browser scan chains nothing.
 
 **Scripted sites.** `listing_details_script` runs in the API process in the background
-([`run_details_script()`](../../backend/src/findhome/jobs/details.py#L315)): each item's page is read by the site's
+([`run_details_script()`](../../backend/src/findhome/jobs/details.py#L322)): each item's page is read by the site's
 scanner, the run closes `ok` when every item is done, and the touched listings are refreshed (analysis of the
 passing ones, then the score).
 

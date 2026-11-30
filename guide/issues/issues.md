@@ -22,6 +22,13 @@ Check with `git log -p --all -S"<term>"`.
 was read ([`domain/issues.py`](../../backend/src/findhome/domain/issues.py)); no fix on our side.
 **Fix direction:** none; recheck if the site starts serving them.
 
+### Bostadsförmedlingen ads never say whether the flat is furnished
+**Impact: low.** The feed has no furnishing field and the ad pages do not state it (first-hand flats, let
+unfurnished by convention), so `furnished` stays unknown and the listing shows no furnishing tag. Nothing infers it:
+an unknown value is never guessed ([`sites/bostadsformedlingen/scanner.py`](../../sites/bostadsformedlingen/scanner.py)).
+**Fix direction:** none needed unless furnishing enters the score; then a site-level rule in `site.yaml` that sets
+first-hand Bostadsförmedlingen flats to unfurnished, stated as the site's convention.
+
 ## Connectivity matrix
 
 ### Walks to a free-placed centroid are counted twice
@@ -74,6 +81,20 @@ which $1.43 were the two scans ([`browser_scan_site.md`](../../.agents/skills/fi
 unchanged (the import already counts new and updated cards per page), and keep a full pass for a weekly or manual scan.
 
 ## Tests
+
+### Tests read the provider keys and env file of the machine
+**Impact: low.** [`secret()`](../../backend/src/findhome/core/settings.py#L45) loads the env files and reads keys from
+the environment, also under pytest. With your own keys set (an OpenRouteService key, say), the registry adds that
+provider and tests that expect only the example providers fail:
+[`test_breaker_stops_after_three_errors`](../../backend/tests/unit/test_commute_breaker.py#L51) and
+[`test_dry_run_counts_unique_calls`](../../backend/tests/unit/test_commute_breaker.py#L59) pass only with
+`GOOGLE_MAPS_SERVER_KEY= ORS_API_KEY= TRAFIKLAB_RESROBOT_KEY=` set empty.
+[`test_commute_dry_run_and_estimates`](../../backend/tests/db/test_api.py#L60) fails on the keys too, and without them
+on its last assertion: it expects the listing digest to show minutes to a point, while the digest says "not computed
+(no house analysis yet)" until the house analysis has run.
+**Fix direction:** an autouse fixture in `conftest.py` that clears the provider key variables and skips
+`_load_env_files()` for every test that does not set its own keys; the digest test runs the house analysis first, or
+asserts the "not computed" line.
 
 ### A DB test scans the live Bostadsförmedlingen feed
 **Impact: low.** `test_sites_and_scan_guards` ([`test_api.py`](../../backend/tests/db/test_api.py#L88)) posts

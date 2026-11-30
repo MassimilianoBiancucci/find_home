@@ -289,7 +289,7 @@ export class CandidatesPage implements OnInit, OnDestroy {
       case 'lift': return out(yn(r.has_elevator));
       case 'balcony': return out(yn(r.has_balcony));
       case 'build_year': return out(r.build_year == null ? '–' : String(r.build_year));
-      case 'furnished': return out(yn((r as Listing & { furnished?: boolean | null }).furnished), a['furnishing_raw'] ?? '');
+      case 'furnished': return out(yn(r.furnished), a['furnishing_raw'] ?? '');
       case 'sovalkov': return out(yn(r.has_sovalkov));
       case 'contract_start': return out(day(r.contract_start));
       case 'contract_end': return out(r.contract_end ? day(r.contract_end) : a['open_ended'] ? 'open-ended' : '–');

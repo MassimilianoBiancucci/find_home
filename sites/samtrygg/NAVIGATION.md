@@ -37,7 +37,8 @@ Object page `/object/<id>/<city>/<area>/<street>/<rooms>` (investigation 2026-11
   notice period.
 - The visible amenity rows are richer than the JSON-LD list: "Diskmaskin" (ticked), "Diskmaskin — saknas" (off),
   "Värme — ingår", "El — tillgängligt mot kostnad". Ticked rows without a note are `amenities`; rows with a note are
-  `utilities`. The heading starts with the landlord's district label ("Norrmalm - 3rok - …"), kept as
+  `utilities`. The rows "Balkong/uteplats" and "Hiss" set the balcony and the lift: ticked = yes, "— saknas" = no
+  (the cards only carry a "Balkong" or "Hiss" tag when there is one). The heading starts with the landlord's district label ("Norrmalm - 3rok - …"), kept as
   `district_label` (not always the true district); JSON-LD's locality is only the city.
 - `detail_extract.js` reads all of this; `detail_to_listing` maps it. Below the ad, "Liknande (lediga) bostäder"
   cards carry their own dates and pet tags: never read them as the ad.

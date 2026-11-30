@@ -51,7 +51,7 @@ for the search, since a closed home is hidden either way.
 | `details` | the site's passing homes that are new or miss data (`missing_fields`), read again only when their last read is `refresh_days` old; never homes you rejected | `listing_details`: `agent` (page by page), `batch` (one script, [below](#batch-reads)) or `listing_details_script` | tokens, or requests |
 | `pets` | `pet_text` on the site's passing homes still `unknown` with a stored description: the keyword rules first, the agent for the rest | `pet_text` | tokens (small model) |
 | `status` | the status job's own subset (due ads: not listed by the last scan, or stale) on the site | `listing_status`: `agent`, `batch` or `listing_status_script` | tokens, or requests |
-| `analysis` | the pipeline's listings: coordinates, the house analysis of the passing ones, then their scores ([`refresh_rows()`](../../backend/src/findhome/rescore.py#L125)) | in the app | free |
+| `analysis` | the pipeline's listings: coordinates, the house analysis of the passing ones, then their scores ([`refresh_rows()`](../../backend/src/findhome/rescore.py#L141)) | in the app | free |
 | `routes` | exact routes to your points for the pipeline's homes scoring ≥ `min_score`, then their new scores ([`compute_routes()`](../../backend/src/findhome/routes_exact.py#L57)) | in the app | ResRobot calls |
 | `score` | every listing of the pipeline scored under the current config | in the app | free |
 

@@ -1,6 +1,10 @@
 /** Small display helpers shared by the pages. */
 export const fmtKr = (v?: number | null) => (v == null ? '?' : `${Math.round(v).toLocaleString('sv-SE')} kr`);
 export const fmtNum = (v?: number | null, unit = '') => (v == null ? '?' : `${+Number(v).toFixed(1)}${unit}`);
+/** The furnishing tag: "furnished", "unfurnished", the site's own words in between ("delvis möblerad"), or null. */
+export const furnishing = (l: { furnished?: boolean | null; attributes?: Record<string, unknown> | null }) =>
+  l.furnished === true ? 'furnished' : l.furnished === false ? 'unfurnished'
+    : l.attributes?.['furnishing_raw'] ? String(l.attributes['furnishing_raw']).toLowerCase() : null;
 export const fmtScore = (v?: number | null) => (v == null ? '–' : Number(v).toFixed(2));
 export const petClass = (p: string) =>
   ({ yes: 'text-bg-success', ask: 'text-bg-warning', unknown: 'text-bg-secondary', no: 'text-bg-danger', conflict: 'fh-pet-conflict' } as Record<string, string>)[p]
