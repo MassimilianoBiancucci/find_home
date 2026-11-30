@@ -268,7 +268,7 @@ export class CandidatesPage implements OnInit, OnDestroy {
     effect(() => { this.fs.filters(); this.fs.cats(); this.fs.sort(); untracked(() => this.cursor.set(0)); });
   }
   protected sortBy(key: SortKey): void { this.fs.sortBy(key); }
-  protected toggleRejected(): void { this.fs.hideRejected.update((v) => !v); this.load(true); }
+  protected toggleRejected(): void { this.fs.toggle('hideRejected'); this.load(true); }
   protected issuesOf = issuesOf;
   /** The shown columns, their order and your views (candidate-columns.ts; saved in the app database). */
   protected cols = inject(ColumnsStore);
@@ -319,8 +319,8 @@ export class CandidatesPage implements OnInit, OnDestroy {
       default: return out('');
     }
   }
-  protected toggleMoveIn(): void { this.fs.moveInMisses.update((v) => !v); this.load(true); }
-  protected toggleClosed(): void { this.fs.hideClosed.update((v) => !v); this.load(true); }
+  protected toggleMoveIn(): void { this.fs.toggle('moveInMisses'); this.load(true); }
+  protected toggleClosed(): void { this.fs.toggle('hideClosed'); this.load(true); }
   /** "Ad status last confirmed 9 days ago": why the row has a clock. */
   /** agent.yaml ad_status.stale_after_days, from the list response: how long a confirmed ad status is trusted. */
   protected staleDays = signal(7);
