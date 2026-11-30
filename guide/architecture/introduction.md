@@ -178,7 +178,7 @@ The server applies the search, the scope chips, **Hide rejected** (a red badge: 
 while rejected homes show, outlined while they are hidden) and **Hide closed** (amber, the same way: homes whose ad
 is closed on every site). While rejected homes are hidden, **Show move-in misses** (cyan, the same way) brings back
 the homes rejected only by the move-in window (`move_in_to`, `move_in_from_slack`; `GET /api/listings?move_in_misses=true`),
-their date in red. The id is a violet pill (`.fh-id-badge`); hovering or focusing **it** opens the home card, so the
+their date in red. The three toggles are kept in the browser. The id is a violet pill (`.fh-id-badge`); hovering or focusing **it** opens the home card, so the
 other cells keep their own tooltips. The **Issues** column shows a yellow "⚠ n" badge; hovering it opens the tape tooltip
 ([`fh-issue-tip`](../../frontend/src/app/components/issue-tip.ts): a yellow panel in an animated yellow-black border,
 still under reduced motion) with each issue, its class and hint. A clock at the end of a row says the ad's status
@@ -202,7 +202,7 @@ gives each one its sort value). The shown columns are autosaved, and named views
 (`ui_settings`, [`020_ui_settings.sql`](../../backend/migrations/020_ui_settings.sql),
 `GET|PUT /api/ui-settings/{key}`), so they survive clearing the browser; Reset brings back the default layout.
 
-The Filters bubble ([`fh-candidate-filters`](../../frontend/src/app/pages/candidate-filters.ts#L316), registered in
+The Filters bubble ([`fh-candidate-filters`](../../frontend/src/app/pages/candidate-filters.ts#L339), registered in
 box 1) has one two-ended slider per value: score, rent, rent per m², move-in date, rooms, size, transport and
 services. A slider spans the 2nd to 98th percentile of the homes' values
 ([`domainOf()`](../../frontend/src/app/pages/candidate-filters.ts#L79)). An end left at the edge is open, so outliers
@@ -211,15 +211,16 @@ stay in and the label shows ≤ / +. Homes without the value stay in unless you 
 ([`histogram()`](../../frontend/src/app/pages/candidate-filters.ts#L94)): the bars count the homes that pass every
 *other* filter, and their bright part is the share inside this one. A long range gets bars of a whole number of
 steps (rent bars of 1 000 kr); a short one, one bar per value (rooms). Hovering a bar shows its values and how many
-homes it holds ([`showTip()`](../../frontend/src/app/pages/candidate-filters.ts#L375)).
+homes it holds ([`showTip()`](../../frontend/src/app/pages/candidate-filters.ts#L390)).
 
 Above the sliders, chips filter by **Website** (the site a home was first published on or found on), **Pets**,
 **Contract** and **Issues** (one chip per issue, and "No issues") ([`CAT_FIELDS`](../../frontend/src/app/pages/candidate-filters.ts#L57)). Chosen chips of one group are
 alternatives (any of them); groups and sliders combine. A chip is outlined until chosen, then filled with its
 colour and glowing, like the Hide rejected badge; its count is the homes it would keep with the other filters. After Hide rejected changes, every chart opens
-for a moment ([`flash()`](../../frontend/src/app/pages/candidate-filters.ts#L175)) and animates to the new homes.
-[`CandidateFiltersStore`](../../frontend/src/app/pages/candidate-filters.ts#L137) keeps the ranges, sort and Hide
-rejected while you open homes and come back.
+for a moment ([`flash()`](../../frontend/src/app/pages/candidate-filters.ts#L190)) and animates to the new homes.
+[`CandidateFiltersStore`](../../frontend/src/app/pages/candidate-filters.ts#L147) keeps the ranges and sort while you
+open homes and come back; Hide rejected, Hide closed and Show move-in misses are also kept in the browser
+([`toggle()`](../../frontend/src/app/pages/candidate-filters.ts#L157)), so a reload opens the list as you left it.
 
 ```mermaid
 flowchart LR

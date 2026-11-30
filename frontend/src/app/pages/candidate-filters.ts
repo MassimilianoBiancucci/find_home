@@ -127,22 +127,37 @@ export function sortRows(rows: Listing[], s: Sort): Listing[] {
 // ── State shared by the list, its Filters bubble and the listing page ───────────────────────────────────────
 
 const STATUSES_KEY = 'fh.candidates.statuses';
+/** The list toggles kept in this browser, each under its own key. */
+const TOGGLE_KEYS = { hideRejected: 'fh.candidates.hideRejected', hideClosed: 'fh.candidates.hideClosed',
+  moveInMisses: 'fh.candidates.moveInMisses' } as const;
+export type ListToggle = keyof typeof TOGGLE_KEYS;
+function readBool(key: string, fallback: boolean): boolean {
+  try { const v = localStorage.getItem(key); return v === 'true' ? true : v === 'false' ? false : fallback; }
+  catch { return fallback; }
+}
+
 function readList(key: string): string[] {
   try { const v = JSON.parse(localStorage.getItem(key) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; }
   catch { return []; }
 }
 
-/** Filters, sort and "hide rejected" of the candidates list: kept while you open homes and come back. */
+/** Filters, sort and the list toggles of the candidates list: kept while you open homes and come back; the toggles
+ *  and the status filter are also kept in this browser. */
 @Injectable({ providedIn: 'root' })
 export class CandidateFiltersStore {
   readonly filters = signal<Filters>({});
   readonly cats = signal<Cats>({});
   readonly sort = signal<Sort>({ key: 'score', dir: -1 });
-  readonly hideRejected = signal(false);
+  readonly hideRejected = signal(readBool(TOGGLE_KEYS.hideRejected, false));
   /** Listings whose ad is closed on every site (applications over, let, removed, gone): hidden unless you ask. */
-  readonly hideClosed = signal(true);
+  readonly hideClosed = signal(readBool(TOGGLE_KEYS.hideClosed, true));
   /** With rejected homes hidden: also show those rejected only by the move-in window (too early or too late). */
-  readonly moveInMisses = signal(false);
+  readonly moveInMisses = signal(readBool(TOGGLE_KEYS.moveInMisses, false));
+  /** Flips one list toggle and keeps it in this browser. */
+  toggle(key: ListToggle): void {
+    const s = this[key]; s.update((v) => !v);
+    try { localStorage.setItem(TOGGLE_KEYS[key], String(s())); } catch { /* storage unavailable */ }
+  }
   /** The workflow statuses shown (Candidates' status filter); empty means all. Kept in this browser. */
   readonly statuses = signal<string[]>(readList(STATUSES_KEY));
   setStatuses(v: string[]): void {

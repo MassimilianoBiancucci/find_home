@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Listing } from '../models';
-import { FILTER_FIELDS, applyAll, applyFilters, dayOf, domainOf, histogram, sortRows } from './candidate-filters';
+import { CandidateFiltersStore, FILTER_FIELDS, applyAll, applyFilters, dayOf, domainOf, histogram, sortRows } from './candidate-filters';
 
 const home = (id: string, x: Partial<Listing>) => ({ short_id: id, pet_status: 'unknown', status: 'new', photo_urls: [], ...x }) as unknown as Listing;
 const rows = [
@@ -68,5 +68,16 @@ describe('candidate filters', () => {
     expect(ids(sortRows(rows, { key: 'rent', dir: 1 }))).toBe('ABCD');
     expect(ids(sortRows(rows, { key: 'move_in', dir: 1 }))).toBe('ADCB');
     expect(ids(sortRows(rows, { key: 'pets', dir: -1 }))).toBe('ABCD');
+  });
+
+  it('keeps Hide rejected, Hide closed and Show move-in misses in this browser', () => {
+    for (const k of ['hideRejected', 'hideClosed', 'moveInMisses']) localStorage.removeItem(`fh.candidates.${k}`);
+    const fresh = new CandidateFiltersStore();
+    expect([fresh.hideRejected(), fresh.hideClosed(), fresh.moveInMisses()]).toEqual([false, true, false]);
+    fresh.toggle('hideRejected'); fresh.toggle('hideClosed'); fresh.toggle('moveInMisses');
+    const back = new CandidateFiltersStore();
+    expect([back.hideRejected(), back.hideClosed(), back.moveInMisses()]).toEqual([true, false, true]);
+    back.toggle('hideClosed');
+    expect(new CandidateFiltersStore().hideClosed()).toBe(true);
   });
 });
