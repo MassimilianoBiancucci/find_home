@@ -308,6 +308,9 @@ async def undo_details(conn, item_id: int) -> dict:
         await repo.set_pet(conn, it["listing_id"], it["before"]["pet_status"] or "unknown", "undo of a details job",
                            "user")
     await conn.execute("UPDATE job_items SET state = 'undone' WHERE id = %s", (item_id,))
+    from findhome.rescore import score_quietly                  # move-in, rent, pets decide the hard filters
+
+    await score_quietly(conn, [it["listing_id"]], f"undo of details item {item_id}")
     return {"undone": item_id, "restored": it["before"]}
 
 

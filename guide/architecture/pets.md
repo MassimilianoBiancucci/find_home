@@ -20,6 +20,13 @@ value only when its source ranks at least as high; `unknown` never replaces a kn
 changes nothing ([`set_pet()`](../../backend/src/findhome/db/repo.py)). So keywords never override a site flag, a
 site never overrides the agent, and nothing overrides you.
 
+**A pet answer rejects at once.** The pet status decides the `pet_status_exclude` hard filter (a `no` with two
+cats), so every pet write outside an ingest scores its listings again in the same request
+([`score_quietly()`](../../backend/src/findhome/rescore.py#L95), no geocoding; a scoring failure never undoes the
+write): your answer and its clearing, the `no_pets` feedback tag, agent evaluations, the pet jobs (`pet_keywords`,
+the keyword pass of `pet_text`, `jobs submit`) and their undo. The details jobs refresh their listings themselves
+([jobs.md](jobs.md#the-details-jobs)), and their undo scores again too.
+
 **Pets are never a search filter on a site.** A site-side pet filter (Qasa's `rules=pets`) shows only ads whose
 house rules already say yes, so every `ask` and `unknown` ad would never be ingested. Scans read everything and the
 precedence above decides; [`resolve()`](../../backend/src/findhome/scanning/filters.py) never puts `pets_allowed`

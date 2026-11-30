@@ -54,6 +54,31 @@ def test_keyword_job_respects_precedence(client, listings):
     assert _pet(client, listings[2]) == ("no", "user")
 
 
+def _rejected_by(client, sid):
+    return next(r for r in client.get("/api/listings").json()["items"] if r["short_id"] == sid)["rejected_by"] or []
+
+
+def test_a_pet_no_rejects_at_once(client):
+    """A pet status decides the pet_status_exclude hard filter: every pet write scores the listing again."""
+    sids = [i["short_id"] for i in client.post("/api/ingest/listings", json={"listings": [
+        _listing("7", "Ljus trea."), _listing("8", "Ljus tvåa.")]}).json()["items"]]
+    client.post("/api/scores/recompute", json={})
+    assert "pet_status_exclude" not in _rejected_by(client, sids[0])
+    client.post(f"/api/listings/{sids[0]}/pet", json={"status": "no", "note": "asked the landlord"})
+    assert "pet_status_exclude" in _rejected_by(client, sids[0])                # your answer
+    client.post(f"/api/listings/{sids[0]}/pet", json={"status": "unknown"})
+    assert "pet_status_exclude" not in _rejected_by(client, sids[0])            # cleared: passes again
+    run = client.post("/api/jobs/pet_agent_check/run", json={"settings": {"subset": {"short_ids": [sids[1]]}},
+                                                             "launcher": "vscode"}).json()["run"]
+    client.post(f"/api/job-runs/{run['id']}/next")
+    client.post(f"/api/job-runs/{run['id']}/submit", json={"short_id": sids[1], "pet": "no",
+                                                         "evidence": "Inga husdjur."})
+    assert "pet_status_exclude" in _rejected_by(client, sids[1])                # the agent's answer
+    item = client.get(f"/api/job-runs/{run['id']}").json()["items"][0]
+    client.post(f"/api/job-items/{item['id']}/undo")
+    assert "pet_status_exclude" not in _rejected_by(client, sids[1])            # undone
+
+
 def test_agent_protocol_next_submit_undo(client, listings):
     # the VS Code launcher registers a waiting agent run; the test plays the agent through the protocol
     res = client.post("/api/jobs/pet_agent_check/run", json={"settings": {"n": 2}, "launcher": "vscode"})

@@ -11,6 +11,7 @@ from findhome.db import repo
 from findhome.domain import value_scale as vs
 from findhome.domain.models import FeedbackIn, PetIn, StatusChange
 from findhome.geo.store import load_zones, zone_at
+from findhome.rescore import score_quietly
 
 router = APIRouter(prefix="/api/listings", tags=["listings"])
 
@@ -95,7 +96,10 @@ async def feedback(short_id: str, body: FeedbackIn, conn=Depends(get_conn)):
     unknown = [t for t in body.tags if t not in known]
     if unknown:
         raise HTTPException(422, f"unknown tags {unknown}; add them to config/tags.yaml")
-    return await repo.add_feedback(conn, short_id, body)
+    res = await repo.add_feedback(conn, short_id, body)
+    if "no_pets" in body.tags:                       # a pet no is a hard filter: score it again at once
+        await score_quietly(conn, [(await repo.get_listing(conn, short_id))["id"]], f"feedback on {short_id}")
+    return res
 
 
 @router.post("/{short_id}/pet")
@@ -105,6 +109,9 @@ async def set_pet(short_id: str, body: PetIn, conn=Depends(get_conn)):
     if body.status == "unknown":       # "I don't know": clear your answer, let the other sources decide again
         await conn.execute("UPDATE listings SET pet_status = 'unknown', pet_evidence = NULL, pet_source = NULL "
                            "WHERE id = %s AND pet_source = 'user'", (L["id"],))
+        await score_quietly(conn, [L["id"]], f"pet answer on {short_id}")
         return {"short_id": short_id, "cleared": True}
     res = await repo.set_pet(conn, L["id"], body.status, body.note or "your answer", "user")
+    if res and res.get("after"):                     # the pet status decides a hard filter: score it again
+        await score_quietly(conn, [L["id"]], f"pet answer on {short_id}")
     return {"short_id": short_id, **(res or {})}

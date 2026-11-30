@@ -92,6 +92,22 @@ async def score_listings(conn, listing_ids: list[Any], b=None) -> dict[str, int]
     return await score_rows(conn, b or bundle(), rows)
 
 
+async def score_quietly(conn, listing_ids: list[Any], what: str) -> dict[str, int] | None:
+    """score_listings for a caller whose own write must stand whatever scoring does: a pet status decides the
+    `pet_status_exclude` hard filter, so every pet write scores its listings again at once."""
+    ids = [i for i in dict.fromkeys(listing_ids) if i]
+    if not ids:
+        return None
+    try:
+        async with conn.transaction():
+            rows = await (await conn.execute("SELECT * FROM listings WHERE id = ANY(%s) AND status <> 'archived'",
+                                             (ids,))).fetchall()
+            return await score_rows(conn, bundle(), rows, geocode=False)
+    except Exception as exc:  # noqa: BLE001 - the data is stored; Recompute catches up
+        log.warning("%s: scoring failed: %s", what, exc)
+        return None
+
+
 def passes(b, L: dict) -> bool:
     """Whether the listing passes the hard filters on its own data (no analysis needed: the reach filter only rejects
     with minutes, and minutes come from the analysis)."""
