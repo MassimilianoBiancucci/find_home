@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "required": ["language", "body"],
+  "additionalProperties": false,
+  "properties": {
+    "language": {"type": "string"},
+    "body": {"type": "string", "minLength": 1},
+    "translation_language": {"type": ["string", "null"]},
+    "translation": {"type": ["string", "null"]},
+    "placeholders": {"type": "array", "items": {"type": "string"}},
+    "asked": {"type": "array", "items": {"type": "string"}},
+    "note": {"type": ["string", "null"], "maxLength": 400}
+  }
+}

@@ -36,6 +36,61 @@ class Profile(_Base):
     kinds: dict[ListingKind, KindProfile]
 
 
+# ── contact (the Chat page's personal details) ──────────────
+ChatModel = Literal["haiku", "sonnet", "opus"]
+
+
+class Me(_Base):
+    first_name: str
+    presentation: str
+    facts: dict[str, Any] = Field(default_factory=dict)
+
+
+class Pet(_Base):
+    name: str
+    species: str
+    age_years: float | None = None
+    indoor: bool | None = None
+    neutered: bool | None = None
+    vaccinated: bool | None = None
+    insured: bool | None = None
+    notes: str | None = None
+
+
+class UsualQuestion(_Base):
+    id: str
+    topic: str
+    when: Literal["always", "not_stated", "pets_not_confirmed"]
+    text: str
+
+
+class ContactDefaults(_Base):
+    language: str = "ad"                     # "ad" = the ad's own language
+    languages: list[str] = Field(default_factory=lambda: ["sv", "en"])
+    translation: str | None = None
+    tone: str
+    tones: dict[str, str]
+    length: str
+    lengths: dict[str, tuple[int, int]]      # words [min, max]
+    model: dict[Literal["alerts", "message"], ChatModel]
+
+
+class SiteNote(_Base):
+    channel: str | None = None
+    max_chars: int | None = None
+    message: bool | Literal["optional"] = True
+    note: str | None = None
+
+
+class ContactConfig(_Base):
+    me: Me
+    pets: list[Pet] = Field(default_factory=list)
+    usual_questions: list[UsualQuestion] = Field(default_factory=list)
+    defaults: ContactDefaults
+    instructions: str = ""
+    sites: dict[str, SiteNote] = Field(default_factory=dict)
+
+
 # ── filters catalog ─────────────────────────────────────────
 class FilterDef(_Base):
     type: str
@@ -158,7 +213,7 @@ class PetRules(_Base):
 
 class AgentProfile(_Base):
     label: str | None = None
-    kind: Literal["scan", "job", "onboarding", "evaluate", "other"] = "other"
+    kind: Literal["scan", "job", "onboarding", "evaluate", "chat", "other"] = "other"
     command: str
     args: list[str]
     prompt_file: str | None = None

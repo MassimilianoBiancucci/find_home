@@ -166,3 +166,19 @@ def test_a_site_whose_scan_reads_a_complete_feed_has_no_status_step(tmp_repo):
     path.write_text(text.replace("  analysis: {on: true}", "  status: {on: true, method: script}\n  analysis: {on: true}", 1))
     errors = validate_all(tmp_repo / "config", tmp_repo / "sites")
     assert any("pipeline/status: not part of this site's pipeline" in e for e in errors)
+
+
+def test_contact_cross_checks_and_hash(tmp_repo):
+    cfg = tmp_repo / "config"
+    before = load_all(cfg, tmp_repo / "sites").config_hash
+    text = (cfg / "contact.yaml").read_text()
+    bad = (text.replace("tone: friendly", "tone: grumpy", 1)
+               .replace("  homeq:", "  nowhere: {channel: x}\n  homeq:", 1)
+               .replace("id: length,", "id: included,", 1))
+    with pytest.raises(ConfigError) as exc:
+        write_text("contact", bad, cfg, tmp_repo / "sites")
+    msg = str(exc.value)
+    assert "defaults/tone: 'grumpy'" in msg and "sites/nowhere" in msg and "duplicate id 'included'" in msg
+    write_text("contact", text.replace("first_name: Alex", "first_name: Robin", 1), cfg, tmp_repo / "sites")
+    after = load_all(cfg, tmp_repo / "sites")
+    assert after.contact.me.first_name == "Robin" and after.config_hash == before   # not a scoring file

@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://findhome.local/schemas/contact.schema.json",
+  "title": "Your details for contact messages to landlords (Chat page)",
+  "type": "object",
+  "required": ["me", "defaults"],
+  "additionalProperties": false,
+  "properties": {
+    "me": {
+      "type": "object",
+      "description": "Who you are. The model adapts the presentation to each message; it never copies it whole.",
+      "required": ["first_name", "presentation"],
+      "additionalProperties": false,
+      "properties": {
+        "first_name": {"type": "string", "minLength": 1, "description": "Used to sign the message."},
+        "presentation": {"type": "string", "minLength": 1, "description": "Who you are, in your own words."},
+        "facts": {
+          "type": "object",
+          "description": "Short facts the model may use when relevant (occupation, household, non-smoker…).",
+          "additionalProperties": {"type": ["string", "number", "boolean", "null"]}
+        }
+      }
+    },
+    "pets": {
+      "type": "array",
+      "description": "Your animals. null means unknown: the message gets a [placeholder] instead of a guess.",
+      "items": {
+        "type": "object",
+        "required": ["name", "species"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string", "minLength": 1},
+          "species": {"type": "string", "minLength": 1, "description": "cat, dog…"},
+          "age_years": {"type": ["number", "null"], "minimum": 0},
+          "indoor": {"type": ["boolean", "null"]},
+          "neutered": {"type": ["boolean", "null"]},
+          "vaccinated": {"type": ["boolean", "null"]},
+          "insured": {"type": ["boolean", "null"]},
+          "notes": {"type": ["string", "null"], "description": "Anything a landlord may want to know."}
+        }
+      }
+    },
+    "usual_questions": {
+      "type": "array",
+      "description": "Questions you usually ask. 'when' decides if a message asks them: always; not_stated (the model checks the ad); pets_not_confirmed (the app checks the listing's pet status, skipped when it is yes).",
+      "items": {
+        "type": "object",
+        "required": ["id", "topic", "when", "text"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z0-9_]+$", "description": "Unique key, lower case."},
+          "topic": {"type": "string", "enum": ["costs", "contract", "pets", "move_in", "household", "requirements", "flat", "building", "viewing", "other"]},
+          "when": {"type": "string", "enum": ["always", "not_stated", "pets_not_confirmed"]},
+          "text": {"type": "string", "minLength": 3}
+        }
+      }
+    },
+    "defaults": {
+      "type": "object",
+      "description": "The Chat page's starting controls; each turn can change them.",
+      "required": ["tone", "tones", "length", "lengths", "model"],
+      "additionalProperties": false,
+      "properties": {
+        "language": {"type": "string", "description": "'ad' writes in the ad's language; or a code from languages."},
+        "languages": {"type": "array", "items": {"type": "string", "pattern": "^[a-z]{2}$"}, "minItems": 1},
+        "translation": {"type": ["string", "null"], "description": "A language code for a copy under the message, or null."},
+        "tone": {"type": "string", "description": "A key of tones."},
+        "tones": {
+          "type": "object", "minProperties": 1,
+          "description": "Tone preset → the instruction given to the model.",
+          "additionalProperties": {"type": "string", "minLength": 3}
+        },
+        "length": {"type": "string", "description": "A key of lengths."},
+        "lengths": {
+          "type": "object", "minProperties": 1,
+          "description": "Length preset → [min, max] words.",
+          "additionalProperties": {"type": "array", "items": {"type": "integer", "minimum": 10}, "minItems": 2, "maxItems": 2}
+        },
+        "model": {
+          "type": "object",
+          "description": "Default model per function; the page can change it per turn.",
+          "required": ["alerts", "message"],
+          "additionalProperties": false,
+          "properties": {
+            "alerts": {"$ref": "#/$defs/model"},
+            "message": {"$ref": "#/$defs/model"}
+          }
+        }
+      }
+    },
+    "instructions": {"type": "string", "description": "Always applied to every message."},
+    "sites": {
+      "type": "object",
+      "description": "One note per site slug; the prompt gets only the listing's site.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "channel": {"type": "string", "description": "Where the message goes (a form, a chat, an application)."},
+          "max_chars": {"type": "integer", "minimum": 100},
+          "message": {"description": "true, or optional for queue sites where a message is rarely read.", "oneOf": [{"type": "boolean"}, {"const": "optional"}]},
+          "note": {"type": "string"}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "model": {"type": "string", "enum": ["haiku", "sonnet", "opus"]}
+  }
+}

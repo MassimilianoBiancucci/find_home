@@ -30,6 +30,7 @@ a tracked file). Review for everything a test cannot recognise (names, addresses
 | `config/locations.yaml` | [`locations.example.yaml`](../../config/locations.example.yaml) | your points: workplaces, partner, other places, with trips and time windows |
 | `config/profile.yaml` | [`profile.example.yaml`](../../config/profile.example.yaml) | budget, size, move-in dates, areas, weights |
 | `config/search_area.yaml` | [`search_area.example.yaml`](../../config/search_area.example.yaml) | the area you draw in Map → Area |
+| `config/contact.yaml` | [`contact.example.yaml`](../../config/contact.example.yaml) | your presentation, your pets, the questions you ask landlords (Chat page) |
 | `config/providers.env` | [`providers.env.example`](../../config/providers.env.example) | API keys and your contact email |
 | `config/backend.env` | [`backend.env.example`](../../config/backend.env.example) | database URL, ports |
 

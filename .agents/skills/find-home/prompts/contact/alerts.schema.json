@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "required": ["language", "alerts"],
+  "additionalProperties": false,
+  "properties": {
+    "language": {"enum": ["sv", "en", "mixed", "other"]},
+    "summary": {"type": "string", "maxLength": 400},
+    "alerts": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "required": ["kind", "text"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {"enum": ["missing", "ambiguous", "contradiction", "red_flag", "answered"]},
+          "topic": {"enum": ["costs", "contract", "pets", "move_in", "household", "requirements", "flat", "building", "viewing", "other"]},
+          "text": {"type": "string", "maxLength": 300},
+          "evidence": {"type": "string", "maxLength": 300},
+          "question": {"type": "string", "maxLength": 240},
+          "usual_question_id": {"type": "string"}
+        }
+      }
+    }
+  }
+}

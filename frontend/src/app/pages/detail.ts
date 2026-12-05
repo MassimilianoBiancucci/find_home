@@ -16,7 +16,7 @@ import { HouseTravelStore } from '../house/house-travel.store';
 import { ZoneMinimap } from '../components/zone-minimap';
 import { ValueScaleStore, valueOf } from '../value-scale';
 import { HouseMap } from '../house/house-map';
-import { CommuteRow, HouseLocation, Listing, ListingDetail } from '../models';
+import { CommuteRow, ConversationSummary, HouseLocation, Listing, ListingDetail } from '../models';
 import { ApiService, apiError } from '../services/api.service';
 import { CandidateOrderStore } from '../services/candidate-order.store';
 import { SitesStore } from '../services/sites.store';
@@ -52,6 +52,9 @@ import { statusTone } from '../components/status-badge';
         @for (s of tags.statuses(); track s) { <option [value]="s" [style.color]="statusTone(s)">{{ tags.statusLabel(s) }}</option> }
       </select>
       @if (x.listing.canonical_url) { <a class="fh-btn-glow" [href]="x.listing.canonical_url" target="_blank" rel="noopener">Open on site ↗</a> }
+      <a class="fh-btn-ghost" [routerLink]="['/chat', shortId()]" [queryParams]="{ start: 'alerts' }"
+        title="Open the Chat with this listing: Find what to ask starts when it has no conversation yet">✉ Write to landlord
+        @if (chat(); as c) { <span class="fh-ctopic">{{ c.versions ? 'v' + c.versions : 'chat' }}{{ c.sent_version ? ' ✓ sent' : '' }}</span> }</a>
     }
   </div>
   @if (error()) { <div class="alert alert-danger py-1 small" style="white-space:pre-wrap">{{ error() }}</div> }
@@ -401,6 +404,8 @@ export class DetailPage {
   protected petBusy = signal(false);
   protected petSource = petSourceLabel;
   protected d = signal<ListingDetail | null>(null);
+  /** The listing's newest Chat conversation, for the Write to landlord badge. */
+  protected chat = signal<ConversationSummary | null>(null);
   protected loc = signal<HouseLocation | null>(null);
   protected locError = signal('');
   /** The house analysis answered that the home is outside every mapped zone (the map still shows its position). */
@@ -432,6 +437,7 @@ export class DetailPage {
     this.order.ensure(id);
     this.commuteAsk.set(null);
     this.api.listing(id).subscribe({ next: (x) => { this.d.set(x); this.error.set(''); }, error: (e) => this.error.set(apiError(e)) });
+    this.api.chatConversations(id).subscribe({ next: (r) => this.chat.set(r.items[0] ?? null), error: () => this.chat.set(null) });
     if (this.loc()?.listing.short_id !== id) { this.loc.set(null); this.locError.set(''); }
     this.api.listingLocation(id).subscribe({ next: (l) => this.loc.set(l), error: (e) => this.locError.set(apiError(e)) });
     this.api.digest(id, true).subscribe({ next: (t) => this.digest.set(t), error: () => {} });

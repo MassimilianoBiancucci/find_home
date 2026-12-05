@@ -10,6 +10,7 @@ fresh clone works and your data never reaches git. Rule: [guide/principles/perso
 |---|---|---|
 | `locations.yaml` | `locations.example.yaml` | your points: workplace(s), partner, other places, with trips and time windows. Use `coords: [lat, lon]` when you can; an `address` is geocoded on first use |
 | `profile.yaml` | `profile.example.yaml` | budget (`max_rent_sek`), size, rooms, move-in dates, areas, preference weights. `TODO(user)` marks the values to fill |
+| `contact.yaml` | `contact.example.yaml` | your details for the Chat page's messages to landlords: presentation, pets, usual questions, default language, tone, length and model, notes per site. Editable on the Chat page. Not part of the config hash |
 | `search_area.yaml` | `search_area.example.yaml` | the area you want to live in. Edited in the app: Map → Area → Save. Starts empty |
 | `providers.env` | `providers.env.example` | API keys (ResRobot, GTFS, OpenRouteService, Google) and a contact email. All optional, see [providers](../guide/documentation/providers.md) |
 | `backend.env` | `backend.env.example` | database URL, API host and port. The defaults work with `docker-compose.yml` |
@@ -23,6 +24,7 @@ from its example and **never overwrites** an existing one. To do it by hand:
 cp config/locations.example.yaml   config/locations.yaml
 cp config/profile.example.yaml     config/profile.yaml
 cp config/search_area.example.yaml config/search_area.yaml
+cp config/contact.example.yaml     config/contact.yaml
 cp config/providers.env.example    config/providers.env
 cp config/backend.env.example      config/backend.env
 ```

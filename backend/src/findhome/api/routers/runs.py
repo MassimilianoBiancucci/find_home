@@ -114,7 +114,7 @@ async def agent_run(run_id: str, conn=Depends(get_conn)):
 async def profiles():
     return {"items": [{"name": k, "label": p.label, "kind": p.kind, "command": p.command, "prompt_file": p.prompt_file,
                        "params": p.params, "launchers": p.launchers, "timeout_min": p.timeout_min}
-                      for k, p in bundle().agent.profiles.items()]}
+                      for k, p in bundle().agent.profiles.items() if p.kind != "chat"]}   # chat: Chat page only
 
 
 @router.post("/agent-runs")

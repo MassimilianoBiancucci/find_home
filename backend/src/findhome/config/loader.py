@@ -37,11 +37,13 @@ CONFIG_FILES: dict[str, type[m._Base]] = {
     "transit_colours": m.TransitColours,
     "zone": m.ZoneConfig,
     "pet_rules": m.PetRules,
+    "contact": m.ContactConfig,
 }
 # files whose content changes scores; their canonical JSON makes the config hash
 SCORING_FILES = ("profile", "locations", "time_model", "poi", "search_area")
 # ("pet_rules" changes pet statuses at ingest, not scores; "tags" holds the lifecycle statuses and feedback tags, which
-#  no score reads: neither is part of the hash, so editing them keeps the scores)
+#  no score reads; "contact" holds your details for the Chat page's messages: none is part of the hash, so editing them
+#  keeps the scores)
 
 
 class ConfigError(Exception):
@@ -66,6 +68,7 @@ class ConfigBundle:
     transit_colours: m.TransitColours
     zone: m.ZoneConfig
     pet_rules: m.PetRules
+    contact: m.ContactConfig
     sites: dict[str, m.SiteConfig]
     raw: dict[str, Any] = field(repr=False)
     config_hash: str = ""
@@ -169,7 +172,7 @@ def _cross_checks(raw: dict[str, Any], sites: dict[str, Any]) -> list[str]:
         for cat in ts.get("poi", []):
             if cat not in poi_cats:
                 errors.append(f"zone.yaml: target_sets/{sid}/poi: '{cat}' not in poi.yaml categories")
-    zone_sets = set(((raw.get("zone") or {}).get("target_sets") or {}))
+    zone_sets = set((raw.get("zone") or {}).get("target_sets") or {})
     for s in (((raw.get("zone") or {}).get("house") or {}).get("sets") or []):
         if s not in zone_sets:
             errors.append(f"zone.yaml: house/sets: '{s}' not in target_sets")
@@ -187,7 +190,31 @@ def _cross_checks(raw: dict[str, Any], sites: dict[str, Any]) -> list[str]:
                 errors.append(f"sites/{slug}/site.yaml: platforms/{platform}: '{target}' is not a registered site")
         if site.get("role") == "origin" and site.get("status") == "active":
             errors.append(f"sites/{slug}/site.yaml: an origin-only site is never scanned: status must not be active")
+    errors += _contact_checks(raw.get("contact") or {}, sites)
     errors += _area_checks(raw)
+    return errors
+
+
+def _contact_checks(contact: dict[str, Any], sites: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    for slug in contact.get("sites") or {}:
+        if slug not in sites:
+            errors.append(f"contact.yaml: sites/{slug}: not a registered site")
+    d = contact.get("defaults") or {}
+    if d.get("language", "ad") != "ad" and d.get("language") not in (d.get("languages") or []):
+        errors.append(f"contact.yaml: defaults/language: '{d.get('language')}' is neither 'ad' nor in languages")
+    if d.get("translation") and d["translation"] not in (d.get("languages") or []):
+        errors.append(f"contact.yaml: defaults/translation: '{d['translation']}' not in languages")
+    if d.get("tone") not in (d.get("tones") or {}):
+        errors.append(f"contact.yaml: defaults/tone: '{d.get('tone')}' not in tones")
+    if d.get("length") not in (d.get("lengths") or {}):
+        errors.append(f"contact.yaml: defaults/length: '{d.get('length')}' not in lengths")
+    for name, (lo, hi) in ((d.get("lengths") or {}).items()):
+        if lo > hi:
+            errors.append(f"contact.yaml: defaults/lengths/{name}: min {lo} is above max {hi}")
+    ids = [q.get("id") for q in contact.get("usual_questions") or []]
+    for dup in sorted({i for i in ids if ids.count(i) > 1}):
+        errors.append(f"contact.yaml: usual_questions: duplicate id '{dup}'")
     return errors
 
 

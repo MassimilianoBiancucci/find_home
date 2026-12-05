@@ -371,3 +371,26 @@ profiles:
     prompt_file: .agents/skills/find-home/prompts/run_scan.md
     timeout_min: 45
     env_passthrough: [PATH, HOME, OPENAI_API_KEY]
+  # ── Chat page (contact messages to landlords) ─────────────────────────────────────────────────────
+  # One turn per run, started only by the Chat page (findhome.chat.service → launcher.start_turn), never by the Runs
+  # page. No tools: the whole context is in the prompt. The first turn of a conversation creates its session
+  # ({session_id}); later turns resume it ({resume}); the empty one is dropped with its flag. Every turn passes the
+  # same combined output schema, so a resumed turn reads the prompt cache. Runs in runs/chat/ (a fixed folder:
+  # --resume finds a session by its folder). Guide: guide/architecture/chat.md.
+  contact_chat:
+    label: Chat - contact message turn (alerts, message, refine)
+    kind: chat
+    command: claude
+    prompt: "{prompt}"                     # the chat service renders the whole prompt
+    params:
+      conversation: {type: uuid, required: true, label: Conversation}
+      turn: {type: uuid, required: true, label: Turn}
+      model: {type: choice, choices: [haiku, sonnet, opus], default: sonnet, label: Model}
+    args: ["-p", "{prompt}", "--model", "{model}", "--tools", "",
+           "--session-id", "{session_id}", "--resume", "{resume}",
+           "--system-prompt-file", "{system_prompt_file}", "--json-schema", "{json_schema}",
+           "--setting-sources", "", "--strict-mcp-config", "-n", "findhome-chat-{run_short}",
+           "--output-format", "stream-json", "--verbose"]
+    launchers: [cli]
+    timeout_min: 5
+    env_passthrough: [PATH, HOME, USER, LOGNAME, TMPDIR, LANG]

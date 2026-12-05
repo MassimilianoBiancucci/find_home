@@ -11,7 +11,7 @@ from dotenv import dotenv_values
 
 REPO = Path(__file__).resolve().parents[3]
 CONFIG = REPO / "config"
-PERSONAL_YAML = ("locations", "profile", "search_area")
+PERSONAL_YAML = ("locations", "profile", "search_area", "contact")
 
 
 def _git(*args: str) -> subprocess.CompletedProcess:

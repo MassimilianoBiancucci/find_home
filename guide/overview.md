@@ -8,7 +8,9 @@ Read [architecture/introduction.md](architecture/introduction.md) before any cod
 [architecture/config_and_locations.md](architecture/config_and_locations.md) before changing a config file's
 shape, the commute matrix or scoring. Read [architecture/agent_contract.md](architecture/agent_contract.md) before
 changing the CLI, the ingest/digest endpoints, the run records, the agent launcher or the `find-home` skill. Read
-[architecture/pets.md](architecture/pets.md) before changing how pet statuses are written, and
+[architecture/pets.md](architecture/pets.md) before changing how pet statuses are written,
+[architecture/chat.md](architecture/chat.md) before changing the Chat page, `contact.yaml` or the `contact/` prompts
+and their schemas, and
 [architecture/jobs.md](architecture/jobs.md) before adding or changing a job, and
 [architecture/pipeline.md](architecture/pipeline.md) before changing an update step or a site's `pipeline:`. Read
 [principles/personal_data.md](principles/personal_data.md) before adding or renaming a config or env file, and
@@ -49,15 +51,16 @@ an OSM-based vector map style.
 | [`backend/src/findhome/jobs/`](../backend/src/findhome/jobs/service.py) | jobs: analyses over a subset of listings (pet checks, details, ad status) |
 | [`backend/src/findhome/pipeline/`](../backend/src/findhome/pipeline/supervisor.py) | the update pipeline per site: settings, supervisor, steps |
 | [`backend/src/findhome/digest/`](../backend/src/findhome/digest/history.py) | history and listing digests for agents |
-| [`backend/src/findhome/agentrun/`](../backend/src/findhome/agentrun/launcher.py) | run folders and the external agent launcher (headless CLI or a VS Code link) |
+| [`backend/src/findhome/agentrun/`](../backend/src/findhome/agentrun/launcher.py) | run folders and the external agent launcher (headless CLI or a VS Code link; the Chat page's turns) |
+| [`backend/src/findhome/chat/`](../backend/src/findhome/chat/service.py) | the Chat page: context pack, your details with listing overrides, prompt render, turns |
 | [`backend/src/findhome/db/`](../backend/src/findhome/db/repo.py) | SQL access and the migration runner |
 | [`backend/src/findhome/cli/`](../backend/src/findhome/cli/main.py) | the `findhome` CLI |
 | [`backend/migrations/`](../backend/migrations/001_init.sql) | plain SQL migrations |
 | [`backend/tests/`](../backend/tests/conftest.py) | unit, config and Postgres-backed API tests |
-| [`frontend/src/app/`](../frontend/src/app/app.routes.ts) | Angular pages, services and the YAML editor |
-| [`config/`](../config/README.md) | YAML configuration and [`schemas/`](../config/schemas/locations.schema.json); personal files are gitignored, each with a committed `*.example.*` |
+| [`frontend/src/app/`](../frontend/src/app/app.routes.ts) | Angular pages (the Chat in `pages/chat/`), services and the YAML editor |
+| [`config/`](../config/README.md) | YAML configuration and [`schemas/`](../config/schemas/locations.schema.json); personal files (`locations`, `profile`, `search_area`, `contact` and the `*.env` files) are gitignored, each with a committed `*.example.*` |
 | [`sites/`](../sites/README.md) | one folder per listing website: `site.yaml` (with its update `pipeline:`), `NAVIGATION.md`, probes, field reports (`reports/`), the browser scripts (`extract.js`, `detail_extract.js`, `status_check.js`) |
-| [`.agents/skills/`](../.agents/skills/find-home/SKILL.md) | skills (`find-home`, `guide`); linked into `.claude/skills/` |
+| [`.agents/skills/`](../.agents/skills/find-home/SKILL.md) | skills (`find-home`, `guide`); linked into `.claude/skills/`; `find-home/prompts/contact/` holds the Chat page's templates |
 | [`scripts/`](../scripts/install.sh) | install, infrastructure restart, smoke check, free ports, skill sync, `findhome` wrapper |
 | [`.vscode/`](../.vscode/launch.json) | debug configurations and tasks (`FH:` prefix) |
 | [`docker-compose.yml`](../docker-compose.yml) | Postgres :5434 (local storage in gitignored `data/postgres/`) and pgAdmin :5052 |
@@ -74,6 +77,7 @@ an OSM-based vector map style.
 - [architecture/agent_contract.md](architecture/agent_contract.md): how the agent reads and writes through the CLI and API; run records and the agent launchers.
 - [architecture/pets.md](architecture/pets.md): pet statuses, who decides them (user > agent > site > keywords), the wording rules.
 - [architecture/jobs.md](architecture/jobs.md): jobs over a subset of listings, the pet checks, exact routes, undo.
+- [architecture/chat.md](architecture/chat.md): the Chat page: contact messages to landlords, `contact.yaml`, the context pack, listing overrides, prompts, one Claude session per conversation, the API and the page.
 - [architecture/pipeline.md](architecture/pipeline.md): the update pipeline per site (scan → details → pets → status → analysis → routes → score), its supervisor and records.
 - [principles/personal_data.md](principles/personal_data.md): personal files are gitignored, dummy examples are committed, tests and docs use fictional data.
 - [documentation/api_keys.md](documentation/api_keys.md): how to get and configure the Trafiklab (ResRobot, GTFS), OpenRouteService, Google Maps Platform and Nominatim credentials.

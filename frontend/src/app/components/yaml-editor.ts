@@ -36,13 +36,15 @@ const darkHighlight = HighlightStyle.define([
 /** CodeMirror 6 YAML editor. `value` sets the text; `changed` emits edits. Follows the app colour mode. */
 @Component({
   selector: 'fh-yaml-editor',
-  template: `<div #host class="fh-cm"></div>`,
+  template: `<div #host class="fh-cm" [style.--fh-cm-h]="height()" [style.--fh-cm-min]="height() ? '0' : null"></div>`,
   styles: [`.fh-cm { border: 1px solid var(--bs-border-color); border-radius: 6px; overflow: hidden; }
-            :host ::ng-deep .cm-editor { height: calc(100vh - 230px); min-height: 300px; font-size: 13px; }
+            :host ::ng-deep .cm-editor { height: var(--fh-cm-h, calc(100vh - 230px)); min-height: var(--fh-cm-min, 300px); font-size: 13px; }
             :host ::ng-deep .cm-editor.cm-focused { outline: none; }`],
 })
 export class YamlEditor implements OnDestroy {
   readonly value = input<string>('');
+  /** CSS height of the editor (default: the Settings page's full height). */
+  readonly height = input<string | null>(null);
   readonly changed = output<string>();
   private theme = inject(ThemeService);
   private host = viewChild.required<ElementRef<HTMLDivElement>>('host');

@@ -15,7 +15,8 @@ import { SitesStore } from '../services/sites.store';
 import { RunDrawer } from './run-drawer';
 
 interface Filters { site: string; kind: string; status: string; launcher: string; }
-const KINDS = ['scan', 'job', 'onboarding', 'evaluate', 'other'];
+/** Run kinds; chat (Chat page turns) is hidden from the list unless its chip is on. */
+const KINDS = ['scan', 'job', 'onboarding', 'evaluate', 'chat', 'other'];
 const STATUSES = ['running', 'waiting', 'ok', 'error', 'partial', 'cancelled', 'ended_no_handover', 'expired'];
 const LAUNCHERS = ['cli', 'vscode', 'manual'];
 
@@ -190,6 +191,8 @@ export class RunsPage implements OnInit {
       this.ref.set(ref);
       const site = q.get('site') ?? '';
       if (site !== this.f().site) { this.f.update((f) => ({ ...f, site })); }
+      const kind = q.get('kind');                 // the Chat page links a turn's run with ?kind=chat
+      if (kind && kind !== this.f().kind) { this.f.update((f) => ({ ...f, kind })); }
       this.pipe.set(q.get('pipeline') ?? '');
       this.refresh();
     });

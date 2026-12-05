@@ -38,6 +38,7 @@ export class App implements OnInit {
       { path: '/map/zone', label: 'Zone', icon: 'zone', hue: ['#ffc46b', '#f08c00'] },
     ] },
     { path: '/locations', label: 'Locations', key: 'L', icon: 'pin', hue: ['#5cf2a0', '#16c172'] },
+    { path: '/chat', label: 'Chat', key: 'T', icon: 'chat', hue: ['#ffa3e0', '#ff4fb8'] },
     { path: '/sites', label: 'Sites', key: 'S', icon: 'globe', hue: ['#8f9bff', '#6a5cff'] },
     { path: '/runs', label: 'Runs', key: 'R', icon: 'pulse', hue: ['#ff8fb1', '#ff2d78'] },
     { path: '/jobs', label: 'Jobs', key: 'J', icon: 'jobs', hue: ['#ffd36b', '#ffa51f'] },

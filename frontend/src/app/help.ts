@@ -265,6 +265,84 @@ export const HELP: Record<string, HelpEntry> = {
   'zone.percentile': {
     title: 'Percentile', short: 'The zone\'s rank among all zones with a value: p70 means better than 70 % of zones. The map colours zones by percentile for contrast; the index itself is absolute.',
   },
+  // ── Chat page (contact messages to landlords) ─────────────────────────────────────────
+  'chat.page': {
+    title: 'Chat', short: 'Write to a landlord about one listing. Find what to ask lists what to notice and ask; Write message drafts the first message from what you ticked, your usual questions, your pets and your presentation; the chat box tunes it. The app never sends anything: you copy the message and send it yourself, then press Mark as sent.',
+    config: ['config/contact.yaml (your details, personal)', '.agents/skills/find-home/prompts/contact/ (templates)'],
+    long: 'Each turn is one run of Claude Code (claude -p) with no tools: the app puts the whole context in the prompt. The first turn of a conversation creates a Claude session; every later turn resumes it, so the earlier turns come from the prompt cache and are not paid again in full. More in Help → How the chat works (/help/chat).',
+    guide: 'guide/architecture/chat.md',
+    engineer: ['backend: findhome/chat/ (context.py, sections.py, prompts.py, schemas.py, service.py, repo.py), api/routers/chat.py (/api/chat).',
+      'frontend: pages/chat/ (chat.store.ts polls GET /api/chat/conversations/{id} every second while a turn runs).'],
+  },
+  'bubble.chat-listing': {
+    title: 'Listing', short: 'The listing the chat is about: search by id (L-…) or address. Opening the chat from a listing page or with w in Candidates loads it and starts Find what to ask when it has no conversation yet.',
+    engineer: ['Route /chat/:shortId?start=alerts; pages/chat/chat.ts reads it.'],
+  },
+  'bubble.chat-functions': {
+    title: 'Functions', short: 'What the chat can do for the loaded listing, one listing at a time, on request. Batch runs over many listings come later.',
+    engineer: ['GET /api/chat/functions (chat/service.py FUNCTIONS): a new function is a registry entry, one template in prompts/contact/ and one result component.'],
+  },
+  'chat.fn.alerts': {
+    title: 'Find what to ask', short: 'A checklist from everything the app knows about the listing: missing information, ambiguities, contradictions (the rent in the text against the rent field), red flags (no pets, a preference for companies, a very short let), and your usual questions the ad already answers.',
+    config: ['.agents/skills/find-home/prompts/contact/alerts.md', '.agents/skills/find-home/prompts/contact/alerts.schema.json'],
+    engineer: ['Stored in chat_alerts; running it again replaces the alerts (the old turn keeps its output in chat_turns.output).'],
+  },
+  'chat.fn.message': {
+    title: 'Write message', short: 'A first message from the alerts you ticked, your usual questions, your pets and your presentation, in the language, tone and length of the controls. Then type changes in the chat box ("shorter", "don\'t ask about parking"): each one is a new version.',
+    config: ['.agents/skills/find-home/prompts/contact/message.md', '.agents/skills/find-home/prompts/contact/refine.md'],
+    engineer: ['Versions in chat_message_versions (only grow).'],
+  },
+  'bubble.chat-conversations': {
+    title: 'Conversations', short: 'Every chat about this listing, newest first. New chat starts again with a new Claude session (the earlier turns are not sent); your overrides stay, since they belong to the listing.',
+    engineer: ['chat_conversations (one session_id each), chat_turns, chat_alerts, chat_message_versions (migration 026_chat.sql).'],
+  },
+  'chat.alerts': {
+    title: 'Alerts', short: 'Ticked alerts become questions in the message. Missing, ambiguous and contradiction alerts start ticked; red flags and answered ones do not. ✎ edits the question: your wording is used. Settled facts (pets allowed, a fixed end date, utilities the ad says are included) are never asked again.',
+    engineer: ['PATCH /api/chat/alerts/{id} {selected, question_edit}; settled facts: chat/context.py settled_facts().'],
+  },
+  'chat.message': {
+    title: 'Message', short: 'The newest version; ◂ ▸ steps through the versions, with the words each one added and removed. [Placeholders] are facts the model did not have: fill them, or add them to your details. Copy, send it yourself, then Mark as sent: the listing\'s status becomes contacted.',
+    engineer: ['POST /api/chat/conversations/{id}/sent → chat_conversations.sent_at, sent_version; status event "message v<n> sent (chat)".'],
+  },
+  'chat.thread': {
+    title: 'Turns', short: 'Every turn of the conversation in order: what you asked, with the settings that changed, then what came back. Each turn shows its cost and links to its agent run; "cache lost" means the model changed, so that turn read the conversation again at full price.',
+    engineer: ['A turn is an agent run of kind chat (Runs → filter chat); runs/<id>/prompt.md holds its prompt, runs/<id>/log.jsonl its output.'],
+  },
+  'chat.panel': {
+    title: 'Controls and resources', short: 'The settings of the next turn, and what a prompt is made of: your details (from contact.yaml, with this listing\'s overrides), your usual questions with the reason each is kept or skipped, the listing as the model sees it, and the template files.',
+    config: ['config/contact.yaml'],
+  },
+  'chat.controls': {
+    title: 'Controls', short: 'Language (the ad\'s by default), a copy in another language, tone (a preset plus your words), length (words, within the site\'s character limit) and model. They start from your defaults and are remembered per conversation in this browser; each turn also stores the settings it used.',
+    config: ['config/contact.yaml → defaults (languages, tones, lengths, model)'],
+    engineer: ['localStorage fh.chat.controls.<conversation id>; chat_turns.controls (the source of truth per turn).'],
+  },
+  'chat.model': {
+    title: 'Model', short: 'The model of the next turn: haiku (cheapest), sonnet, opus. Default per function from your details. Changing it in a conversation loses the prompt cache for that turn: the new model reads the conversation again at full price once.',
+    config: ['config/contact.yaml → defaults.model'],
+  },
+  'chat.session': {
+    title: 'Session and cost', short: 'One Claude session per conversation. Turn 1 sends the listing and your details; later turns resume the session and send only the change, so they read the rest from the prompt cache (it lasts about an hour). Each turn costs what its run reports; the conversation adds them up. There is no cost cap.',
+    engineer: ['chat_conversations.session_id; launcher.start_turn(): --session-id on the first turn, --resume after; one combined --json-schema on every turn so the cache prefix never changes; runs in runs/chat/ (a fixed folder: --resume finds a session by its folder).'],
+  },
+  'chat.resources': {
+    title: 'Your details', short: 'The sections of config/contact.yaml the prompt uses. Editing a card changes it for this listing only (an override, stored in the app); Apply permanently writes it into contact.yaml; Reset goes back to the file. An override that would make contact.yaml invalid is refused.',
+    config: ['config/contact.yaml (personal, gitignored; example: config/contact.example.yaml)'],
+    engineer: ['listing_prompt_overrides (listing, path, value); PUT|DELETE /api/chat/listings/{id}/overrides/{path}; POST …/apply → the config writer (comments kept, validated, hot reload).'],
+  },
+  'chat.questions': {
+    title: 'Usual questions', short: 'Your questions from contact.yaml and what happens to each for this listing: always asked; skipped when the listing already settles it (the pet question when pets are allowed); or asked unless the ad answers it (Find what to ask marks those answered or missing).',
+    config: ['config/contact.yaml → usual_questions (when: always | not_stated | pets_not_confirmed)'],
+  },
+  'chat.context': {
+    title: 'Listing context', short: 'The listing as the model sees it: facts, settled facts, the full description, the attributes, the pet status, the ad status per site, the known issues and the site. Read-only here: change the listing on its own page.',
+    engineer: ['chat/context.py build_pack() and render_pack(): fixed section order, so the same listing gives the same prompt prefix.'],
+  },
+  'chat.prompts': {
+    title: 'Prompts', short: 'The template files every turn uses, in the find-home skill (shared, reviewed in git, no personal data). Open prompt shows the exact text a turn sent: the first turn carries the listing and your details, later turns only the change unless one of them changed.',
+    config: ['.agents/skills/find-home/prompts/contact/ (system.md, alerts.md, message.md, refine.md, *.schema.json)'],
+    engineer: ['chat/prompts.py render(): FULL when the session has not seen the pack or the sections (hashes in chat_turns.seen), else DELTA; chat_turns.prompt holds the text.'],
+  },
 };
 
 /** Look up an entry; unknown ids return null (fh-info then renders nothing). */
