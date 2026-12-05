@@ -13,22 +13,36 @@ statuses:
 terminal_statuses: [rejected, archived, assigned_elsewhere]
 tags:
   positive:
-    great_commute: {label: Great commute}
+    good_commute: {label: Good commute}
+    pets_allowed: {label: Pets allowed}
     cat_friendly: {label: Cat friendly}
     bright: {label: Bright}
-    quiet: {label: Quiet}
     good_layout: {label: Good layout}
     balcony: {label: Balcony}
     green_area: {label: Green area nearby}
     good_value: {label: Good value}
   negative:
     too_far: {label: Too far}
+    bad_commute: {label: Bad commute}             # transit to your points is slow or needs many changes
     no_pets: {label: No pets}
     noisy: {label: Noisy}
     too_small: {label: Too small}
     over_budget: {label: Over budget}
+    bad_value: {label: Bad value}
+    unfurnished: {label: Unfurnished}
+    dangerous_for_cats: {label: Dangerous for cats}   # e.g. a busy road outside, open high windows, no safe balcony
     bad_layout: {label: Bad layout}
     short_contract: {label: Short contract}
-    dark: {label: Dark}
     suspicious: {label: Suspicious / scam risk}
     bad_area: {label: Area not for me}
+# Tags the Feedback card ticks by itself from the listing's facts, before you choose (untick any before Save). One rule
+# per line: the tag, then what to read, either `field` (a listing field: has_balcony, has_elevator, has_sovalkov,
+# furnished, pet_status, contract_type, rooms_rok, size_m2, rent_sek, floor, origin_site, area) or `score` (a score
+# group of profile.yaml such as transport or services, or total, 0..1), and one test: equals, one_of, below, at_least.
+# Quote words such as "yes": unquoted, YAML may read them as true.
+auto_tags:
+  - {tag: balcony, field: has_balcony, equals: true}
+  - {tag: pets_allowed, field: pet_status, equals: "yes"}
+  - {tag: unfurnished, field: furnished, equals: false}
+  # - {tag: good_commute, score: transport, at_least: 0.8}
+  # - {tag: bad_commute, score: transport, below: 0.4}

@@ -39,6 +39,10 @@ export class ApiService {
   feedback(id: string, polarity: 'like' | 'dislike' | 'neutral', tags: string[], note?: string) {
     return this.http.post(`/api/listings/${id}/feedback`, { polarity, tags, note });
   }
+  /** Remove one saved feedback from the listing's history. */
+  deleteFeedback(id: string, feedbackId: string) {
+    return this.http.delete(`/api/listings/${id}/feedback/${feedbackId}`);
+  }
   /** Your own answer on the pet policy (wins over agent, site and rules); 'unknown' clears your answer. */
   setPet(id: string, status: 'yes' | 'no' | 'ask' | 'unknown', note?: string) {
     return this.http.post<{ short_id: string; cleared?: boolean }>(`/api/listings/${id}/pet`, { status, note: note || undefined });

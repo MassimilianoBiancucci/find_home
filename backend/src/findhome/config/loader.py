@@ -191,6 +191,7 @@ def _cross_checks(raw: dict[str, Any], sites: dict[str, Any]) -> list[str]:
         if site.get("role") == "origin" and site.get("status") == "active":
             errors.append(f"sites/{slug}/site.yaml: an origin-only site is never scanned: status must not be active")
     errors += _contact_checks(raw.get("contact") or {}, sites)
+    errors += _auto_tag_checks(raw.get("tags") or {})
     errors += _area_checks(raw)
     return errors
 
@@ -215,6 +216,23 @@ def _contact_checks(contact: dict[str, Any], sites: dict[str, Any]) -> list[str]
     ids = [q.get("id") for q in contact.get("usual_questions") or []]
     for dup in sorted({i for i in ids if ids.count(i) > 1}):
         errors.append(f"contact.yaml: usual_questions: duplicate id '{dup}'")
+    return errors
+
+
+def _auto_tag_checks(tags: dict[str, Any]) -> list[str]:
+    from findhome.domain.feedback_guess import AUTO_FIELDS, AUTO_TESTS
+
+    known = {k for group in (tags.get("tags") or {}).values() for k in (group or {})}
+    errors: list[str] = []
+    for i, r in enumerate(tags.get("auto_tags") or []):
+        where = f"tags.yaml: auto_tags/{i}"
+        if r.get("tag") not in known:
+            errors.append(f"{where}: tag '{r.get('tag')}' is not in tags.positive or tags.negative")
+        if "field" in r and r["field"] not in AUTO_FIELDS:
+            errors.append(f"{where}: field '{r['field']}' is not one of {', '.join(sorted(AUTO_FIELDS))}")
+        tests = [t for t in AUTO_TESTS if t in r]
+        if len(tests) != 1:
+            errors.append(f"{where}: needs exactly one test of {', '.join(AUTO_TESTS)}")
     return errors
 
 

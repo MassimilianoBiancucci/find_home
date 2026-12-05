@@ -76,12 +76,14 @@ def test_history_digest_sections(client, sample_listings):
     items = client.post("/api/ingest/listings", json={"listings": sample_listings}).json()["items"]
     sid = items[2]["short_id"]
     client.post(f"/api/listings/{sid}/status", json={"status": "rejected"})
-    client.post(f"/api/listings/{sid}/feedback", json={"polarity": "dislike", "tags": ["no_pets", "too_small"]})
+    client.post(f"/api/listings/{sid}/feedback", json={"polarity": "dislike", "tags": ["no_pets", "too_small", "bright"]})
     text = client.get("/api/digest/history").text
     for section in ("## Profile", "## Traits from your feedback", "## Pipeline", "## Rejected", "## Seen per site",
                     "## Pet policy to clarify", "## To evaluate"):
         assert section in text
     assert "no_pets×1" in text and sid in text
+    # a tag counts on its own side: a disliked home can still be bright
+    assert "- liked: bright×1" in text and "bright" not in text.split("- disliked:")[1].split("\n")[0]
     assert len(text.encode()) < 8000
 
 

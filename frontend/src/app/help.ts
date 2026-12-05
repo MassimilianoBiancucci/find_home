@@ -101,6 +101,14 @@ export const HELP: Record<string, HelpEntry> = {
     config: ['sites/qasa/extract.js', 'sites/qasa/scanner.py'],
   },
 
+  'listing.feedback': {
+    title: 'Feedback', short: 'What you think of this home: like, dislike or neutral, with any tags from both lists (a home you dislike can still be bright). The history digest counts each tag by its own list, so agents learn your likes and dislikes. The Guess line predicts your feedback from the homes you already judged: your feedback, or else the status (rejected = dislike; shortlisted, contacted, viewing, on hold, applied = like). It compares their score groups, rent, size, rooms, balcony, lift, furnishing and how far apart they are (the most alike count most), and takes the tags from your tagged feedback. Tags marked A are ticked from the listing\'s own facts by the rules in tags.yaml auto_tags (a balcony ticks Balcony, pets allowed ticks Pets allowed); change, add or remove rules there. While the home has no feedback the card is prefilled with the guess and the auto tags; nothing is stored until you press Save.',
+    config: ['config/tags.yaml (tags, auto_tags)', 'backend/src/findhome/domain/feedback_guess.py (the guess)'],
+  },
+  'listing.duplicates': {
+    title: 'Possible duplicates', short: 'Other listings that may be the same home. Ingest joins two ads only when street and number, floor, size and rent band match exactly, and Qasa (with the Blocket ads it carries) hides the house number, so the same flat on Samtrygg or HomeQ can become a second listing. "linked": one ad\'s text holds the other\'s link or id (a landlord\'s Samtrygg link in a Qasa ad), almost certainly the same home. "same facts": found on different sites, same street (same number when both give one), size within 1 m², rent within 3 %, the same rooms and floor when both are known, at most 300 m apart; check it, since a new building can have several identical flats. Nothing is merged: open the other listing to compare.',
+    config: ['backend/src/findhome/domain/duplicates.py (the thresholds)'],
+  },
   'listing.where': {
     title: 'Where', short: 'Where the home is in the analysed area: about half of the 263 zones in view, the home\'s zone filled orange, the pin on the address, your points (config/locations.yaml) in their category colour, everything outside the zones grey. A home outside every zone shows the pin only, in the grey.',
     config: ['config/geo.yaml → zones (findhome geo fetch zones)'],

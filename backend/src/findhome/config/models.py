@@ -185,6 +185,8 @@ class Tags(_Base):
     statuses: dict[str, Any]
     terminal_statuses: list[str] = Field(default_factory=list)
     tags: dict[Literal["positive", "negative"], dict[str, dict[str, Any]]]
+    # rules ticking a tag from a listing field or score group (domain/feedback_guess.auto_tags; checked by the loader)
+    auto_tags: list[dict[str, Any]] = Field(default_factory=list)
 
     def statuses_for(self, kind: str) -> list[str]:
         return list(self.statuses.get("by_kind", {}).get(kind) or self.statuses["default"])

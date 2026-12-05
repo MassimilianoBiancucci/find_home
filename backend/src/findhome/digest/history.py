@@ -61,9 +61,14 @@ async def history_digest(conn, bundle, since: str | None = None, list_limit: int
     out += _area_lines(bundle)
 
     fb = await (await q("SELECT polarity, tags FROM feedback")).fetchall()
+    # a tag counts by its own side (tags.yaml positive / negative): a disliked home can still be bright; a tag from
+    # neither side follows the feedback's polarity
+    pos, neg = set(bundle.tags.tags.get("positive", {})), set(bundle.tags.tags.get("negative", {}))
     liked, disliked = Counter(), Counter()
     for row in fb:
-        (liked if row["polarity"] == "like" else disliked if row["polarity"] == "dislike" else Counter()).update(row["tags"])
+        for t in row["tags"] or []:
+            side = "like" if t in pos else "dislike" if t in neg else row["polarity"]
+            (liked if side == "like" else disliked if side == "dislike" else Counter()).update([t])
     out.append("\n## Traits from your feedback")
     out.append("- liked: " + (", ".join(f"{t}×{n}" for t, n in liked.most_common(8)) or "none yet"))
     out.append("- disliked: " + (", ".join(f"{t}×{n}" for t, n in disliked.most_common(8)) or "none yet"))

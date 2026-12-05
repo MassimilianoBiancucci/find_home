@@ -16,6 +16,16 @@ Check with `git log -p --all -S"<term>"`.
 
 ## Listing data
 
+### The same home on two sites can be two listings
+**Impact: medium.** Ingest merges two ads only when their dedupe key matches exactly
+([`dedupe_key()`](../../backend/src/findhome/domain/normalize.py#L92)). Qasa, and the Blocket Bostad ads it carries,
+hides the house number, so a flat that is also on Samtrygg or HomeQ gets a second listing, with its own score, status
+and feedback. The listing page only flags these as **Possible duplicates**
+([`domain/duplicates.py`](../../backend/src/findhome/domain/duplicates.py)): about 50 pairs, three quarters of them
+found by a Samtrygg link in the Qasa ad's text. Same-facts suspects in a new building can be different, identical flats.
+**Fix direction:** decide how to group a confirmed pair (merge into one listing, or link them and hide one in
+Candidates, with the differences between the ads shown), then apply it at ingest for the link signal.
+
 ### Some Bostadsförmedlingen ads have no public photo
 **Impact: low.** About half the passing Bostadsförmedlingen ads (21 of 44 at gate A) show photo slots with an empty
 `src`, also when logged in: the site publishes no photo. Their `photos_missing` issue is `not_in_source` once the page

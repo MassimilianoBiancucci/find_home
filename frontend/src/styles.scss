@@ -395,6 +395,32 @@ pre.fh-pre {
   border: 1px solid var(--bs-border-color); color: var(--bs-secondary-color);
   &.yes { color: var(--fh-good); border-color: color-mix(in srgb, var(--fh-good) 45%, transparent); background: rgba(31, 157, 85, 0.1); }
   &.no { color: var(--fh-bad); border-color: color-mix(in srgb, var(--fh-bad) 40%, transparent); } }
+// Transport and services beside the total in the folded Score card.
+.fh-score-mini { display: inline-flex; align-items: baseline; gap: 4px; padding: 1px 9px; border-radius: 999px; font-size: 0.72rem;
+  color: var(--bs-secondary-color); border: 1px solid color-mix(in srgb, var(--c, #888) 60%, transparent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--c, #888) 35%, transparent);
+  b { color: var(--c, inherit); font-weight: 700; } }
+// The guess of your feedback, above the Feedback card's choices.
+.fh-guess { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 4px; padding: 6px 10px; border-radius: 10px;
+  border: 1px dashed color-mix(in srgb, var(--fh-violet, #8a5cff) 55%, transparent); background: color-mix(in srgb, var(--fh-violet, #8a5cff) 6%, transparent); }
+.fh-guess-l { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--bs-secondary-color); }
+.fh-auto { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; margin-left: 5px;
+  border-radius: 50%; font-size: 0.58rem; font-weight: 800; line-height: 1; background: rgba(255, 255, 255, .3);
+  box-shadow: 0 0 5px rgba(255, 255, 255, .45); }
+.fh-fb-del { margin-left: 6px; width: 22px; height: 22px; padding: 0; border-radius: 50%; line-height: 1; font-size: .7rem;
+  border: 1px solid color-mix(in srgb, var(--fh-bad) 50%, transparent); background: transparent; color: var(--fh-bad);
+  &:hover { background: var(--fh-bad); color: #fff; box-shadow: 0 0 8px color-mix(in srgb, var(--fh-bad) 60%, transparent); } }
+.fh-fold-tg { margin-top: 8px; font-weight: 600; }
+.fh-guess-why { flex-basis: 100%; font-size: 0.72rem; color: var(--bs-secondary-color); }
+// Suspected duplicates: a glowing badge under the feature chips, and the card at the top of the side column.
+.fh-dup-flag { display: inline-flex; align-items: center; gap: 5px; padding: 2px 12px; border-radius: 999px; font-size: 0.76rem;
+  font-weight: 600; cursor: pointer; color: #fff; border: 1px solid #ff8a3d;
+  background: linear-gradient(135deg, #ff8a3d, #ff4f8b); box-shadow: 0 0 10px rgba(255, 110, 80, 0.55);
+  &:hover { box-shadow: 0 0 16px rgba(255, 110, 80, 0.85); } }
+.fh-dup-card { border-color: color-mix(in srgb, #ff8a3d 55%, var(--bs-border-color)); }
+.fh-dup-row { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: start; padding: 6px 0;
+  & + & { border-top: 1px dashed var(--bs-border-color); } }
+.fh-dup-why { font-size: 0.74rem; color: var(--bs-secondary-color); }
 // The listing's description, folded to a one-line peek until opened.
 .fh-desc-tg { display: flex; align-items: baseline; gap: 6px; width: 100%; margin-top: 10px; padding: 5px 10px; border-radius: 8px;
   border: 1px solid var(--bs-border-color); background: transparent; color: var(--bs-emphasis-color); font-size: .8rem; font-weight: 600;

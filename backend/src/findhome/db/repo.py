@@ -265,6 +265,68 @@ async def close_missing(conn, site: str, present_ids: list[str], status: str, ev
                                  "AND NOT (s.external_id = ANY(%s))", [site, list(present_ids)], status, evidence, actor)
 
 
+# ── suspected duplicates (domain/duplicates.py) ─────────────
+_DUP_COLS = ("l.id, l.short_id, l.title, l.listing_kind, l.address_norm, l.size_m2, l.rent_sek, l.price_sek, "
+             "l.rooms_rok, l.floor, l.lat, l.lon, l.available_from, l.status, l.origin_site, l.description_excerpt, "
+             f"NOT {AD_OPEN_SQL} AS closed")
+
+
+async def suspected_duplicates(conn, listing: dict) -> list[dict]:
+    """Other listings that may be the same home (never merged; see domain/duplicates.py), link signals first."""
+    from findhome.domain import duplicates as dup
+
+    lid, kind = listing["id"], listing["listing_kind"]
+    own = await _fetchall(conn, "SELECT site_slug, external_id FROM listing_sources WHERE listing_id = %s", (lid,))
+    own_ids = {r["external_id"] for r in own if len(r["external_id"] or "") >= dup.MIN_ID_LEN}
+    street, _ = dup.split_street(listing.get("address_norm"))
+    like = (street or "").replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + " %"
+    rows = await _fetchall(conn, f"""
+        SELECT {_DUP_COLS} FROM listings l WHERE l.id <> %s AND l.listing_kind = %s AND (
+             (%s::text IS NOT NULL AND (l.address_norm = %s OR l.address_norm LIKE %s))
+          OR l.description_excerpt ILIKE ANY(%s::text[])
+          OR l.id IN (SELECT listing_id FROM listing_sources WHERE lower(external_id) = ANY(%s::text[])))""",
+        (lid, kind, street, street, like, [f"%{i}%" for i in own_ids],
+         sorted(dup.link_tokens(listing.get("description_excerpt")))))
+    if not rows:
+        return []
+    srcs = await _fetchall(conn, "SELECT listing_id, site_slug, external_id FROM listing_sources "
+                                 "WHERE listing_id = ANY(%s)", ([r["id"] for r in rows],))
+    by_id: dict[Any, list[dict]] = {}
+    for s in srcs:
+        by_id.setdefault(s["listing_id"], []).append(s)
+    a_sites = {r["site_slug"] for r in own}
+    found = []
+    for r in rows:
+        ss = by_id.get(r["id"], [])
+        s = dup.compare(listing, a_sites, own_ids, r, {x["site_slug"] for x in ss}, {x["external_id"] for x in ss})
+        if s:
+            found.append(s)
+    return [{k: s.listing[k] for k in ("short_id", "title", "status", "origin_site", "closed", "rent_sek",
+                                       "size_m2", "available_from")}
+            | {"sites": sorted({x["site_slug"] for x in by_id.get(s.listing["id"], [])}), "signal": s.signal,
+               "reasons": s.reasons, "distance_m": round(s.distance_m) if s.distance_m is not None else None}
+            for s in dup.rank(found)]
+
+
+async def feedback_guess(conn, listing: dict, score: dict | None, config_hash: str) -> dict | None:
+    """Your likely feedback on this home from the homes you judged (domain/feedback_guess.py); None below 3 of them."""
+    from findhome.domain import feedback_guess as fg
+
+    rows = await _fetchall(conn, """
+        SELECT l.id, l.short_id, l.status, l.rent_sek, l.size_m2, l.rooms_rok, l.has_balcony, l.has_elevator,
+               l.furnished, l.lat, l.lon, s.total, s.breakdown, fb.polarity, fb.tags
+        FROM listings l
+        LEFT JOIN scores s ON s.listing_id = l.id AND s.config_hash = %s
+        LEFT JOIN LATERAL (SELECT polarity, tags FROM feedback f WHERE f.listing_id = l.id
+                           ORDER BY f.at DESC LIMIT 1) fb ON true
+        WHERE l.id <> %s AND (l.status = ANY(%s) OR fb.polarity IS NOT NULL)""",
+        (config_hash, listing["id"], sorted(fg.LIKE_STATUSES | fg.DISLIKE_STATUSES)))
+    examples = [{**r, "label": fg.label(r["status"], r["polarity"]), "explicit": r["polarity"] is not None,
+                 "tags": r["tags"] or []} for r in rows]
+    return fg.guess({**listing, "total": (score or {}).get("total"), "breakdown": (score or {}).get("breakdown")},
+                    examples)
+
+
 async def source_status_events(conn, listing_id, limit: int = 20) -> list[dict]:
     return await _fetchall(conn, """SELECT e.at, e.from_status, e.to_status, e.actor, e.evidence, s.site_slug
                                     FROM source_status_events e JOIN listing_sources s ON s.id = e.source_id
@@ -362,8 +424,15 @@ async def commute_for(conn, listing_id, config_hash: str) -> list[dict]:
 
 
 async def feedback_for(conn, listing_id) -> list[dict]:
-    return await _fetchall(conn, "SELECT polarity, tags, note, actor, at FROM feedback WHERE listing_id = %s "
-                                 "ORDER BY at DESC", (listing_id,))
+    return await _fetchall(conn, "SELECT id::text AS id, polarity, tags, note, actor, at FROM feedback "
+                                 "WHERE listing_id = %s ORDER BY at DESC", (listing_id,))
+
+
+async def delete_feedback(conn, short_id: str, feedback_id: str) -> bool:
+    """Remove one saved feedback of this listing (a pet answer it set stays: change it on the Pets card)."""
+    row = await get_listing(conn, short_id)
+    cur = await conn.execute("DELETE FROM feedback WHERE id::text = %s AND listing_id = %s", (feedback_id, row["id"]))
+    return cur.rowcount > 0
 
 
 async def evaluations_for(conn, listing_id, limit: int = 3) -> list[dict]:

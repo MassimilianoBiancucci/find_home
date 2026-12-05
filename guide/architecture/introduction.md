@@ -78,7 +78,15 @@ and listing overrides ([chat.md](chat.md#storage)).
 **Ingest and dedupe.** [`db/repo.py`](../../backend/src/findhome/db/repo.py) `ingest` matches an item first by
 (site, external id), then across sites by the dedupe key from
 [`domain/normalize.py`](../../backend/src/findhome/domain/normalize.py) (normalised street and number, floor,
-rounded size, 500 SEK price band, plus a fuzzy address check). Change detection uses the source's own content
+rounded size, 500 SEK price band; [`_find_duplicate()`](../../backend/src/findhome/db/repo.py#L119) then checks the
+address with a fuzzy ratio among the listings of that key only). A listing whose ad hides the house number (Qasa and
+the Blocket ads it carries) gets another key than the same flat on Samtrygg or HomeQ, so it becomes a second listing.
+Those are never merged, only **suspected**: [`domain/duplicates.py`](../../backend/src/findhome/domain/duplicates.py)
+[`compare()`](../../backend/src/findhome/domain/duplicates.py#L88) flags another listing when one ad's text links to
+the other (its id in a URL, [`link_tokens()`](../../backend/src/findhome/domain/duplicates.py#L38)) or when, on
+different sites, the street (and the number when both give one), size (±1 m²), rent (±3 %), rooms and floor (when
+both are known) match within 300 m; [`suspected_duplicates()`](../../backend/src/findhome/db/repo.py#L274) runs it
+for the listing page. Change detection uses the source's own content
 hash, so two sites listing the same flat do not overwrite each other on every scan. Each listing records its
 `origin_site`, the site it was first published on: an aggregator's `platforms` map turns `attributes.platform`
 into a site slug (Qasa carries HomeQ and Blocket Bostad homes), otherwise the site it was found on. An update
@@ -271,7 +279,8 @@ the status (U / A / S / K) and the evidence; the detail page lets you set your o
 
 **Photos.** [`fh-gallery`](../../frontend/src/app/components/gallery.ts) shows a listing's `photo_urls` and
 `floorplan_urls` (Photos / Floor plans tabs, thumbnails, a full-screen viewer with arrow keys, Esc, swipe and
-double-click for 1:1). It loads the images lazily from the site's own URLs; photos that fail to load are dropped
+a zoom bar at the bottom centre: a slider from 100 to 500 %, − / +, the percentage (back to 100 %), the wheel or a
+trackpad pinch, + / − / 0 and double-click for 250 %; while zoomed, dragging moves the image and swiping is off). It loads the images lazily from the site's own URLs; photos that fail to load are dropped
 from the count, while a plan that fails becomes a link card.
 
 **Floor plans.** Sites link plans as images, as PDFs (often without `.pdf` in the URL) or as interactive viewer
@@ -308,17 +317,32 @@ glowing stem only while a map page is open. Collapsed, box 1 is a rail of the
 same badges.
 
 **House page.** The detail page ([`detail.ts`](../../frontend/src/app/pages/detail.ts)) shows a ⚠ next to the id
-when the listing has issues (the same tape tooltip) and, in its head, **✉ Write to landlord**, which opens the Chat
+when the listing has issues (the same tape tooltip), the status picker (`rejected` first, the status you set most,
+then the lifecycle order of `tags.yaml`) and, in its head, **✉ Write to landlord**, which opens the Chat
 with the listing (the badge shows its newest conversation's version and whether it was sent), loads the listing and its
 house analysis (`GET /api/listings/{id}/location`) side by side. Its main column, top to bottom: the photo band;
 the description card (title, address, the key facts as labelled bubbles coloured like the candidates table, as many per row as fit, each value sized to its tile and its own length so nothing is cut with "…" (`--len` and container units in `.fh-fact-v`), a fixed term's end in orange under the contract type, ✓ / ✕ / ?
-chips for lift, balcony and furnished (~ and the site's words for partly furnished), the ad's text folded to a one-line peek until **Description** is clicked); **Issues** (one row per issue with its class and hint, and **Complete
+chips for lift, balcony and furnished (~ and the site's words for partly furnished), under them a glowing
+**⧉ N suspected duplicates** badge when there are any (it scrolls to the card below), the ad's text folded to a one-line peek until **Description** is clicked); **Issues** (one row per issue with its class and hint, and **Complete
 details**, which runs the details job on this listing only: the agent one for browser sites, the in-app one for
 Bostadsförmedlingen); **Contract and conditions** (contract terms with the ad's wording on hover, requirements,
 what the rent includes, amenities; display-only, never scored, hidden when the ad gives none); **On the map**; **This home** and **Its zone** side by side; the **Commute** table (a manual check, outside the score);
-the latest agent evaluation (pros, cons and questions for the landlord as lists). The side column holds **Where**,
-**Score** (folded to its total until clicked; each group as a bar coloured by its score), **Pets** (your answer as
-chips), **Feedback** (polarity and tags as chips, then the saved feedback), **Routes** (beside the house map), the agent digest (folded, with a copy
+the latest agent evaluation (pros, cons and questions for the landlord as lists). The side column holds, first and only when there are any, **Possible duplicates** (each suspect as a link to its
+listing with its origin site, why it is suspected, `linked` or `same facts`, and `closed` when none of its ads is
+open), then **Where**,
+**Score** (folded to its total, with the transport and services groups beside it as coloured pills, until clicked;
+each group as a bar coloured by its score), **Pets** (folded to the status and who set it, open by itself when the sources disagree; inside, the evidence and your
+answer as chips), **Feedback** (a folded **Guess** line, then
+polarity, the good and the wrong tags as two rows of chips usable with any polarity, then the folded history of
+saved feedback, newest first, each with a ✕ that deletes it (`DELETE /api/listings/{id}/feedback/{feedback_id}`). Each
+Save adds a snapshot and the buttons keep showing the last saved one; tags ticked from the
+listing's facts by `tags.yaml` `auto_tags` are marked with an A; while the home has no feedback the card is prefilled with the
+guess and the auto tags, and only Save stores it. The guess,
+[`feedback_guess.guess()`](../../backend/src/findhome/domain/feedback_guess.py#L75) through
+[`repo.feedback_guess()`](../../backend/src/findhome/db/repo.py#L311), weighs the homes you judged by how alike they
+are (score groups, rent, size, rooms, balcony, lift, furnishing, distance): each is labelled by your latest feedback or
+else its status ([`label()`](../../backend/src/findhome/domain/feedback_guess.py#L24): rejected = dislike, shortlisted
+to applied = like); the tags come from your tagged feedback; below 3 judged homes there is no guess), **Routes** (beside the house map), the agent digest (folded, with a copy
 chip) and **Sources & timeline** (the status changes as a timeline). Every card uses the `.fh-hcard` look; choices are
 bright badges (`.fh-chipf`: outlined until chosen, then filled and glowing) and the main action of a card is a
 glowing pill (`.fh-btn-glow`, the others `.fh-btn-ghost`). Navigation buttons (previous and next home with the

@@ -9,6 +9,7 @@ from findhome.api.state import bundle
 from findhome.core.db import get_conn
 from findhome.db import repo
 from findhome.domain import value_scale as vs
+from findhome.domain.feedback_guess import auto_tags as feedback_auto_tags
 from findhome.domain.models import FeedbackIn, PetIn, StatusChange
 from findhome.geo.store import load_zones, zone_at
 from findhome.rescore import score_quietly
@@ -77,6 +78,9 @@ async def detail(short_id: str, conn=Depends(get_conn)):
         "sources": await repo.listing_sources(conn, L["id"]),
         "events": await repo.status_events(conn, L["id"]),
         "ad_status_events": await repo.source_status_events(conn, L["id"]),
+        "suspected_duplicates": await repo.suspected_duplicates(conn, L),
+        "feedback_guess": await repo.feedback_guess(conn, L, score, b.config_hash),
+        "feedback_auto_tags": feedback_auto_tags(b.tags.auto_tags, L, score),
     }
 
 
@@ -88,6 +92,13 @@ async def set_status(short_id: str, body: StatusChange, conn=Depends(get_conn)):
     if body.status not in allowed:
         raise HTTPException(422, f"status must be one of {allowed}")
     return await repo.set_status(conn, short_id, body.status, body.actor, body.note)
+
+
+@router.delete("/{short_id}/feedback/{feedback_id}")
+async def delete_feedback(short_id: str, feedback_id: str, conn=Depends(get_conn)):
+    if not await repo.delete_feedback(conn, short_id, feedback_id):
+        raise HTTPException(404, f"no feedback {feedback_id} on {short_id}")
+    return {"ok": True}
 
 
 @router.post("/{short_id}/feedback")
