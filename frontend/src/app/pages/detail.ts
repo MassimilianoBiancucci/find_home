@@ -16,7 +16,7 @@ import { HouseTravelStore } from '../house/house-travel.store';
 import { ZoneMinimap } from '../components/zone-minimap';
 import { ValueScaleStore, valueOf } from '../value-scale';
 import { HouseMap } from '../house/house-map';
-import { CommuteRow, ConversationSummary, HouseLocation, Listing, ListingDetail } from '../models';
+import { CommuteRow, ConversationSummary, FeedbackGuess, HouseLocation, Listing, ListingDetail } from '../models';
 import { ApiService, apiError } from '../services/api.service';
 import { CandidateOrderStore } from '../services/candidate-order.store';
 import { SitesStore } from '../services/sites.store';
@@ -49,7 +49,7 @@ import { statusTone } from '../components/status-badge';
       <select class="form-select form-select-sm fh-status-select" title="Status" aria-label="Status" [ngModel]="x.listing.status" (ngModelChange)="setStatus($event)"
         [style.border-color]="statusTone(x.listing.status)" [style.box-shadow]="'0 0 0 3px ' + statusTone(x.listing.status) + '33'"
         [style.color]="statusTone(x.listing.status)">
-        @for (s of tags.statuses(); track s) { <option [value]="s" [style.color]="statusTone(s)">{{ tags.statusLabel(s) }}</option> }
+        @for (s of tags.pickerStatuses(); track s) { <option [value]="s" [style.color]="statusTone(s)">{{ tags.statusLabel(s) }}</option> }
       </select>
       @if (x.listing.canonical_url) { <a class="fh-btn-glow" [href]="x.listing.canonical_url" target="_blank" rel="noopener">Open on site ↗</a> }
       <a class="fh-btn-ghost" [routerLink]="['/chat', shortId()]" [queryParams]="{ start: 'alerts' }"
@@ -98,6 +98,13 @@ import { statusTone } from '../components/status-badge';
               <span class="fh-feat" [class.yes]="f.v === true" [class.no]="f.v === false">{{ f.mark ?? (f.v === true ? '✓' : f.v === false ? '✕' : '?') }} {{ f.label }}</span>
             }
           </div>
+          @if (x.suspected_duplicates?.length; as n) {
+            <div class="fh-feats">
+              <button type="button" class="fh-dup-flag" (click)="showDuplicates()"
+                title="Other listings that may be the same home, found on another site: see Possible duplicates">
+                ⧉ {{ n }} suspected duplicate{{ n === 1 ? '' : 's' }}</button>
+            </div>
+          }
           @if (L.description_excerpt) {
             <button type="button" class="fh-desc-tg" [attr.aria-expanded]="descOpen()" (click)="descOpen.set(!descOpen())"
               [title]="descOpen() ? 'Fold the description away' : 'Show the description from the ad'">
@@ -206,6 +213,27 @@ import { statusTone } from '../components/status-badge';
       </div>
 
       <div class="col-lg-5">
+        @if (x.suspected_duplicates?.length) {
+          <section class="fh-hcard fh-dup-card" id="fh-duplicates">
+            <header><h2>Possible duplicates</h2><span class="fh-hsub">{{ x.suspected_duplicates!.length }}</span><fh-info id="listing.duplicates" /></header>
+            @for (d of x.suspected_duplicates!; track d.short_id) {
+              <div class="fh-dup-row">
+                @if (d.origin_site) { <fh-site-logo [slug]="d.origin_site" /> }
+                <div class="min-w-0">
+                  <div class="text-truncate"><a class="fh-mono fw-semibold" [routerLink]="['/candidates', d.short_id]">{{ d.short_id }}</a>
+                    <span class="ms-1">{{ d.title }}</span></div>
+                  <div class="fh-dup-why">{{ d.reasons.join(' · ') }}</div>
+                </div>
+                <div class="d-flex flex-column align-items-end gap-1">
+                  <span class="fh-chipf sel" [class.t-contract]="d.signal === 'fields'"
+                    [title]="d.signal === 'link' ? 'One ad’s text links to the other' : 'Different sites, same street, size and rent'">
+                    {{ d.signal === 'link' ? 'linked' : 'same facts' }}</span>
+                  @if (d.closed) { <span class="fh-chipf" title="None of its ads is open any more">closed</span> }
+                </div>
+              </div>
+            }
+          </section>
+        }
         <div class="fh-hcard">
           <header><h2>Where</h2><span class="fh-hsub">{{ x.listing.area }}</span><fh-info id="listing.where" /></header>
           <fh-zone-minimap [lat]="x.listing.lat" [lon]="x.listing.lon" [zoneId]="x.listing.zone_id" [zoneName]="x.listing.zone_name" [height]="260"
@@ -214,6 +242,12 @@ import { statusTone } from '../components/status-badge';
         <section class="fh-hcard" [class.collapsed]="!scoreOpen()">
           <header><h2><button type="button" class="fh-hcard-tg" [attr.aria-expanded]="scoreOpen()" (click)="scoreOpen.set(!scoreOpen())">Score</button></h2>
             <fh-score-tip [total]="x.score?.total" [breakdown]="x.score?.breakdown" [rejected]="x.score?.rejected_by" />
+            @if (!scoreOpen()) {
+              @for (g of headline(); track g.name) {
+                <span class="fh-score-mini" [style.--c]="color(g.score)" [title]="g.name + ' score, weight ×' + g.weight + (g.estimated ? ' (partly estimated)' : '')">
+                  {{ g.name }} <b>{{ score(g.score) }}</b></span>
+              }
+            }
             <fh-info id="score.total" />
           </header>
           @if (scoreOpen()) {
@@ -233,11 +267,14 @@ import { statusTone } from '../components/status-badge';
           }
         </section>
 
-        <section class="fh-hcard" [class.fh-hcard-main]="x.listing.pet_status === 'conflict'">
-          <header><h2>Pets</h2>
+        @let petsOpen = petOpen() || x.listing.pet_status === 'conflict';
+        <section class="fh-hcard" [class.fh-hcard-main]="x.listing.pet_status === 'conflict'" [class.collapsed]="!petsOpen">
+          <header><h2><button type="button" class="fh-hcard-tg" [attr.aria-expanded]="petsOpen" (click)="petOpen.set(!petOpen())"
+            title="Your answer, the evidence and a note">Pets</button></h2>
             <fh-pet-badge [status]="x.listing.pet_status" [source]="x.listing.pet_source" [evidence]="x.listing.pet_evidence" />
             <span class="fh-hsub">{{ x.listing.pet_source ? 'set by ' + petSource(x.listing.pet_source) : 'nobody has decided yet' }}</span>
           </header>
+          @if (petsOpen) {
           @if (x.listing.pet_status === 'conflict') {
             <div class="small text-warning-emphasis mb-2">The sources disagree: your answer settles it.</div>
           }
@@ -254,34 +291,71 @@ import { statusTone } from '../components/status-badge';
             }
           </div>
           <input class="form-control form-control-sm mt-2" placeholder="note, e.g. what the landlord said (optional)" [(ngModel)]="petNote" title="Saved with the answer you click" />
+          }
         </section>
 
         <section class="fh-hcard fh-hcard-main">
-          <header><h2>Feedback</h2><span class="fh-hsub">{{ x.feedback.length ? x.feedback.length + ' saved' : 'tell the search what you think' }}</span></header>
-          <div class="fh-chips">
+          <header><h2>Feedback</h2><span class="fh-hsub">{{ guessed ? 'prefilled with the guess: Save to keep it' : x.feedback.length ? 'your last saved feedback' : 'tell the search what you think' }}</span>
+            <fh-info id="listing.feedback" /></header>
+          @if (x.feedback_guess; as g) {
+            <button type="button" class="fh-desc-tg fh-fold-tg" [attr.aria-expanded]="guessOpen()" (click)="guessOpen.set(!guessOpen())"
+              title="Your likely feedback, from the homes you judged">
+              <i aria-hidden="true">{{ guessOpen() ? '▾' : '▸' }}</i> Guess
+              <span class="fh-desc-peek">{{ g.polarity }} {{ pctOf(g.polarity === 'like' ? g.p_like : 1 - g.p_like) }} %@for (t of g.tags; track t.key) { · {{ tags.label(t.key) }} }</span></button>
+            @if (guessOpen()) {
+              <div class="fh-guess">
+                <span [class]="'fh-chipf sel ' + polarityTone(g.polarity)" [title]="'Chance of a like: ' + pctOf(g.p_like) + ' %'">
+                  <i class="fh-chipf-dot"></i>{{ g.polarity }} {{ pctOf(g.polarity === 'like' ? g.p_like : 1 - g.p_like) }} %</span>
+                @for (t of g.tags; track t.key) {
+                  <span class="fh-chipf" [class.t-no]="tags.isNegative(t.key)" [class.t-violet]="!tags.isNegative(t.key)"
+                    [title]="pctOf(t.p) + ' % of the similar homes you tagged'">{{ tags.label(t.key) }}</span>
+                }
+                @if (!guessed) { <button type="button" class="fh-chipf" (click)="useGuess(g)" title="Fill the card with the guess and the auto tags">use</button> }
+                <div class="fh-guess-why">from the {{ g.n }} homes you judged · most alike:
+                  @for (n of g.neighbours; track n.short_id; let last = $last) {
+                    <a [routerLink]="['/candidates', n.short_id]" class="fh-mono">{{ n.short_id }}</a> ({{ n.label }}){{ last ? '' : ', ' }}
+                  }
+                </div>
+              </div>
+            }
+          }
+          <div class="fh-chips mt-2">
             @for (p of polarities; track p) {
-              <button type="button" [class]="'fh-chipf ' + polarityTone(p)" [class.sel]="polarity === p" [attr.aria-pressed]="polarity === p" (click)="polarity = p">
+              <button type="button" [class]="'fh-chipf ' + polarityTone(p)" [class.sel]="polarity === p" [attr.aria-pressed]="polarity === p" (click)="polarity = p; guessed = false">
                 <i class="fh-chipf-dot"></i>{{ p }}</button>
             }
           </div>
-          <div class="fh-hlabel">{{ polarity === 'dislike' ? 'What is wrong' : 'What is good' }}</div>
+          <div class="fh-hlabel">What is good</div>
           <div class="fh-chips mt-0">
-            @for (t of (polarity === 'dislike' ? tags.negative() : tags.positive()); track t.key) {
-              <button type="button" [class]="'fh-chipf ' + (polarity === 'dislike' ? 't-no' : 't-violet')" [class.sel]="picked.has(t.key)"
-                [attr.aria-pressed]="picked.has(t.key)" (click)="toggle(t.key)">{{ t.label }}</button>
+            @for (t of tags.positive(); track t.key) {
+              <button type="button" class="fh-chipf t-violet" [class.sel]="picked.has(t.key)" [attr.aria-pressed]="picked.has(t.key)" (click)="toggle(t.key)"
+                [title]="auto.has(t.key) ? 'Ticked from the listing’s facts (tags.yaml auto_tags)' : ''">{{ t.label }}@if (auto.has(t.key)) { <small class="fh-auto">A</small> }</button>
+            }
+          </div>
+          <div class="fh-hlabel">What is wrong</div>
+          <div class="fh-chips mt-0">
+            @for (t of tags.negative(); track t.key) {
+              <button type="button" class="fh-chipf t-no" [class.sel]="picked.has(t.key)" [attr.aria-pressed]="picked.has(t.key)" (click)="toggle(t.key)"
+                [title]="auto.has(t.key) ? 'Ticked from the listing’s facts (tags.yaml auto_tags)' : ''">{{ t.label }}@if (auto.has(t.key)) { <small class="fh-auto">A</small> }</button>
             }
           </div>
           <textarea class="form-control form-control-sm mt-2" rows="2" placeholder="note (optional)" [(ngModel)]="note"></textarea>
           <div class="d-flex mt-2"><button type="button" class="fh-btn-glow ms-auto" (click)="sendFeedback()">Save feedback</button></div>
           @if (x.feedback.length) {
-            <div class="fh-hlabel">Saved</div>
+            <button type="button" class="fh-desc-tg fh-fold-tg" [attr.aria-expanded]="historyOpen()" (click)="historyOpen.set(!historyOpen())"
+              title="Every feedback you saved on this home, newest first">
+              <i aria-hidden="true">{{ historyOpen() ? '▾' : '▸' }}</i> Saved {{ x.feedback.length }}
+              <span class="fh-desc-peek">last: {{ x.feedback[0].polarity }}, {{ x.feedback[0].at | date: 'd MMM HH:mm' }}</span></button>
+            @if (historyOpen()) {
             @for (f of x.feedback; track f.at) {
               <div class="fh-fb-row">
                 <span [class]="'fh-chipf sel ' + polarityTone(f.polarity)"><i class="fh-chipf-dot"></i>{{ f.polarity }}</span>
-                @for (t of f.tags; track t) { <span class="fh-chipf" [class.t-no]="f.polarity === 'dislike'">{{ t }}</span> }
+                @for (t of f.tags; track t) { <span class="fh-chipf" [class.t-no]="tags.isNegative(t)" [class.t-violet]="!tags.isNegative(t)">{{ tags.label(t) }}</span> }
                 @if (f.note) { <span>{{ f.note }}</span> }
                 <span class="fh-fb-at">{{ f.at | date: 'short' }}</span>
+                @if (f.id) { <button type="button" class="fh-fb-del" (click)="deleteFeedback(f)" title="Delete this feedback from the history" aria-label="Delete this feedback">✕</button> }
               </div>
+            }
             }
           }
         </section>
@@ -421,10 +495,22 @@ export class DetailPage {
   protected polarities = ['like', 'dislike', 'neutral'] as const;
   protected polarity: 'like' | 'dislike' | 'neutral' = 'like';
   protected picked = new Set<string>();
+  /** The card holds the guess, untouched since. */
+  protected guessed = false;
+  /** The Guess line and the saved history, folded until clicked. */
+  protected guessOpen = signal(false);
+  /** The Pets card, folded to its status and source (open by itself when the sources disagree). */
+  protected petOpen = signal(false);
+  protected historyOpen = signal(false);
+  /** Tags ticked from the listing's facts (tags.yaml auto_tags), marked "auto" on their chip. */
+  protected auto = new Set<string>();
+  private prefilledFor: string | null = null;
   protected note = '';
   protected kr = fmtKr; protected num = fmtNum; protected score = fmtScore; protected pet = petClass; protected color = scoreColor;
   protected breakdown = computed(() =>
     Object.entries(this.d()?.score?.breakdown ?? {}).map(([name, v]) => ({ name, ...v })));
+  /** Transport and services next to the total while the Score card is folded. */
+  protected headline = computed(() => this.breakdown().filter((g) => (g.name === 'transport' || g.name === 'services') && g.score != null));
 
   constructor() {
     // only the id drives a reload: load() reads other signals (loc), which must not re-trigger this effect
@@ -436,7 +522,7 @@ export class DetailPage {
   load(id: string): void {
     this.order.ensure(id);
     this.commuteAsk.set(null);
-    this.api.listing(id).subscribe({ next: (x) => { this.d.set(x); this.error.set(''); }, error: (e) => this.error.set(apiError(e)) });
+    this.api.listing(id).subscribe({ next: (x) => { this.prefill(x); this.d.set(x); this.error.set(''); }, error: (e) => this.error.set(apiError(e)) });
     this.api.chatConversations(id).subscribe({ next: (r) => this.chat.set(r.items[0] ?? null), error: () => this.chat.set(null) });
     if (this.loc()?.listing.short_id !== id) { this.loc.set(null); this.locError.set(''); }
     this.api.listingLocation(id).subscribe({ next: (l) => this.loc.set(l), error: (e) => this.locError.set(apiError(e)) });
@@ -448,6 +534,10 @@ export class DetailPage {
   planMeta(l: Listing): FloorPlanMeta[] { const v = l.attributes?.['floorplans']; return Array.isArray(v) ? (v as FloorPlanMeta[]) : []; }
   protected perM2 = (l: Listing) => valueOf(l, 'rent_per_m2');
   /** Yes / no / unknown features, shown as ✓ / ✕ / ? chips; furnishing in between ("Delvis möblerad") as ~. */
+  /** Scroll to the Possible duplicates card at the top of the side column. */
+  protected showDuplicates(): void {
+    document.getElementById('fh-duplicates')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
   protected features(l: Listing): { label: string; v: boolean | null; mark?: string }[] {
     const raw = l.attributes?.['furnishing_raw'];
     const furn = l.furnished == null && raw ? { label: String(raw).toLowerCase(), v: null, mark: '~' }
@@ -466,7 +556,27 @@ export class DetailPage {
   }
   min(v: number | null): string { return v == null ? '–' : `${Math.round(v)}′`; }
   spread(c: CommuteRow): boolean { return (c.spread_min ?? 0) > 10; }
-  toggle(k: string): void { this.picked.has(k) ? this.picked.delete(k) : this.picked.add(k); }
+  toggle(k: string): void { this.picked.has(k) ? this.picked.delete(k) : this.picked.add(k); this.guessed = false; }
+  /** The Feedback card shows your last saved feedback, or else the guess and the auto tags; only Save stores it
+   *  (each Save adds a snapshot to the history). */
+  private prefill(x: ListingDetail): void {
+    if (this.prefilledFor === x.listing.short_id) return;       // a reload of the same home keeps what you are editing
+    this.prefilledFor = x.listing.short_id;
+    this.polarity = 'like';
+    this.picked = new Set();
+    this.guessed = false;
+    this.auto = new Set(x.feedback_auto_tags ?? []);
+    const last = x.feedback[0];                                 // newest first: the buttons show what you saved last
+    if (last) { this.polarity = last.polarity; this.picked = new Set(last.tags); }
+    else if (x.feedback_guess || this.auto.size) this.useGuess(x.feedback_guess ?? null);
+  }
+  /** Fill the card: the guess's polarity and tags, plus the tags ticked from the listing's facts. */
+  protected useGuess(g: FeedbackGuess | null): void {
+    if (g) this.polarity = g.polarity;
+    this.picked = new Set([...(g?.tags.map((t) => t.key) ?? []), ...this.auto]);
+    this.guessed = true;
+  }
+  protected pctOf = (p: number) => Math.round(p * 100);
 
   setStatus(status: string): void {
     this.api.setStatus(this.shortId(), status).subscribe({
@@ -474,9 +584,17 @@ export class DetailPage {
       error: (e) => this.error.set(apiError(e)),
     });
   }
+  /** Delete one saved feedback; the buttons then show the newest one left (or the guess). */
+  protected deleteFeedback(f: { id?: string; polarity: string; at: string }): void {
+    if (!f.id || !confirm(`Delete the ${f.polarity} feedback of ${new Date(f.at).toLocaleString()}?`)) return;
+    this.api.deleteFeedback(this.shortId(), f.id).subscribe({
+      next: () => { this.prefilledFor = null; this.info.set('Feedback deleted'); this.load(this.shortId()); },
+      error: (e) => this.error.set(apiError(e)),
+    });
+  }
   sendFeedback(): void {
     this.api.feedback(this.shortId(), this.polarity, [...this.picked], this.note || undefined).subscribe({
-      next: () => { this.picked.clear(); this.note = ''; this.info.set('Feedback saved'); this.load(this.shortId()); },
+      next: () => { this.note = ''; this.prefilledFor = null; this.info.set('Feedback saved'); this.load(this.shortId()); },
       error: (e) => this.error.set(apiError(e)),
     });
   }

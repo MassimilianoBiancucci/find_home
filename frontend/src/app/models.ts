@@ -88,7 +88,7 @@ export interface CommuteRow {
   samples: { slot: string; minutes: number | null; depart?: string | null; arrive?: string | null; estimate?: boolean }[];
 }
 
-export interface Feedback { polarity: 'like' | 'dislike' | 'neutral'; tags: string[]; note?: string | null; actor: string; at: string; }
+export interface Feedback { id?: string; polarity: 'like' | 'dislike' | 'neutral'; tags: string[]; note?: string | null; actor: string; at: string; }
 export interface Evaluation { summary: string; pros: string[]; cons: string[]; questions_for_landlord: string[]; extracted: Record<string, unknown>; at: string; }
 export type AdStatus = 'open' | 'applications_closed' | 'rented' | 'removed' | 'not_found' | 'unknown';
 export interface Source {
@@ -99,6 +99,13 @@ export interface Source {
 /** A change of an ad's status on one site (scan, status job or you). */
 export interface AdStatusEvent { at: string; from_status?: AdStatus | null; to_status: AdStatus; actor: string; evidence?: Record<string, unknown> | null; site_slug: string; }
 export interface StatusEvent { from_status?: string | null; to_status: string; actor: string; note?: string | null; at: string; }
+/** Another listing that may be the same home (backend domain/duplicates.py): never merged, only shown. */
+export interface SuspectedDuplicate {
+  short_id: string; title: string; status: string; origin_site: string | null; closed: boolean; sites: string[];
+  rent_sek: number | null; size_m2: number | null; available_from: string | null;
+  /** link: one ad's text links to the other; fields: different sites, same street, size, rent (and floor, rooms). */
+  signal: 'link' | 'fields'; reasons: string[]; distance_m: number | null;
+}
 
 export interface ListingDetail {
   listing: Listing;
@@ -112,6 +119,15 @@ export interface ListingDetail {
   ad_status_events?: AdStatusEvent[];
   /** What the listing is missing, with the class and a hint (backend domain/issues.py). */
   issues?: { code: string; label: string; cls: 'not_in_source' | 'check_extraction' | 'attention'; hint: string; detail?: string }[];
+  suspected_duplicates?: SuspectedDuplicate[];
+  /** Your likely feedback, from the homes you judged (backend domain/feedback_guess.py); null below 3 of them. */
+  feedback_guess?: FeedbackGuess | null;
+  /** Tags ticked from the listing's facts by tags.yaml auto_tags (balcony from has_balcony, …). */
+  feedback_auto_tags?: string[];
+}
+export interface FeedbackGuess {
+  polarity: 'like' | 'dislike'; p_like: number; n: number; weight: number;
+  tags: { key: string; p: number }[]; neighbours: { short_id: string; label: 'like' | 'dislike'; similarity: number }[];
 }
 
 export type SiteStatus = 'unverified' | 'active' | 'broken' | 'disabled';

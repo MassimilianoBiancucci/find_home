@@ -93,8 +93,19 @@ interface PlanCard { label: string; sub: string; }
         @if (link()) { <a [href]="link()" target="_blank" rel="noopener">Open on site ↗</a> }
         <button type="button" class="btn-close btn-close-white ms-auto" aria-label="Close" (click)="closeViewer()"></button>
       </div>
-      <div class="fh-gal-vimg" [class.actual]="actual()" (click)="$event.stopPropagation()" (dblclick)="actual.set(!actual())">
-        <img [src]="src(vlist()[viewer()!.i])" decoding="async" alt="" />
+      <div class="fh-gal-vimg" [class.zoomed]="zoom() > 1" [class.panning]="panning()" (click)="$event.stopPropagation()"
+        (dblclick)="toggleZoom()" (wheel)="wheel($event)" (pointerdown)="panStart($event)" (pointermove)="panMove($event)"
+        (pointerup)="panEnd($event)" (pointercancel)="panEnd($event)">
+        <img [src]="src(vlist()[viewer()!.i])" decoding="async" alt="" draggable="false"
+          [style.transform]="'translate(' + pan().x + 'px, ' + pan().y + 'px) scale(' + zoom() + ')'" />
+      </div>
+      <div class="fh-gal-zoom" (click)="$event.stopPropagation()" (pointerdown)="$event.stopPropagation()"
+        (pointerup)="$event.stopPropagation()">
+        <button type="button" aria-label="Zoom out" (click)="zoomBy(-0.25)">−</button>
+        <input type="range" [min]="1" [max]="maxZoom" step="0.05" [value]="zoom()" aria-label="Zoom"
+          (input)="setZoom(+$any($event.target).value)" />
+        <button type="button" aria-label="Zoom in" (click)="zoomBy(0.25)">+</button>
+        <button type="button" class="pct" title="Back to 100 % (0)" (click)="setZoom(1)">{{ pct() }} %</button>
       </div>
       @if (vlist().length > 1) {
         <button type="button" class="fh-gal-vnav prev" aria-label="Previous" (click)="$event.stopPropagation(); vstep(-1)">‹</button>
@@ -153,9 +164,18 @@ interface PlanCard { label: string; sub: string; }
     .fh-gal-vbar { display: flex; align-items: center; gap: 16px; padding: 10px 16px; color: #ddd; font-size: .86rem; }
     .fh-gal-vbar a { color: #c9a8ff; }
     .fh-gal-vimg { flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 0 56px 24px; }
-    .fh-gal-vimg img { max-width: 100%; max-height: 100%; object-fit: contain; cursor: zoom-in; }
-    .fh-gal-vimg.actual { overflow: auto; align-items: flex-start; justify-content: flex-start; }
-    .fh-gal-vimg.actual img { max-width: none; max-height: none; cursor: zoom-out; }
+    .fh-gal-vimg img { max-width: 100%; max-height: 100%; object-fit: contain; cursor: zoom-in; transform-origin: center;
+      transition: transform .08s ease-out; user-select: none; -webkit-user-drag: none; }
+    .fh-gal-vimg.zoomed { touch-action: none; }
+    .fh-gal-vimg.zoomed img { cursor: grab; }
+    .fh-gal-vimg.panning img { cursor: grabbing; transition: none; }
+    .fh-gal-zoom { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px;
+      padding: 5px 12px; border-radius: 999px; background: rgba(30,30,38,.85); border: 1px solid rgba(201,168,255,.6);
+      box-shadow: 0 0 14px rgba(160,110,255,.45); color: #eee; z-index: 2; }
+    .fh-gal-zoom button { width: 28px; height: 28px; border-radius: 50%; border: 1px solid rgba(255,255,255,.3); background: rgba(60,60,72,.8);
+      color: #fff; line-height: 1; font-size: 1rem; padding: 0; }
+    .fh-gal-zoom button.pct { width: auto; min-width: 58px; padding: 0 10px; border-radius: 999px; font-size: .78rem; font-weight: 600; }
+    .fh-gal-zoom input[type=range] { width: min(260px, 40vw); accent-color: #c9a8ff; }
     .fh-gal-vnav { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: 50%;
       border: 1px solid rgba(255,255,255,.3); background: rgba(40,40,48,.7); color: #fff; font-size: 1.6rem; line-height: 1; }
     .fh-gal-vnav.prev { left: 12px; } .fh-gal-vnav.next { right: 12px; }
@@ -184,7 +204,13 @@ export class GalleryComponent {
   protected tab = signal<Tab>('photos');
   protected index = signal(0);
   protected viewer = signal<{ tab: Tab; i: number } | null>(null);
-  protected actual = signal(false);
+  /** The viewer's zoom (1 = the image fitted to the screen) and the image's offset while zoomed, in px. */
+  protected zoom = signal(1);
+  protected pan = signal({ x: 0, y: 0 });
+  protected readonly maxZoom = 5;
+  protected pct = computed(() => Math.round(this.zoom() * 100));
+  protected panning = signal(false);
+  private drag: { x: number; y: number; px: number; py: number } | null = null;
   private failed = signal<Set<string>>(new Set());
   /** Plan images that failed to load: shown as their link card, since the link may still open in a new tab. */
   private planFailed = signal<Set<string>>(new Set());
@@ -236,7 +262,7 @@ export class GalleryComponent {
   openViewer(tab: Tab, i: number): void {
     const u = this.shown(tab)[i];
     if (this.card(u)) { window.open(u, '_blank', 'noopener'); return; }
-    this.actual.set(false);
+    this.setZoom(1);
     this.viewer.set({ tab, i });
   }
   protected closeViewer(): void { this.viewer.set(null); }
@@ -244,7 +270,7 @@ export class GalleryComponent {
   protected backdrop(): void { if (this.swiped) this.swiped = false; else this.closeViewer(); }
   protected vstep(d: number): void {
     const v = this.viewer(), n = this.vlist().length;
-    if (v && n) { this.actual.set(false); this.viewer.set({ ...v, i: (v.i + d + n) % n }); }
+    if (v && n) { this.setZoom(1); this.viewer.set({ ...v, i: (v.i + d + n) % n }); }
   }
   protected swipeStart(e: PointerEvent): void { this.x0 = e.clientX; }
   protected swipeEnd(e: PointerEvent): void {
@@ -252,7 +278,46 @@ export class GalleryComponent {
     const dx = e.clientX - this.x0;
     this.x0 = null;
     this.swiped = Math.abs(dx) > 50;
-    if (this.swiped && !this.actual()) this.vstep(dx < 0 ? 1 : -1);
+    if (this.swiped && this.zoom() <= 1) this.vstep(dx < 0 ? 1 : -1);
+  }
+
+  /** Zoom between 100 % and maxZoom; back at 100 % the image is centred again. */
+  protected setZoom(z: number): void {
+    const v = Math.min(this.maxZoom, Math.max(1, Math.round(z * 100) / 100));
+    this.zoom.set(v);
+    this.pan.set(v === 1 ? { x: 0, y: 0 } : this.clamp(this.pan(), v));
+  }
+  protected zoomBy(d: number): void { this.setZoom(this.zoom() + d); }
+  protected toggleZoom(): void { this.setZoom(this.zoom() > 1 ? 1 : 2.5); }
+  /** Mouse wheel and trackpad pinch zoom the image. */
+  protected wheel(e: WheelEvent): void {
+    e.preventDefault();
+    this.setZoom(this.zoom() * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)));
+  }
+  /** While zoomed, dragging moves the image (and does not swipe to the next one). */
+  protected panStart(e: PointerEvent): void {
+    if (this.zoom() <= 1) return;
+    e.stopPropagation();
+    this.drag = { x: e.clientX, y: e.clientY, px: this.pan().x, py: this.pan().y };
+    this.panning.set(true);
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+  }
+  protected panMove(e: PointerEvent): void {
+    if (!this.drag) return;
+    this.pan.set(this.clamp({ x: this.drag.px + e.clientX - this.drag.x, y: this.drag.py + e.clientY - this.drag.y }, this.zoom()));
+  }
+  protected panEnd(e: PointerEvent): void {
+    if (!this.drag) return;
+    e.stopPropagation();
+    this.drag = null;
+    this.panning.set(false);
+  }
+  /** Keep the zoomed image covering its box: the offset is at most half of what the zoom adds on each side. */
+  private clamp(p: { x: number; y: number }, z: number): { x: number; y: number } {
+    const img = document.querySelector<HTMLImageElement>('.fh-gal-vimg img');
+    const w = img?.offsetWidth ?? 0, h = img?.offsetHeight ?? 0;
+    const mx = ((z - 1) * w) / 2, my = ((z - 1) * h) / 2;
+    return { x: Math.max(-mx, Math.min(mx, p.x)), y: Math.max(-my, Math.min(my, p.y)) };
   }
 
   @HostListener('document:keydown', ['$event'])
@@ -261,6 +326,9 @@ export class GalleryComponent {
     if (e.key === 'Escape') this.closeViewer();
     else if (e.key === 'ArrowRight') this.vstep(1);
     else if (e.key === 'ArrowLeft') this.vstep(-1);
+    else if (e.key === '+' || e.key === '=') this.zoomBy(0.25);
+    else if (e.key === '-') this.zoomBy(-0.25);
+    else if (e.key === '0') this.setZoom(1);
     else return;
     e.preventDefault();
     e.stopPropagation();

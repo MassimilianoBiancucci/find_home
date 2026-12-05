@@ -103,4 +103,27 @@ describe('fh-gallery', () => {
     expect(el.querySelectorAll('.fh-gal-strip .fh-gal-thumb').length).toBe(3);
     expect(el.querySelector('.fh-gal-more')?.textContent).toContain('+1');
   });
+
+  it('zooms with the slider and the keys, pans only while zoomed, and resets on the next image', () => {
+    const f = make({ photos });
+    ((f.nativeElement as HTMLElement).querySelector('.fh-gal-main img') as HTMLImageElement).click();
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    const img = () => el.querySelector('.fh-gal-vimg img') as HTMLImageElement;
+    const slider = el.querySelector('.fh-gal-zoom input[type=range]') as HTMLInputElement;
+    expect(slider).toBeTruthy();
+    slider.value = '2';
+    slider.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    expect(img().style.transform).toContain('scale(2)');
+    expect(el.querySelector('.fh-gal-zoom .pct')?.textContent).toContain('200');
+    key('+');
+    f.detectChanges();
+    expect(img().style.transform).toContain('scale(2.25)');
+    key('ArrowRight');                                             // the next image starts at 100 %
+    f.detectChanges();
+    expect(img().style.transform).toContain('scale(1)');
+    key('0');
+    key('Escape');
+  });
 });

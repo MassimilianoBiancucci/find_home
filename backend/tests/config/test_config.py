@@ -182,3 +182,16 @@ def test_contact_cross_checks_and_hash(tmp_repo):
     write_text("contact", text.replace("first_name: Alex", "first_name: Robin", 1), cfg, tmp_repo / "sites")
     after = load_all(cfg, tmp_repo / "sites")
     assert after.contact.me.first_name == "Robin" and after.config_hash == before   # not a scoring file
+
+
+def test_auto_tag_rules_are_checked(tmp_repo):
+    cfg = tmp_repo / "config"
+    text = (cfg / "tags.yaml").read_text()
+    bad = text.replace("  - {tag: balcony, field: has_balcony, equals: true}",
+                       "  - {tag: sunny, field: has_balcony, equals: true}\n"
+                       "  - {tag: balcony, field: wallpaper, equals: true}\n"
+                       "  - {tag: balcony, field: has_balcony, equals: true, below: 2}", 1)
+    with pytest.raises(ConfigError) as exc:
+        write_text("tags", bad, cfg, tmp_repo / "sites")
+    msg = str(exc.value)
+    assert "tag 'sunny' is not in" in msg and "field 'wallpaper'" in msg and "exactly one test" in msg

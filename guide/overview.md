@@ -42,7 +42,7 @@ an OSM-based vector map style.
 |---|---|
 | [`backend/src/findhome/api/`](../backend/src/findhome/api/main.py) | FastAPI app and routers (`/health`, `/api/...`) |
 | [`backend/src/findhome/config/`](../backend/src/findhome/config/loader.py) | YAML loading, schema validation, cross-file checks, config hash, comment-preserving writer, hot reload |
-| [`backend/src/findhome/domain/`](../backend/src/findhome/domain/models.py) | API contract models, normalisation and dedupe keys, commute matrix, scoring |
+| [`backend/src/findhome/domain/`](../backend/src/findhome/domain/models.py) | API contract models, normalisation and dedupe keys, suspected duplicates, the feedback guess, commute matrix, scoring |
 | [`backend/src/findhome/providers/`](../backend/src/findhome/providers/registry.py) | routing, geocoding and POI adapters and their registry |
 | [`backend/src/findhome/geo/`](../backend/src/findhome/geo/area.py) | zones, the search area function, geodata builders (`data/geo/`, gitignored) |
 | [`backend/src/findhome/zone/`](../backend/src/findhome/zone/network.py) | zone analysis: walking / cycling network, target sets, heatmap engine (`zone.yaml`) |
