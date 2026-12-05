@@ -14,6 +14,7 @@ export const NAV_ICONS: Record<string, string[]> = {
   pin: ['M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z', circle(12, 10, 2.5)],
   globe: [circle(12, 12, 9), 'M3 12h18', 'M12 3a14 14 0 0 1 0 18', 'M12 3a14 14 0 0 0 0 18'],
   pulse: ['M3 12h4l3-8 4 16 3-8h4'],
+  chat: ['M4 5h16v11H9l-5 4z', 'M8 9h8', 'M8 12h5'],
   jobs: ['M4 7h16v12H4z', 'M9 7V5h6v2', 'M4 12h16', 'M11 12v2h2v-2'],
   sliders: ['M4 6h10', 'M18 6h2', circle(16, 6, 2), 'M4 12h4', 'M12 12h8', circle(10, 12, 2), 'M4 18h12', 'M20 18h0', circle(18, 18, 2)],
 };

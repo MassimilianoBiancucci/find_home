@@ -96,3 +96,36 @@ def test_model_is_a_launch_parameter(bundle):
     argv = build_argv(prof, "P", {"site": "qasa", "pages": 1, "model": "opus", "run_id": "r", "session_id": "s",
                                   "max_turns": 50})
     assert argv[argv.index("--model") + 1] == "opus"
+
+
+def _chat_values(resume: bool) -> dict:
+    sid = "11111111-1111-1111-1111-111111111111"
+    return {"conversation": "22222222-2222-2222-2222-222222222222", "turn": "33333333-3333-3333-3333-333333333333",
+            "model": "haiku", "run_short": "abcd1234", "session_id": "" if resume else sid, "resume": sid if resume else "",
+            "system_prompt_file": "/x/system.md", "json_schema": '{"type":"object","properties":{"a":{"x":"{model}"}}}'}
+
+
+def test_chat_turn_argv_first_and_resumed(bundle):
+    prof = bundle.agent.profiles["contact_chat"]
+    first = build_argv(prof, "PROMPT {model}", _chat_values(resume=False))
+    assert "--session-id" in first and "--resume" not in first
+    assert first[first.index("--tools") + 1] == ""                          # a literal empty value is kept
+    assert first[first.index("--setting-sources") + 1] == ""
+    assert first[first.index("-p") + 1] == "PROMPT {model}"                 # the prompt is never filled again
+    assert first[first.index("--json-schema") + 1] == _chat_values(False)["json_schema"]   # nor the schema
+    resumed = build_argv(prof, "P", _chat_values(resume=True))
+    assert "--session-id" not in resumed and resumed[resumed.index("--resume") + 1].startswith("1111")
+    no_schema = build_argv(prof, "P", {**_chat_values(True), "json_schema": ""})
+    assert "--json-schema" not in no_schema
+
+
+def test_chat_profile_params_and_generic_start(bundle):
+    import asyncio
+
+    from findhome.agentrun.launcher import start
+
+    prof = bundle.agent.profiles["contact_chat"]
+    with pytest.raises(AgentRunError, match="uuid"):
+        resolve_params(bundle, prof, {"conversation": "not-a-uuid", "turn": "33333333-3333-3333-3333-333333333333"})
+    with pytest.raises(AgentRunError, match="Chat page"):            # never started from the Runs page
+        asyncio.run(start(bundle, "contact_chat", {}))

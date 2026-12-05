@@ -32,7 +32,7 @@ type Picker = { mode: 'like' | 'dislike'; tags: Set<string>; note: string } | nu
 
 /**
  * Fast triage table. Keys: j/k move · Enter open · s shortlist · r reject (tag picker) · l like (tag picker)
- * · a archive · / search. Changes are posted immediately.
+ * · a archive · w write to the landlord (Chat) · / search. Changes are posted immediately.
  */
 @Component({
   selector: 'fh-candidates',
@@ -62,7 +62,8 @@ type Picker = { mode: 'like' | 'dislike'; tags: Set<string>; note: string } | nu
     <fh-recompute-button [running]="recomputing()" (started)="follow($event)" />
     <span class="small text-body-secondary ms-auto">
       <span class="fh-kbd">j</span>/<span class="fh-kbd">k</span> move · <span class="fh-kbd">←</span>/<span class="fh-kbd">→</span> page · <span class="fh-kbd">⏎</span> open ·
-      <span class="fh-kbd">s</span> shortlist · <span class="fh-kbd">l</span> like · <span class="fh-kbd">r</span> reject · <span class="fh-kbd">a</span> archive
+      <span class="fh-kbd">s</span> shortlist · <span class="fh-kbd">l</span> like · <span class="fh-kbd">r</span> reject · <span class="fh-kbd">a</span> archive ·
+      <span class="fh-kbd">w</span> write to landlord
     </span>
   </div>
   @if (scope().length) {
@@ -472,6 +473,7 @@ export class CandidatesPage implements OnInit, OnDestroy {
       case 'Enter': if (r) this.open(r); break;
       case 's': if (r) this.setStatus(r, 'shortlisted'); break;
       case 'a': if (r) this.setStatus(r, 'archived'); break;
+      case 'w': if (r) this.router.navigate(['/chat', r.short_id], { queryParams: { start: 'alerts' } }); break;
       case 'l': if (r) this.picker.set({ mode: 'like', tags: new Set(), note: '' }); break;
       case 'r': if (r) this.picker.set({ mode: 'dislike', tags: new Set(), note: '' }); break;
       case '/': (document.querySelector('input[placeholder^="search"]') as HTMLInputElement | null)?.focus(); ev.preventDefault(); break;

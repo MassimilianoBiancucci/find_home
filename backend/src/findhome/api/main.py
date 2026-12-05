@@ -15,6 +15,7 @@ from psycopg_pool import PoolTimeout
 
 from findhome import __version__, inbox
 from findhome.api.raw_cors import RawInboxCors
+from findhome.api.routers import chat as chat_router
 from findhome.api.routers import config as config_router
 from findhome.api.routers import connectivity as connectivity_router
 from findhome.api.routers import digest, ingest, jobs, listings, runs, scoring, sites
@@ -150,5 +151,5 @@ async def health():
 
 for r in (config_router, listings, ingest, scoring, digest, sites, runs, jobs, map_router, geocode_router, geo_router,
           probe_router, connectivity_router, zone_router, house_router, files_router, ui_settings_router,
-          pipelines_router):
+          pipelines_router, chat_router):
     app.include_router(r.router)

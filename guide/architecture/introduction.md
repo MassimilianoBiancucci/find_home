@@ -67,7 +67,9 @@ Candidates columns and views); [`021_job_sites.sql`](../../backend/migrations/02
 [`023_pet_text_job.sql`](../../backend/migrations/023_pet_text_job.sql) the pet check on stored descriptions;
 [`024_pipeline_runs.sql`](../../backend/migrations/024_pipeline_runs.sql) the update pipelines (`pipeline_runs`, a
 `pipeline_run_id` on scan, agent and job runs; [pipeline.md](pipeline.md));
-[`025_update_all.sql`](../../backend/migrations/025_update_all.sql) the update id of an Update all.
+[`025_update_all.sql`](../../backend/migrations/025_update_all.sql) the update id of an Update all;
+[`026_chat.sql`](../../backend/migrations/026_chat.sql) the Chat page's conversations, turns, alerts, message versions
+and listing overrides ([chat.md](chat.md#storage)).
 [`db/migrate.py`](../../backend/src/findhome/db/migrate.py) applies the SQL files in order and refuses edited ones.
 
 **Config.** YAML under [`config/`](../../config/README.md) and [`sites/`](../../sites/README.md), described in
@@ -132,13 +134,22 @@ kills it. See [agent_contract.md](agent_contract.md#runs).
 (pet wording rules in the app, pet policy check by the agent), each execution with a reviewable, undoable result
 per listing. See [jobs.md](jobs.md).
 
+**Chat.** [`chat/`](../../backend/src/findhome/chat/service.py) and `/api/chat` write contact messages to a landlord,
+one listing at a time, on request: Find what to ask (alerts) and Write message, tuned in a chat. Each turn is an agent
+run of kind `chat` (`claude -p`, no tools, the whole context in the prompt) that resumes the conversation's Claude
+session. Your details come from the personal `config/contact.yaml`. See [chat.md](chat.md).
+
 **CLI.** [`cli/main.py`](../../backend/src/findhome/cli/main.py) is a Typer app. Most commands call the API through
 [`cli/client.py`](../../backend/src/findhome/cli/client.py); `db`, `config validate|hash|show|schema` and
 `run new` work locally. [`scripts/findhome`](../../scripts/findhome) runs it from the repo root.
 
 **Frontend.** Angular standalone components with signals in
 [`frontend/src/app/`](../../frontend/src/app/app.routes.ts). One file per page (candidates, detail, locations,
-sites, runs, jobs, job, settings) and a folder for the map. [`services/api.service.ts`](../../frontend/src/app/services/api.service.ts) wraps the API;
+sites, runs, jobs, job, settings, the help pages) and a folder each for the map and the Chat. The Chat page
+([`pages/chat/`](../../frontend/src/app/pages/chat/chat.ts)) uses the three boxes: the listing, functions and
+conversations as bubbles on the left, the turns and the message in the middle, the controls and what a prompt is made
+of in the right panel; its store polls a running turn every second and keeps the controls per conversation in the
+browser ([chat.md](chat.md#page)). [`services/api.service.ts`](../../frontend/src/app/services/api.service.ts) wraps the API;
 [`proxy.conf.json`](../../frontend/proxy.conf.json) sends `/api` and `/health` to :8200 (there is no BFF).
 Settings edits whole YAML files in CodeMirror; Locations edits points through JSON-patch operations.
 
@@ -157,7 +168,7 @@ The Candidates **Contract** column shows only the type, with an orange dot on a 
 terms the ad states (extension yes or no, guaranteed, notice) with its wording.
 
 **Candidates list.** [`candidates.ts`](../../frontend/src/app/pages/candidates.ts) is the triage table (keys in
-its header), or a board (**Table / Board**, kept in the browser). Workflow statuses are coloured badges
+its header; **w** opens the Chat for the cursor row, starting Find what to ask when the listing has no conversation), or a board (**Table / Board**, kept in the browser). Workflow statuses are coloured badges
 ([`fh-status-badge`](../../frontend/src/app/components/status-badge.ts): a hue per status, its meaning on hover), and
 the status filter is a dropdown of checkboxes ([`fh-status-filter`](../../frontend/src/app/components/status-filter.ts):
 a count per status, **All**, **Active** = every status but the terminal ones, **only** one; kept in the browser,
@@ -188,7 +199,7 @@ it opens [`fh-stale-tip`](../../frontend/src/app/components/stale-tip.ts): the d
 (status pill, when and how it was last checked, first and last seen by a scan: `ad_sources.first_seen` /
 `last_seen`); and the history, newest first (found on each site, ad status changes, your status changes), fetched
 from the listing on the first hover and kept for the session. The page then applies the ranges of the **Filters**
-bubble (ranges and chips) and the sort ([`rows`](../../frontend/src/app/pages/candidates.ts#L216)). Every column header but Id sorts:
+bubble (ranges and chips) and the sort ([`rows`](../../frontend/src/app/pages/candidates.ts#L217)). Every column header but Id sorts:
 the first click puts the better end first (score high, rent low, move-in early), the second reverses, and homes
 without the value stay last. The default is score, high first.
 
@@ -235,7 +246,7 @@ flowchart LR
 |---|---|
 | Ranges and chips | [`applyAll()`](../../frontend/src/app/pages/candidate-filters.ts#L68), [`applyFilters()`](../../frontend/src/app/pages/candidate-filters.ts#L48) |
 | Sort | [`sortRows()`](../../frontend/src/app/pages/candidate-filters.ts#L118) |
-| Hide rejected reload and chart flash | [`toggleRejected()`](../../frontend/src/app/pages/candidates.ts#L271) |
+| Hide rejected reload and chart flash | [`toggleRejected()`](../../frontend/src/app/pages/candidates.ts#L272) |
 
 **Sites, Runs and Jobs.** [`sites.ts`](../../frontend/src/app/pages/sites.ts) has **Update all** and a link to
 **How an update works** (`/help/update`) in its header, and shows one fixed-size
@@ -297,7 +308,8 @@ glowing stem only while a map page is open. Collapsed, box 1 is a rail of the
 same badges.
 
 **House page.** The detail page ([`detail.ts`](../../frontend/src/app/pages/detail.ts)) shows a ⚠ next to the id
-when the listing has issues (the same tape tooltip), loads the listing and its
+when the listing has issues (the same tape tooltip) and, in its head, **✉ Write to landlord**, which opens the Chat
+with the listing (the badge shows its newest conversation's version and whether it was sent), loads the listing and its
 house analysis (`GET /api/listings/{id}/location`) side by side. Its main column, top to bottom: the photo band;
 the description card (title, address, the key facts as labelled bubbles coloured like the candidates table, as many per row as fit, each value sized to its tile and its own length so nothing is cut with "…" (`--len` and container units in `.fh-fact-v`), a fixed term's end in orange under the contract type, ✓ / ✕ / ?
 chips for lift, balcony and furnished (~ and the site's words for partly furnished), the ad's text folded to a one-line peek until **Description** is clicked); **Issues** (one row per issue with its class and hint, and **Complete
@@ -365,11 +377,11 @@ flowchart LR
 
 | Step | Code |
 |---|---|
-| Candidates records its order | [`constructor()` effect](../../frontend/src/app/pages/candidates.ts#L262) |
+| Candidates records its order | [`constructor()` effect](../../frontend/src/app/pages/candidates.ts#L263) |
 | The store | [`CandidateOrderStore.set()`](../../frontend/src/app/services/candidate-order.store.ts#L17) |
 | Fallback to the unfiltered list | [`ensure()`](../../frontend/src/app/services/candidate-order.store.ts#L23) |
-| Neighbours and position | [`around()`](../../frontend/src/app/services/candidate-order.store.ts#L33), [`nav`](../../frontend/src/app/pages/detail.ts#L388) |
-| `j` / `k` keys | [`onKey()`](../../frontend/src/app/pages/detail.ts#L455) |
+| Neighbours and position | [`around()`](../../frontend/src/app/services/candidate-order.store.ts#L33), [`nav`](../../frontend/src/app/pages/detail.ts#L391) |
+| `j` / `k` keys | [`onKey()`](../../frontend/src/app/pages/detail.ts#L461) |
 
 The results live in [`HouseTravelStore`](../../frontend/src/app/house/house-travel.store.ts), per listing, so
 the 3D house view reuses them. A service row shows "or N min by transit" when transit beats walking to the same
@@ -603,6 +615,17 @@ flowchart LR
   Stale --> Recompute[scores recompute / commute]
 ```
 
+Writing to a landlord ([chat.md](chat.md)):
+
+```mermaid
+flowchart LR
+  D[Listing page / Candidates w] -->|/chat/id?start=alerts| C[Chat page]
+  C -->|POST turn| S[chat.service: pack + your details + template]
+  S --> L[launcher.start_turn: claude -p, resume] --> R[(alerts, message versions)]
+  R --> C
+  C -->|Mark as sent| ST[listing status contacted]
+```
+
 ## Where the code lives
 
 | Concern | File |
@@ -615,6 +638,7 @@ flowchart LR
 | Sites and scans | [`api/routers/sites.py`](../../backend/src/findhome/api/routers/sites.py) |
 | Runs and agent launch | [`api/routers/runs.py`](../../backend/src/findhome/api/routers/runs.py) |
 | Jobs | [`api/routers/jobs.py`](../../backend/src/findhome/api/routers/jobs.py) |
+| Chat page | [`api/routers/chat.py`](../../backend/src/findhome/api/routers/chat.py), [`chat/`](../../backend/src/findhome/chat/service.py) |
 | Map GeoJSON | [`api/routers/map.py`](../../backend/src/findhome/api/routers/map.py) |
 | Zones, search area, brush | [`api/routers/geo.py`](../../backend/src/findhome/api/routers/geo.py) |
 | POIs on the map | [`api/routers/probe.py`](../../backend/src/findhome/api/routers/probe.py) |

@@ -40,7 +40,7 @@ Profile: {profile} · prompt: {prompt_file} · started {started} UTC
 """
 
 
-def new_run_dir(profile: str, prompt_file: str = "", started_by: str = "cli") -> Path:
+def new_run_dir(profile: str, prompt_file: str = "", started_by: str = "cli", scratchpad: bool = True) -> Path:
     now = datetime.now(UTC)
     run_id = f"{now:%Y%m%dT%H%M%SZ}-{profile}"
     path, n = runs_dir() / run_id, 1
@@ -51,6 +51,8 @@ def new_run_dir(profile: str, prompt_file: str = "", started_by: str = "cli") ->
     (path / "context").mkdir(parents=True, exist_ok=False)
     YAML().dump({"run_id": run_id, "profile": profile, "prompt_file": prompt_file, "started_by": started_by,
                  "started_at": now.isoformat()}, path / "run.yaml")
+    if not scratchpad:                         # a chat turn: no agent notes, only its prompt and log
+        return path
     (path / "scratchpad.md").write_text(SCRATCHPAD.format(run_id=run_id, profile=profile, prompt_file=prompt_file or "-",
                                                           started=f"{now:%Y-%m-%d %H:%M}"), encoding="utf-8")
     return path

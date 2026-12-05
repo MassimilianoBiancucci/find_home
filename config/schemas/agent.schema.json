@@ -42,9 +42,10 @@
               "job",
               "onboarding",
               "evaluate",
+              "chat",
               "other"
             ],
-            "description": "What the run does (Runs page grouping)"
+            "description": "What the run does (Runs page grouping). chat: a Chat page turn, started only by the Chat page"
           },
           "prompt": {
             "type": "string",
@@ -63,6 +64,7 @@
                     "int",
                     "string",
                     "job_run",
+                    "uuid",
                     "choice"
                   ]
                 },

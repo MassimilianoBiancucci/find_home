@@ -100,11 +100,11 @@ def resolve_params(bundle: ConfigBundle, profile, given: dict[str, Any] | None) 
             value = str(value)
             if value not in (spec.get("choices") or []):
                 raise AgentRunError(f"parameter '{name}' must be one of {spec.get('choices')}")
-        elif kind == "job_run":
+        elif kind in ("job_run", "uuid"):
             try:
                 value = str(uuid.UUID(str(value)))
             except ValueError as exc:
-                raise AgentRunError(f"parameter '{name}' must be a job run id") from exc
+                raise AgentRunError(f"parameter '{name}' must be " + ("a job run id" if kind == "job_run" else "a uuid")) from exc
         else:
             value = str(value)
             if any(c in value for c in "{}\n\r"):
@@ -134,15 +134,17 @@ def max_turns(profile, params: dict[str, Any]) -> int | None:
 
 def build_argv(profile, prompt: str, values: dict[str, Any] | None = None) -> list[str]:
     """argv with {prompt}, {session_id}, {max_turns}, {allowed_tools}, {run_id} and every parameter substituted.
-    An arg that is exactly a placeholder with no value is dropped together with the flag before it."""
+    An arg that is exactly a placeholder with no value is dropped together with the flag before it; an arg that is
+    exactly a placeholder with a value is replaced whole (a JSON schema or a prompt is never filled again)."""
     values = {**(values or {}), "prompt": prompt, "allowed_tools": ",".join(profile.allowed_tools)}
     argv: list[str] = [profile.command]
     for a in profile.args:
+        whole = a.startswith("{") and a.endswith("}") and a[1:-1] in values
         if a.startswith("{") and a.endswith("}") and values.get(a[1:-1]) in (None, ""):
             if len(argv) > 1 and argv[-1].startswith("--"):
                 argv.pop()
             continue
-        argv.append(prompt if a == "{prompt}" else _fill(a, {k: v for k, v in values.items() if k != "prompt"}))
+        argv.append(str(values[a[1:-1]]) if whole else _fill(a, {k: v for k, v in values.items() if k != "prompt"}))
     return argv
 
 
@@ -172,6 +174,8 @@ async def start(bundle: ConfigBundle, profile_name: str, params: dict[str, Any] 
         raise AgentRunError(f"unknown profile '{profile_name}'")
     if launcher not in profile.launchers:
         raise AgentRunError(f"profile '{profile_name}' has no '{launcher}' launcher (has {profile.launchers})")
+    if profile.kind == "chat":
+        raise AgentRunError(f"'{profile_name}' runs Chat page turns: start it from the Chat page")
     if profile.prompt_file and not profile.prompt and not (repo_root() / profile.prompt_file).exists():
         raise AgentRunError(f"prompt file missing: {profile.prompt_file}")
     values = resolve_params(bundle, profile, params)
@@ -206,22 +210,73 @@ async def start(bundle: ConfigBundle, profile_name: str, params: dict[str, Any] 
         return {**out, "status": "waiting", "prompt": prompt, "open_url": vscode_link(prompt)}
     argv = build_argv(profile, prompt, fill)
     argv[0] = command
-    _running[run_id] = (key, asyncio.create_task(_supervise(run_id, profile, argv, run_dir, env)))
+    _running[run_id] = (key, asyncio.create_task(_supervise(run_id, profile, argv, run_dir, env, repo_root())))
     # a prompt that carries {run_id} tells the agent to close its run; exiting without it is not "ok"
     if "{run_id}" in (profile.prompt or ""):
         _needs_close.add(run_id)
     return {**out, "status": "running", "session_id": session_id}
 
 
-async def _supervise(run_id: str, profile, argv: list[str], run_dir: Path, env: dict[str, str]) -> None:
+CHAT_PROFILE = "contact_chat"
+
+
+def chat_cwd() -> Path:
+    """The one working folder of every chat turn: `--resume` finds a session by its folder, so all turns of a
+    conversation start here. Under runs/ (gitignored), with no CLAUDE.md, apart from the repo's own sessions."""
+    from findhome.core.paths import runs_dir
+
+    path = runs_dir() / "chat"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+async def start_turn(bundle: ConfigBundle, *, conversation_id: str, turn_id: str, session_id: str, resume: bool, prompt: str,
+                     model: str, system_prompt_file: Path, json_schema: str) -> dict:
+    """One Chat page turn: `claude -p` with no tools and the whole context in the prompt. The first turn of a
+    conversation creates its session (`--session-id`); every later turn resumes it (`--resume`), so the earlier turns
+    come from the prompt cache. The output follows `json_schema` (`structured_output` in the result event). One turn
+    at a time per conversation. The run's kind is `chat`; `_finish` hands its result to the chat service."""
+    from findhome.agentrun.rundir import new_run_dir
+
+    profile = bundle.agent.profiles.get(CHAT_PROFILE)
+    if profile is None:
+        raise AgentRunError(f"profile '{CHAT_PROFILE}' is missing from config/agent.yaml")
+    values = resolve_params(bundle, profile, {"conversation": conversation_id, "turn": turn_id, "model": model})
+    key = f"{CHAT_PROFILE}:{values['conversation']}"
+    if any(k == key and not t.done() for k, t in _running.values()):
+        raise AgentRunError("a turn of this conversation is already running")
+    env = {k: os.environ[k] for k in profile.env_passthrough if k in os.environ}
+    command = resolve_command(profile.command, env)
+    run_dir = new_run_dir(CHAT_PROFILE, "", started_by="app", scratchpad=False)
+    (run_dir / "prompt.md").write_text(prompt, encoding="utf-8")
+    rel = str(run_dir.relative_to(repo_root()))
+    async with pool().connection() as conn:
+        run_id = await runs_repo.create_agent_run(
+            conn, profile=CHAT_PROFILE, command=profile.command, run_dir=rel,
+            log_path=str((run_dir / "log.jsonl").relative_to(repo_root())), launcher="cli", kind="chat",
+            params=values, session_id=session_id, status="running")
+        await conn.commit()
+    (run_dir / ".run_id").write_text(run_id)
+    fill = {**values, "run_id": run_id, "run_short": run_id[:8], "profile": CHAT_PROFILE,
+            "session_id": "" if resume else session_id, "resume": session_id if resume else "",
+            "system_prompt_file": str(system_prompt_file), "json_schema": json_schema}
+    argv = build_argv(profile, prompt, fill)
+    argv[0] = command
+    _running[run_id] = (key, asyncio.create_task(_supervise(run_id, profile, argv, run_dir, env, chat_cwd())))
+    return {"id": run_id, "run_dir": rel, "status": "running", "session_id": session_id, "resume": resume}
+
+
+async def _supervise(run_id: str, profile, argv: list[str], run_dir: Path, env: dict[str, str], cwd: Path) -> None:
     """Spawn the agent with its output going to runs/<id>/stream.jsonl through a file handle (no pipe: a backend
-    reload neither kills the agent through a broken pipe nor cuts its output), then follow that file."""
+    reload neither kills the agent through a broken pipe nor cuts its output), then follow that file. stdin is
+    closed: the prompt is in argv, and an open stdin makes `claude -p` wait for it."""
     env = {**env, "FINDHOME_RUN_DIR": str(run_dir), "FINDHOME_API": get_settings().api_base,
            "FINDHOME_AGENT_RUN_ID": run_id, "FINDHOME_ROOT": str(repo_root())}
     log_path = run_dir / "log.jsonl"
     try:
         with (run_dir / "stream.jsonl").open("ab") as out:
-            proc = await asyncio.create_subprocess_exec(*argv, cwd=str(repo_root()), env=env, stdout=out,
+            proc = await asyncio.create_subprocess_exec(*argv, cwd=str(cwd), env=env, stdout=out,
+                                                        stdin=asyncio.subprocess.DEVNULL,
                                                         stderr=asyncio.subprocess.STDOUT)
     except FileNotFoundError:
         _append(log_path, "system", f"command not found: {argv[0]} ({INSTALL_HINT})")
@@ -345,7 +400,7 @@ def _result_event(line: str) -> dict | None:
     if ev.get("type") != "result":
         return None
     keep = ("subtype", "is_error", "num_turns", "total_cost_usd", "duration_ms", "session_id", "result",
-            "permission_denials", "stop_reason", "errors", "modelUsage")
+            "permission_denials", "stop_reason", "errors", "modelUsage", "structured_output")
     return {k: ev[k] for k in keep if k in ev}
 
 
@@ -361,6 +416,11 @@ async def _finish(run_id: str, status: str, exit_code: int | None, result: dict 
         _needs_close.discard(run_id)
         await runs_repo.finish_agent_run(conn, run_id, status, exit_code, result)
         await conn.commit()
+        if row.get("kind") == "chat":                # the turn's alerts or message version, or its error
+            from findhome.chat.service import on_chat_finished
+
+            await on_chat_finished(conn, run_id, status, result)
+            await conn.commit()
         if row.get("profile") == "browser_scan":     # coverage under 95 %: say so in the handover (repair trigger)
             report = await runs_repo.scan_report(conn, run_id)
             warnings = [f"{x['site']}: {x['warning']}" for x in (report or {}).get("sites", []) if x["warning"]]
@@ -395,6 +455,10 @@ async def cancel_run(run_id: str) -> dict[str, Any]:
             else:
                 outcome, note = "not_running", "no live agent process for this run"
             await runs_repo.mark_cancelled(conn, run_id, note or f"stopped {killed} process(es)")
+            if row.get("kind") == "chat" and outcome != "stopped":   # no follower will finish its turn
+                from findhome.chat.service import on_chat_finished
+
+                await on_chat_finished(conn, run_id, "cancelled", None)
             await conn.commit()
         finally:
             _cancelling.discard(run_id)
@@ -460,6 +524,10 @@ async def reconcile(conn, only: str | None = None) -> dict[str, int]:
                       else "no session list and past the timeout")
             res = _stream_result(row)
             await runs_repo.end_without_handover(conn, run_id, reason, res)
+            if row.get("kind") == "chat":
+                from findhome.chat.service import on_chat_finished
+
+                await on_chat_finished(conn, run_id, "error", res)
             if res and res.get("modelUsage"):          # what it used: exact when the stream has a result event
                 totals, cost = usage_mod.from_model_usage(res["modelUsage"])
                 await runs_repo.set_usage(conn, run_id, totals, cost, False)
@@ -472,7 +540,8 @@ async def reconcile(conn, only: str | None = None) -> dict[str, int]:
         if row.get("launcher") == "cli" and pid and row.get("run_dir"):
             task = asyncio.create_task(_follow(run_id, repo_root() / row["run_dir"], timeout, pid=pid,
                                                started=time.monotonic() - elapsed))
-            _running[run_id] = (f"{row['profile']}:{row.get('site_slug') or ''}", task)
+            sub_key = (row.get("params") or {}).get("conversation") if row.get("kind") == "chat" else row.get("site_slug")
+            _running[run_id] = (f"{row['profile']}:{sub_key or ''}", task)
             counts["adopted"] += 1
     from findhome.jobs.service import finalize_agent_runs
 

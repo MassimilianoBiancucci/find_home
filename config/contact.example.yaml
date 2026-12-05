@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=./schemas/contact.schema.json
+# ───────────────────────────────────────────────────────────────
+#  EXAMPLE, committed. Your real details (presentation, pets, usual questions) live in config/contact.yaml,
+#  which is gitignored (personal data: guide/principles/personal_data.md). scripts/ensure-env.sh copies
+#  this file there when it is missing, and never overwrites it. Edit the copy, or edit it on the Chat page.
+#  Every value below is fictional. Not part of the config hash: editing it never changes a score.
+# ───────────────────────────────────────────────────────────────
+me:
+  first_name: Alex                       # signature; nothing else identifying is needed
+  presentation: |                        # who you are, in your words; the model adapts it, never copies it whole
+    I work as a nurse in Stockholm, I am calm and tidy, non-smoker, and I have references from my last landlord.
+  facts:                                 # short facts the model may use when relevant
+    occupation: nurse
+    household: one adult and two indoor cats
+    non_smoker: true
+    references: true
+pets:                                    # null = unknown: the message leaves a [placeholder]
+  - {name: Misse, species: cat, age_years: 4, indoor: true, neutered: true, vaccinated: true, insured: true,
+     notes: "calm, scratching post, no damage in the last flat"}
+  - {name: Tiger, species: cat, age_years: null, indoor: true, neutered: true, vaccinated: null, insured: true}
+usual_questions:                         # asked unless the ad answers them (when) or you untick them in the chat
+  - {id: included, topic: costs, when: not_stated, text: "What is included in the rent (electricity, internet, heating)?"}
+  - {id: length, topic: contract, when: not_stated, text: "How long is the contract, and can it be extended?"}
+  - {id: pets, topic: pets, when: pets_not_confirmed, text: "Are two indoor cats OK?"}
+  - {id: viewing, topic: viewing, when: always, text: "When could I see the flat?"}
+defaults:
+  language: ad                           # ad = the ad's language; or a code from `languages`
+  languages: [sv, en]
+  translation: null                      # a code for a copy below the message, or null
+  tone: friendly
+  tones:                                 # preset → instruction given to the model
+    formal: "Polite and concise, no small talk."
+    friendly: "Warm and direct, short sentences."
+  length: medium
+  lengths: {short: [50, 90], medium: [100, 170], long: [180, 280]}   # words
+  model: {alerts: sonnet, message: sonnet}
+instructions: |                          # always applied
+  Never invent facts about me or the cats: leave a [placeholder] instead. No exclamation marks in a row.
+sites:                                   # one note per site slug; the prompt gets the listing's site only
+  samtrygg: {channel: "Boka visning chat on the listing page", max_chars: 1000, message: true,
+             note: "Raise the pets in the viewing request when the ad says pets are allowed but gives no detail."}
+  qasa: {channel: "Qasa application text", max_chars: 1500, message: true}
+  blocket-bostad: {channel: "contact form or the landlord's e-mail", message: true}
+  bostadsformedlingen: {channel: "queue application, no landlord contact before an offer", message: optional}
+  homeq: {channel: "HomeQ application", message: optional}

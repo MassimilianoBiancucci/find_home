@@ -4,7 +4,7 @@ Everything the user may want to change lives in YAML, not in code. This page cov
 validated, the locations model (points, trips, windows), the config hash, the commute matrix and scoring. See the
 [introduction](introduction.md) for the other components.
 
-**Personal files.** `locations.yaml`, `profile.yaml`, `search_area.yaml`, `providers.env` and `backend.env` hold the
+**Personal files.** `locations.yaml`, `profile.yaml`, `search_area.yaml`, `contact.yaml`, `providers.env` and `backend.env` hold the
 user's own data. They are gitignored; each has a committed dummy sibling (`*.example.yaml`, `*.env.example`) that is
 complete and valid, and `scripts/ensure-env.sh` creates a missing real file from it without overwriting. A missing
 personal file makes `load_all` report which example to copy. Tests build their config from the examples. Rule and
@@ -22,6 +22,7 @@ checklist: [personal_data.md](../principles/personal_data.md); setup: [`config/R
 | [`tags.yaml`](../../config/tags.yaml) | lifecycle statuses (per kind) and feedback reason tags. You set a home's status by hand; `new` stays until you change it (and glows on the map); `on_hold` is a home you want but cannot apply for yet; `assigned_elsewhere` one you applied for that went to someone else, kept apart from your own `rejected` (which feeds the agent's dislikes). Every change is a listing event with its time, the base for application statistics. The UI shows them with spaces (`TagsStore.statusLabel()`) |
 | [`providers.yaml`](../../config/providers.yaml) | routing, geocoding, POI providers, mode priority, budget, cache, prefilter, map style |
 | [`agent.yaml`](../../config/agent.yaml) | agent profiles the app starts (browser scan, onboarding, pet job, scan, evaluate): command, prompt, parameters, allowed tools, launchers ([agent_contract.md](agent_contract.md#runs)); `pipeline.defaults`, the update steps' defaults (`routes.min_score`, [jobs.md](jobs.md#exact-routes-for-the-best-homes)) |
+| `contact.yaml` (personal; [example](../../config/contact.example.yaml)) | your details for the [Chat](chat.md) page's messages to landlords: presentation, pets, usual questions (`when`: always, not stated in the ad, pets not confirmed), default language, tone, length and model per function, free instructions, one note per site (channel, character limit). Edited on Settings, or section by section on the Chat page (an override for one listing; **Apply permanently** writes it here through `PATCH`-style ops of the config writer); not part of the config hash. Cross-file checks: `sites` keys are registered sites, `defaults` name a listed language, tone and length, question ids are unique ([`_contact_checks()`](../../backend/src/findhome/config/loader.py#L198)) |
 | [`pet_rules.yaml`](../../config/pet_rules.yaml) | pet wording rules per language ([pets.md](pets.md)); applied at ingest, not part of the config hash |
 | [`geo.yaml`](../../config/geo.yaml) | geodata region (municipalities) and dataset sources for `data/geo/` |
 | `search_area.yaml` (personal; [example](../../config/search_area.example.yaml)) | the search area: weighted pieces, erasers, buffer (edited in Map → Area) |
@@ -38,7 +39,7 @@ name registered sites and an origin-only site is not `active`, search-area piece
 are unique and their geometries valid, and (when `data/geo/zones.geojson` exists) zone ids in the search area and
 the aliases exist. All errors are
 collected and returned together. Keys the app no longer reads are **warnings**, never errors, so an older personal
-file still loads: `ConfigBundle.warnings` ([`_warnings()`](../../backend/src/findhome/config/loader.py#L82)), shown by
+file still loads: `ConfigBundle.warnings` ([`_warnings()`](../../backend/src/findhome/config/loader.py#L85)), shown by
 `findhome config validate` and in `GET /api/config` and `POST /api/config/validate`. Today: a
 `preferences.commute` group (the minutes to your points count in transport). [`config/models.py`](../../backend/src/findhome/config/models.py) gives typed
 access after validation; the schemas are the source of truth.
@@ -337,7 +338,7 @@ mode edits the pieces and saves them through the config writer. Its Zones bubble
 **Clear zones**.
 
 A **reach piece** is a zones piece (`source: reach`) that follows a rule saved with it
-([`AreaReach`](../../backend/src/findhome/config/models.py#L189), `reach: {from, max_min, window, exclude_estimates}`):
+([`AreaReach`](../../backend/src/findhome/config/models.py#L244), `reach: {from, max_min, window, exclude_estimates}`):
 the zones within `max_min` minutes of transit from one point or the weighted mix (`from: weighted`), in one travel
 period (`window`; absent: every period, weighted), optionally without straight-line estimates. The **Reach** tool adds
 one; its rule is set on its card in Area pieces (From chips, Travel period, Within slider, Exclude estimates), which

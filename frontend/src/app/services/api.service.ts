@@ -9,7 +9,8 @@ import {
   ConnectivityPlan, ConnectivityRoutes, ConnectivityScope,
   GeoCollection, Health, HouseLocation, Listing, ListingDetail, TransitResult, ZoneStats,
   PoiCategory, Site, TransitLine, TransitMeta, ZoneCommute,
-  IndicesMap, ZoneCentroids, ZoneFacts, ZoneHeatmap, ZoneIndices, ZoneLines, ZoneRef, CancelResult } from '../models';
+  IndicesMap, ZoneCentroids, ZoneFacts, ZoneHeatmap, ZoneIndices, ZoneLines, ZoneRef, CancelResult,
+  ChatControls, ChatFunction, ChatFunctionKey, ChatResources, Conversation, ConversationSummary, ChatAlert, TurnPrompt } from '../models';
 
 /** Thin typed wrapper over the FastAPI endpoints (proxied by ng serve to :8200). */
 @Injectable({ providedIn: 'root' })
@@ -96,6 +97,30 @@ export class ApiService {
   /** Cancel one run (its id) or every running run of a profile (its name). */
   cancelAgent(target: string) { return this.http.post<CancelResult>(`/api/agent-runs/${target}/cancel`, {}); }
   reconcileAgent(id: string) { return this.http.post<{ status: string | null; liveness: string | null }>(`/api/agent-runs/${id}/reconcile`, {}); }
+
+  // ── Chat page (contact messages to landlords) ──
+  chatFunctions() { return this.http.get<{ items: ChatFunction[] }>('/api/chat/functions'); }
+  chatConversations(listing: string) {
+    return this.http.get<{ short_id: string; items: ConversationSummary[] }>('/api/chat/conversations', { params: { listing } });
+  }
+  chatNew(listing: string) { return this.http.post<Conversation>('/api/chat/conversations', { listing }); }
+  chatConversation(id: string) { return this.http.get<Conversation>(`/api/chat/conversations/${id}`); }
+  /** Starts a turn (202); poll chatConversation until `running` is null. */
+  chatTurn(id: string, fn: ChatFunctionKey, controls: ChatControls, text?: string) {
+    return this.http.post<unknown>(`/api/chat/conversations/${id}/turns`, { function: fn, controls, text: text || undefined });
+  }
+  chatPrompt(turnId: string) { return this.http.get<TurnPrompt>(`/api/chat/turns/${turnId}/prompt`); }
+  chatAlert(id: string, patch: { selected?: boolean; question_edit?: string }) { return this.http.patch<ChatAlert>(`/api/chat/alerts/${id}`, patch); }
+  chatSent(id: string, version: number) { return this.http.post<Conversation>(`/api/chat/conversations/${id}/sent`, { version }); }
+  chatResources(shortId: string) { return this.http.get<ChatResources>(`/api/chat/listings/${shortId}/resources`); }
+  /** A section changed for this listing only: its new value as JSON, or the YAML text of the editor. */
+  chatOverride(shortId: string, path: string, body: { value?: unknown; yaml?: string }) {
+    return this.http.put<ChatResources>(`/api/chat/listings/${shortId}/overrides/${path}`, body);
+  }
+  chatReset(shortId: string, path: string) { return this.http.delete<ChatResources>(`/api/chat/listings/${shortId}/overrides/${path}`); }
+  chatApply(shortId: string, path: string) {
+    return this.http.post<ChatResources>(`/api/chat/listings/${shortId}/overrides/${path}/apply`, {});
+  }
 
   jobs() { return this.http.get<{ items: Job[] }>('/api/jobs'); }
   job(key: string) { return this.http.get<Job>(`/api/jobs/${key}`); }

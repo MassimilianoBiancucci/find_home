@@ -60,6 +60,7 @@ are read with the Read tool.
 | Read listing pages for a details job started by the app (`job_run=… n=… run=… api=…`) | [prompts/listing_details.md](prompts/listing_details.md) |
 | Check whether ads are still open for a status job started by the app (`job_run=… n=… run=… api=…`) | [prompts/listing_status.md](prompts/listing_status.md) |
 | Ask a landlord about the two cats | [prompts/pet_inquiry.md](prompts/pet_inquiry.md) |
+| Alerts and contact messages for one listing (the app's Chat page runs these, not an agent session; edit them to change what the Chat writes) | [prompts/contact/](prompts/contact/system.md) |
 | Turn feedback into search changes | [prompts/research_guidance.md](prompts/research_guidance.md) |
 
 ## Running in the Claude desktop app (Cowork)

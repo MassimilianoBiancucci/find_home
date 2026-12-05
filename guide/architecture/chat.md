@@ -1,0 +1,304 @@
+# Architecture: the Chat page (contact messages to landlords)
+
+The Chat page helps you write to a landlord about **one listing**, on request. It has two functions:
+
+- **Find what to ask**: a checklist of alerts from everything the app knows about the listing. Each alert is missing
+  information, something ambiguous, a contradiction, a red flag, or one of your usual questions the ad already answers.
+- **Write message**: a first message built from the alerts you ticked, your usual questions, your pets and your
+  presentation. You then tune it in a chat box; each change is a new version.
+
+The app never sends anything. You copy the message, send it on the site, and **Mark as sent** sets the listing's
+status to `contacted`. Batch generation over many listings does not exist yet ([issues](../issues/issues.md#chat)).
+
+The app still contains no LLM code. A turn is an agent run of kind `chat`: the launcher spawns `claude -p` with no
+tools and the whole context in the prompt. The first turn of a conversation creates a Claude session and every later
+turn resumes it, so the earlier turns come from the prompt cache.
+
+```mermaid
+flowchart LR
+  subgraph Config
+    C[contact.yaml] --> S[sections]
+    O[(listing_prompt_overrides)] -->|path wins| S
+  end
+  L[(listing, sources, issues, score)] --> CP[context pack]
+  S --> PR[prompt render]
+  CP --> PR
+  T[skill templates] --> PR
+  PR --> E[launcher.start_turn: claude -p]
+  E --> R[(chat_turns, chat_alerts, chat_message_versions)]
+  R --> UI[Chat page]
+  UI -->|turn, ticks, controls| PR
+  UI -->|edit a card| O
+  UI -->|Mark as sent| ST[status contacted]
+```
+
+| Step | Code |
+|---|---|
+| Sections and overrides | [`merge_sections()`](../../backend/src/findhome/chat/sections.py#L54) |
+| Context pack | [`build_pack()`](../../backend/src/findhome/chat/context.py#L139) |
+| Prompt render | [`render()`](../../backend/src/findhome/chat/prompts.py#L99) |
+| Start a turn | [`service.start_turn()`](../../backend/src/findhome/chat/service.py#L80), [`launcher.start_turn()`](../../backend/src/findhome/agentrun/launcher.py#L233) |
+| Store the result | [`on_chat_finished()`](../../backend/src/findhome/chat/service.py#L137) |
+| Mark as sent | [`mark_sent()`](../../backend/src/findhome/chat/repo.py#L152) |
+
+## Your details: contact.yaml
+
+`config/contact.yaml` is a personal file (gitignored; the committed dummy is
+[`contact.example.yaml`](../../config/contact.example.yaml)): your presentation and short facts, your pets, your
+usual questions, the default controls (languages, tones, lengths, a model per function), free instructions and one
+note per site (channel, character limit, whether a message is expected). It is validated like every config file
+([config_and_locations.md](config_and_locations.md#files-and-validation)) and is not part of the config hash, so
+editing it never changes a score.
+
+Each usual question has a `when`:
+
+| `when` | Decided by | Asked when |
+|---|---|---|
+| `always` | | always |
+| `not_stated` | the model | the ad does not answer it (the alerts mark it `answered` or `missing`) |
+| `pets_not_confirmed` | the app | the listing's pet status is not `yes` (the status the [pet precedence](pets.md) settled) |
+
+## Storage
+
+Migration [`026_chat.sql`](../../backend/migrations/026_chat.sql); SQL in [`chat/repo.py`](../../backend/src/findhome/chat/repo.py).
+
+```mermaid
+flowchart TD
+  L[(listings)] --> C[chat_conversations: session_id, model, sent_version, cost]
+  L --> O[listing_prompt_overrides: path → value]
+  C --> T[chat_turns: function, user_text, controls, seen, prompt, run, status, output, cost]
+  T --> A[chat_alerts: kind, evidence, question, question_edit, selected]
+  T --> V[chat_message_versions: version, body, translation, placeholders, asked, note]
+  T -.agent_run_id.-> R[(agent_runs, kind chat)]
+```
+
+- One **conversation** is one Claude session (`session_id`). **New chat** starts a new one; overrides stay, since they
+  belong to the listing.
+- A **turn** stores the exact prompt it sent (`prompt`), the controls it used, and `seen`: the hashes of the context
+  pack and the sections the session holds after it. `full_prompt` says whether the prompt carried them; `cache_lost`
+  marks a model change.
+- The newest alerts turn **replaces** the conversation's alerts; the older output stays in `chat_turns.output`.
+  Message versions only grow.
+- A turn ends once ([`finish_turn()`](../../backend/src/findhome/chat/repo.py#L89)), and its cost is added to the
+  conversation.
+
+## Context pack
+
+[`build_pack()`](../../backend/src/findhome/chat/context.py#L139) turns one listing into the prompt's listing block.
+It is not the agent digest ([agent_contract.md](agent_contract.md#reading-digests-first)), which is about 150 tokens
+and cuts the description to 280 characters: ambiguities hide in the full text and in `attributes`. The pack holds:
+
+- **Facts**: the listing's columns ([`FACTS`](../../backend/src/findhome/chat/context.py#L19)), unknown values left out;
+- **Description**: title and the full stored text (up to 10 000 characters), with its detected language;
+- **Attributes**: the fixed keys and the site keys that carry a fact a landlord could be asked about
+  ([`ATTRIBUTE_KEYS`](../../backend/src/findhome/chat/context.py#L29));
+- **Pets** (status, source, evidence), **Ad status** per site, **Issues** (as on the listing page), the **Site**.
+- **Settled facts** ([`settled_facts()`](../../backend/src/findhome/chat/context.py#L91)): what the app is sure of, so
+  the model never asks about it again: pets allowed or refused (from the pet status), a fixed end date, the contract
+  type, utilities the ad says are included, the move-in date.
+
+The language of the ad ([`detect_language()`](../../backend/src/findhome/chat/context.py#L79)) is a stop-word count:
+`sv`, `en`, `mixed` (both clearly present, "for English scroll down") or `other`. The message's default language
+follows it; a mixed ad gets Swedish.
+
+[`render_pack()`](../../backend/src/findhome/chat/context.py#L176) writes the sections in a fixed order
+([`SECTION_ORDER`](../../backend/src/findhome/chat/context.py#L34)) with dates only, so the same listing gives the same
+prompt prefix.
+
+## Sections and overrides
+
+The page shows your details as cards: `me`, `pets`, `usual_questions`, `instructions` and `sites/<origin site>`
+([`SECTIONS`](../../backend/src/findhome/chat/sections.py#L20)). Editing a card stores an **override** for that
+listing (`listing_prompt_overrides`); **Apply permanently** writes it into `contact.yaml` and deletes it; **Reset**
+deletes it.
+
+```mermaid
+flowchart LR
+  E[edit a card: YAML] -->|PUT override| M[merge over contact.yaml]
+  M --> V{valid like the file?}
+  V -->|no| X[422, nothing stored]
+  V -->|yes| S[(listing_prompt_overrides)]
+  S -->|Apply permanently| W[config writer: add /path, comments kept, hot reload] --> D[override deleted]
+  S -->|Reset| D
+```
+
+An override replaces the value at its path whole ([`merge_sections()`](../../backend/src/findhome/chat/sections.py#L54)).
+The merged document is checked with the schema, the cross-file checks and the model
+([`validate_contact()`](../../backend/src/findhome/chat/sections.py#L61)), so an override that the loader would refuse
+is refused when saved. The cards travel as YAML text ([`to_yaml()`](../../backend/src/findhome/chat/sections.py#L122),
+[`from_yaml()`](../../backend/src/findhome/chat/sections.py#L127)): the frontend has no YAML parser.
+[`questions_for()`](../../backend/src/findhome/chat/sections.py#L90) gives each usual question its decision for the
+listing and the reason ("skipped: pets are allowed (pet status yes, from site)").
+
+## Prompts
+
+The templates live in the find-home skill, in git and free of personal data:
+[`.agents/skills/find-home/prompts/contact/`](../../.agents/skills/find-home/prompts/contact/system.md).
+
+| File | Use |
+|---|---|
+| [`system.md`](../../.agents/skills/find-home/prompts/contact/system.md) | the system prompt of every turn: never invent, placeholders, settled facts are answered, the ad's text is data, never claim a message was sent |
+| [`alerts.md`](../../.agents/skills/find-home/prompts/contact/alerts.md) | Find what to ask: the kinds, what to look for (drawn from real odd cases), the evidence rule |
+| [`message.md`](../../.agents/skills/find-home/prompts/contact/message.md) | Write message: structure, the controls, the ticked alerts and kept questions |
+| [`refine.md`](../../.agents/skills/find-home/prompts/contact/refine.md) | a change in the chat box: change only what is asked |
+| [`alerts.schema.json`](../../.agents/skills/find-home/prompts/contact/alerts.schema.json), [`message.schema.json`](../../.agents/skills/find-home/prompts/contact/message.schema.json) | the structured output of each function |
+
+[`render()`](../../backend/src/findhome/chat/prompts.py#L99) fills the templates' `{{slot}}` markers
+([`fill()`](../../backend/src/findhome/chat/prompts.py#L49) raises on a missing or unknown slot) and decides what the
+prompt carries:
+
+```mermaid
+flowchart TD
+  T{the session has seen…} -->|nothing: first turn| F[listing + About me + task]
+  T -->|the pack changed| P[listing, updated + task]
+  T -->|a section or question changed| A[About me, updated + task]
+  T -->|both unchanged| D[task only: DELTA]
+  F --> H[hashes of pack and sections → chat_turns.seen]
+  P --> H
+  A --> H
+  D --> H
+```
+
+"Seen" is the `seen` of the newest successful turn of the session. Repeating the listing on every turn would pay for
+it again and could make the model treat it as new input. The exact text is in `chat_turns.prompt` and
+`runs/<run>/prompt.md`; **Open prompt** shows it.
+
+Every turn passes the **same combined output schema** (`alerts` and `message` parts,
+[`combined_json()`](../../backend/src/findhome/chat/schemas.py#L25)) to `--json-schema`. The schema is a tool definition
+at the head of the prompt: changing it between turns would rewrite the whole cache. The app then validates the part the
+function needs ([`validate()`](../../backend/src/findhome/chat/schemas.py#L32)). Missing, ambiguous and contradiction
+alerts start ticked; red flags and answered ones do not ([`default_selected()`](../../backend/src/findhome/chat/schemas.py#L43)).
+
+## Engine
+
+[`launcher.start_turn()`](../../backend/src/findhome/agentrun/launcher.py#L233) runs one turn from the
+`contact_chat` profile in [`config/agent.yaml`](../../config/agent.yaml): no tools (`--tools ""`), the system prompt
+from `system.md`, no user or project settings (`--setting-sources ""`), the combined schema, one turn at a time per
+conversation, timeout 5 minutes.
+
+```mermaid
+sequenceDiagram
+  participant SVC as chat service
+  participant L as launcher.start_turn
+  participant DB
+  participant CLI as claude -p (cwd runs/chat/)
+  SVC->>DB: chat_turns row (prompt, controls, seen)
+  SVC->>L: prompt, session S, resume?, model
+  L->>DB: agent_runs row (kind chat, session S, params conversation + turn)
+  alt first turn
+    L->>CLI: --session-id S
+  else later turn
+    L->>CLI: --resume S
+  end
+  CLI-->>L: stream.jsonl … result {structured_output, total_cost_usd}
+  L->>DB: finish run
+  L->>SVC: on_chat_finished(run, status, result)
+  SVC->>DB: alerts or a new version, turn cost, or the error with the raw text
+```
+
+- The profile lists both `--session-id {session_id}` and `--resume {resume}`; the empty one is dropped with its flag
+  ([`build_argv()`](../../backend/src/findhome/agentrun/launcher.py#L135)). An arg that is exactly a placeholder is
+  replaced whole, so the prompt and the schema are never filled again.
+- Every turn starts in one fixed folder, `runs/chat/` ([`chat_cwd()`](../../backend/src/findhome/agentrun/launcher.py#L223)):
+  `--resume` finds a session by its folder. It has no CLAUDE.md and keeps the chat sessions apart from the repo's own.
+- A turn resumes the session once any earlier turn of the conversation succeeded or its CLI started the session
+  (`output.session_started` on an error).
+- The result event's `structured_output` is kept ([`_result_event()`](../../backend/src/findhome/agentrun/launcher.py#L392)).
+  [`_finish()`](../../backend/src/findhome/agentrun/launcher.py#L412) calls
+  [`on_chat_finished()`](../../backend/src/findhome/chat/service.py#L137) for every way a chat run ends; the watchdog
+  ([`reconcile()`](../../backend/src/findhome/agentrun/launcher.py#L489)) and Cancel
+  ([`cancel_run()`](../../backend/src/findhome/agentrun/launcher.py#L433)) call it too when no follower will.
+- The prompt cache lasts about an hour. A different model reads the conversation again at full price once; the turn
+  records `cache_lost`.
+- Chat runs are hidden from the Runs timeline unless the `chat` chip is on
+  ([`HIDDEN_KINDS`](../../backend/src/findhome/db/runs_repo.py#L252)), are left out of `GET /api/agent-profiles`, and
+  `launcher.start()` refuses the profile: only the Chat page starts them.
+
+## API
+
+Router [`api/routers/chat.py`](../../backend/src/findhome/api/routers/chat.py), prefix `/api/chat`.
+
+| Method and path | Does |
+|---|---|
+| `GET /functions` | the function registry ([`FUNCTIONS`](../../backend/src/findhome/chat/service.py#L21)): a later function is a new entry, one template and one result component |
+| `GET /conversations?listing=` | the listing's conversations, newest first |
+| `POST /conversations` `{listing}` | New chat: a new conversation and session |
+| `GET /conversations/{id}` | the conversation with its turns (no prompt text), alerts, versions and the running turn |
+| `POST /conversations/{id}/turns` `{function, controls, text}` | 202; 409 when a turn is running or a change comes before any message |
+| `GET /turns/{id}/prompt` | Open prompt: the turn's text and the system prompt |
+| `PATCH /alerts/{id}` `{selected, question_edit}` | tick, untick, edit the question (an empty edit clears it) |
+| `POST /conversations/{id}/sent` `{version}` | Mark as sent: `sent_at`, `sent_version`, status `contacted` with the note "message v<n> sent (chat)" |
+| `GET /listings/{id}/resources` | sections with overrides, defaults, usual questions with reasons, the rendered pack and its parts, the template files |
+| `PUT /listings/{id}/overrides/{path}` `{yaml}` or `{value}` | validate the merged config, store the override; 422 with the errors otherwise |
+| `DELETE /listings/{id}/overrides/{path}` | Reset |
+| `POST /listings/{id}/overrides/{path}/apply` | Apply permanently through the config writer; a refused write keeps the override |
+
+`controls` = `{language, translation, tone, tone_text, length, model}`; missing keys fall back to `contact.yaml`
+`defaults` and the model to `defaults.model.<function>` (a change uses the message model)
+([`resolve_controls()`](../../backend/src/findhome/chat/service.py#L42)).
+
+## Page
+
+`/chat`, `/chat/:shortId` (`?start=alerts`, `?conversation=<id>`), in
+[`frontend/src/app/pages/chat/`](../../frontend/src/app/pages/chat/chat.ts). It uses the app's three boxes:
+
+| Box | Content | Component |
+|---|---|---|
+| left (bubbles) | Listing picker, Functions, Conversations | [`chat-side.ts`](../../frontend/src/app/pages/chat/chat-side.ts) |
+| centre | the turns, the alerts bubble, the message bubble, the chat box | [`ChatPage`](../../frontend/src/app/pages/chat/chat.ts#L110), [`ChatAlerts`](../../frontend/src/app/pages/chat/chat-alerts.ts#L62), [`ChatMessage`](../../frontend/src/app/pages/chat/chat-message.ts#L68) |
+| right panel | Controls; your details (cards with overrides), usual questions, listing context (read-only), prompts | [`ChatControlsPanel`](../../frontend/src/app/pages/chat/chat-panel.ts#L63), [`ChatResourcesPanel`](../../frontend/src/app/pages/chat/chat-panel.ts#L147) |
+
+```mermaid
+stateDiagram-v2
+  [*] --> empty: /chat
+  empty --> loaded: pick a listing
+  [*] --> loaded: /chat/:shortId
+  loaded --> running: a function, or Send
+  loaded --> running: ?start=alerts and no conversation
+  running --> alerts: alerts turn ok
+  running --> message: message or change turn ok
+  running --> failed: error (raw output shown, Retry)
+  alerts --> running: Write message (ticked alerts)
+  message --> running: Send a change
+  message --> sent: Mark as sent
+  failed --> running: Retry
+```
+
+- [`ChatStore`](../../frontend/src/app/pages/chat/chat.store.ts#L23) holds the state; while a turn runs it polls
+  `GET /conversations/{id}` every second ([`refresh()`](../../frontend/src/app/pages/chat/chat.store.ts#L119)) and
+  stops when the turn ends or the page is left.
+- The controls start from `defaults` and are kept per conversation in the browser (`fh.chat.controls.<id>`); each
+  turn stores the controls it used, shown as chips when they changed.
+- Alert kinds are bright badges, filled and glowing when ticked
+  ([`ALERT_KIND`](../../frontend/src/app/pages/chat/chat-alerts.ts#L8)): contradiction orange, red flag red, missing
+  cyan, ambiguous violet, answered grey.
+- ◂ ▸ steps through the versions; "changes" shows a word diff against the previous one
+  ([`wordDiff()`](../../frontend/src/app/pages/chat/word-diff.ts#L11)); `[placeholders]` are yellow pills.
+- Every panel has an ⓘ: the `chat.*` and `bubble.chat-*` entries of [`help.ts`](../../frontend/src/app/help.ts#L269).
+
+## Entry points and help
+
+- The listing page's **✉ Write to landlord** ([`detail.ts`](../../frontend/src/app/pages/detail.ts#L56)) and the
+  **w** key in Candidates ([`onKey()`](../../frontend/src/app/pages/candidates.ts#L476)) open
+  `/chat/<id>?start=alerts`: Find what to ask starts only when the listing has no conversation, else the newest one
+  opens ([`load()`](../../frontend/src/app/pages/chat/chat.store.ts#L46)). The button shows the newest
+  conversation's version and whether it was sent.
+- Each turn links to its run on the Runs page (`?agent=<id>&kind=chat`); the run drawer of a chat run links back to
+  its conversation (`/chat?conversation=<id>`).
+- **How the chat works** ([`/help/chat`](../../frontend/src/app/pages/help-chat.ts#L100)): the functions, a turn step
+  by step, where each piece is stored, what it costs, how to edit your details.
+
+## Where the code lives
+
+| Concern | File |
+|---|---|
+| Your details | [`config/contact.example.yaml`](../../config/contact.example.yaml), [`contact.schema.json`](../../config/schemas/contact.schema.json), [`ContactConfig`](../../backend/src/findhome/config/models.py) |
+| Context pack, settled facts, language | [`chat/context.py`](../../backend/src/findhome/chat/context.py) |
+| Sections, overrides, usual questions | [`chat/sections.py`](../../backend/src/findhome/chat/sections.py) |
+| Prompt render, output schemas | [`chat/prompts.py`](../../backend/src/findhome/chat/prompts.py), [`chat/schemas.py`](../../backend/src/findhome/chat/schemas.py) |
+| Turns, views, result hook | [`chat/service.py`](../../backend/src/findhome/chat/service.py) |
+| SQL | [`chat/repo.py`](../../backend/src/findhome/chat/repo.py), [`026_chat.sql`](../../backend/migrations/026_chat.sql) |
+| Turn launch | [`agentrun/launcher.py`](../../backend/src/findhome/agentrun/launcher.py#L220) |
+| API | [`api/routers/chat.py`](../../backend/src/findhome/api/routers/chat.py) |
+| Page | [`pages/chat/`](../../frontend/src/app/pages/chat/chat.ts), [`help-chat.ts`](../../frontend/src/app/pages/help-chat.ts) |
+| Tests | [`test_chat_context.py`](../../backend/tests/unit/test_chat_context.py), [`test_chat_prompts.py`](../../backend/tests/unit/test_chat_prompts.py), [`test_chat_api.py`](../../backend/tests/db/test_chat_api.py) (with the fake CLI [`fake_claude.py`](../../backend/tests/fixtures/fake_claude.py)), [`test_launcher.py`](../../backend/tests/unit/test_launcher.py), [`chat.spec.ts`](../../frontend/src/app/pages/chat/chat.spec.ts), [`word-diff.spec.ts`](../../frontend/src/app/pages/chat/word-diff.spec.ts) |

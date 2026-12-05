@@ -249,10 +249,14 @@ def _duration(r: dict) -> float | None:
     return None
 
 
+HIDDEN_KINDS = ("chat",)          # Chat page turns: listed only when asked for (kind=chat)
+
+
 async def timeline(conn, limit: int = 50, site: str | None = None, status: str | None = None,
                    kind: str | None = None, pipeline: str | None = None) -> dict[str, Any]:
     """Agent runs with their scan runs (and job runs) nested, plus scan runs no agent produced, and the update
-    pipelines (one row each, its steps inside); newest first. `pipeline` keeps only that pipeline's runs."""
+    pipelines (one row each, its steps inside); newest first. `pipeline` keeps only that pipeline's runs. Runs of a
+    hidden kind (Chat page turns) are listed only when `kind` names them."""
     await expire_waiting(conn)
     where, params = [], []
     if pipeline:
@@ -268,6 +272,9 @@ async def timeline(conn, limit: int = 50, site: str | None = None, status: str |
     if kind:
         where.append("a.kind = %s")
         params.append(kind)
+    else:
+        where.append("a.kind <> ALL(%s)")
+        params.append(list(HIDDEN_KINDS))
     sql = "SELECT a.* FROM agent_runs a" + (" WHERE " + " AND ".join(where) if where else "")
     agents = await _all(conn, sql + " ORDER BY a.started_at DESC LIMIT %s", (*params, limit))
     ids = [a["id"] for a in agents]

@@ -480,3 +480,51 @@ export interface RecomputeStatus {
   analysed: number; failed: number; error?: string | null; started_at?: string | null; finished_at?: string | null;
   result?: { scored: number; rejected: number; geocoded: number; analysed: number; failed: number; config_hash: string } | null;
 }
+
+// ── Chat page (GET|POST /api/chat/...; guide/architecture/chat.md) ──────────────────────────────────────────────
+export type ChatFunctionKey = 'alerts' | 'message' | 'refine';
+export type ChatModel = 'haiku' | 'sonnet' | 'opus';
+export type AlertKind = 'missing' | 'ambiguous' | 'contradiction' | 'red_flag' | 'answered';
+export interface ChatFunction { key: 'alerts' | 'message'; label: string; help: string; schema: string; description: string; }
+/** A turn's controls; missing keys fall back to contact.yaml `defaults`. */
+export interface ChatControls { language?: string; translation?: string | null; tone?: string; tone_text?: string; length?: string; model?: ChatModel; }
+export interface ChatTurn {
+  id: string; conversation_id: string; seq: number; function: ChatFunctionKey; user_text: string | null;
+  controls: ChatControls & { described?: Record<string, string> }; seen: Record<string, string>; full_prompt: boolean;
+  cache_lost: boolean; agent_run_id: string | null; status: 'running' | 'ok' | 'error'; error: string | null;
+  output: { raw?: string | null; structured_output?: unknown; session_started?: boolean } | Record<string, unknown> | null;
+  cost_usd: number | string | null; created_at: string; finished_at: string | null;
+}
+export interface ChatAlert {
+  id: string; turn_id: string; position: number; kind: AlertKind; topic: string | null; text: string; evidence: string | null;
+  question: string | null; question_edit: string | null; usual_question_id: string | null; selected: boolean;
+}
+export interface MessageVersion {
+  id: string; turn_id: string; version: number; language: string; body: string; translation: string | null;
+  translation_language: string | null; placeholders: string[]; asked: string[]; note: string | null; created_at: string;
+}
+export interface Conversation {
+  id: string; listing_id: string; short_id: string; session_id: string; model: ChatModel | null; sent_at: string | null;
+  sent_version: number | null; cost_usd: number | string; created_at: string; updated_at: string;
+  turns: ChatTurn[]; alerts: ChatAlert[]; versions: MessageVersion[]; running: ChatTurn | null;
+}
+export interface ConversationSummary {
+  id: string; created_at: string; updated_at: string; sent_at: string | null; sent_version: number | null;
+  cost_usd: number | string; model: ChatModel | null; versions: number; turns: number;
+}
+export interface ChatSection { path: string; label: string; base: unknown; override: unknown; overridden: boolean; effective: unknown; /** effective as YAML */ yaml: string; }
+export interface ChatQuestion { id: string; topic: string; when: string; text: string; keep: boolean | 'model'; reason: string; }
+export interface ContactDefaults {
+  language?: string; languages?: string[]; translation?: string | null; tone: string; tones: Record<string, string>;
+  length: string; lengths: Record<string, [number, number]>; model: { alerts: ChatModel; message: ChatModel };
+}
+export interface ChatResources {
+  short_id: string; listing_id: string; contact_file: string; sections: ChatSection[]; defaults: ContactDefaults;
+  questions: ChatQuestion[]; templates: { name: string; path: string }[];
+  pack: { language: string; origin_site: string | null; details_checked_at: string | null; rendered: string; parts: Record<string, string>;
+          settled: { fact: string; source: string; quote: string }[]; title: string; facts: Record<string, unknown> };
+}
+export interface TurnPrompt {
+  id: string; function: ChatFunctionKey; full_prompt: boolean; prompt: string; system_prompt_file: string; system_prompt: string;
+  agent_run_id: string | null;
+}

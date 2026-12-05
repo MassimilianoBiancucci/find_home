@@ -62,6 +62,29 @@ symptoms: [agent-permissions.md](../documentation/agent-permissions.md#when-a-br
 **Fix direction:** a connection check at the start of a details run (one post from each site's page) that stops
 the run with the setup hint instead of falling back page by page.
 
+## Chat
+
+### No batch generation yet
+**Impact: low.** The Chat page's functions run on one listing at a time, when you ask
+([`chat/service.py`](../../backend/src/findhome/chat/service.py)). Writing alerts or messages for many listings at once
+(a job, or a step of the update pipeline) does not exist.
+**Fix direction:** once the prompts are refined on single listings, a job over a subset that runs the alerts turn per
+listing and stores its conversation, reusing `service.start_turn`.
+
+### An edit of the chat system prompt reaches only new conversations
+**Impact: low.** The CLI records the system prompt on a conversation's first turn and resends that record on every
+resumed turn (`--system-prompt-snapshot`, on by default), even though each turn passes the current
+[`system.md`](../../.agents/skills/find-home/prompts/contact/system.md) with `--system-prompt-file`
+([`contact_chat` in agent.yaml](../../config/agent.yaml)). A change to `system.md` therefore shows only in
+conversations started after it; the task templates (`alerts.md`, `message.md`, `refine.md`) are read on every turn.
+**Fix direction:** start a new conversation after editing `system.md`. Passing `--system-prompt-snapshot off` would
+apply edits at once, at the cost of one cache miss on the next turn of each open conversation.
+
+### A model change or a long pause pays the conversation again
+**Impact: low.** Resumed turns read the earlier ones from the prompt cache, which lasts about an hour. A turn after a
+longer pause, or with a different model (the turn shows "cache lost"), pays the whole conversation as input once.
+**Fix direction:** none needed at this size; keep one model per conversation when cost matters.
+
 ## Update pipeline
 
 ### An update does not survive a restart of the API

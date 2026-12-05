@@ -59,6 +59,9 @@ import { ToastService } from '../services/toast.service';
           <a class="ms-2" [href]="resume(a.session_id)">Resume in VS Code ↗</a></dd>
       }
       @if (a.params && hasKeys(a.params)) { <dt>Params</dt><dd class="fh-mono">{{ json(a.params) }}</dd> }
+      @if (a.profile === 'contact_chat' && a.params?.['conversation']) {
+        <dt>Chat</dt><dd><a [routerLink]="['/chat']" [queryParams]="{ conversation: a.params['conversation'] }">Open the conversation →</a></dd>
+      }
       <dt>Folder</dt><dd class="fh-mono small text-break">{{ a.run_dir }}</dd>
       @if (a.exit_code != null) { <dt>Exit code</dt><dd>{{ a.exit_code }}</dd> }
     }
