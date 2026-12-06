@@ -1149,8 +1149,11 @@ a.fh-chipf { text-decoration: none; }
   border-radius: 6px; padding: 0 7px; line-height: 1.5; font-size: 0.8rem; text-decoration: none; cursor: pointer;
   &:hover:not(:disabled) { color: var(--bs-emphasis-color); border-color: var(--fh-violet); } &:disabled { opacity: 0.4; cursor: default; } }
 
-// a long table whose header row stays in view: the wrapper scrolls both ways (it must, for the wide columns), so
-// it gets the viewport's height and the header sticks to its top
-.fh-sticky-head { max-height: calc(100dvh - 120px); overflow: auto; }
-.fh-sticky-head > table > thead th { position: sticky; top: 0; z-index: 2; background: var(--bs-body-bg);
+// a long table whose header row sticks to the top of the page's scroll box (main) once it reaches it, while the
+// toolbar and pager above scroll away: the wrapper must not scroll itself (any overflow would catch the sticky
+// header), so a table wider than the page scrolls the page sideways instead
+.table-responsive.fh-sticky-head { overflow: visible; }
+.fh-sticky-head > table > thead th { position: sticky; top: -16px; z-index: 2; background: var(--bs-body-bg);
   box-shadow: inset 0 -1px 0 var(--bs-border-color); }
+// -16px: main's top padding, which the sticky edge leaves out; on a narrow screen the page itself scrolls
+@media (max-width: 900px) { .fh-sticky-head > table > thead th { top: 0; } }
