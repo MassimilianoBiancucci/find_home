@@ -280,7 +280,9 @@ the status (U / A / S / K) and the evidence; the detail page lets you set your o
 **Photos.** [`fh-gallery`](../../frontend/src/app/components/gallery.ts) shows a listing's `photo_urls` and
 `floorplan_urls` (Photos / Floor plans tabs, thumbnails, a full-screen viewer with arrow keys, Esc, swipe and
 a zoom bar at the bottom centre: a slider from 100 to 500 %, − / +, the percentage (back to 100 %), the wheel or a
-trackpad pinch, + / − / 0 and double-click for 250 %; while zoomed, dragging moves the image and swiping is off). It loads the images lazily from the site's own URLs; photos that fail to load are dropped
+trackpad pinch, + / − / 0 and double-click for 250 %; while zoomed, dragging moves the image and swiping is off). The floor plan preview on the page has the same zoom bar,
+a trackpad pinch or Ctrl + wheel (the plain wheel scrolls the page), double-click and dragging; a click opens the
+viewer only at 100 %. It loads the images lazily from the site's own URLs; photos that fail to load are dropped
 from the count, while a plan that fails becomes a link card.
 
 **Floor plans.** Sites link plans as images, as PDFs (often without `.pdf` in the URL) or as interactive viewer

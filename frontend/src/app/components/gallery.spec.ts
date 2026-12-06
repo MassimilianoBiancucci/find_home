@@ -126,4 +126,28 @@ describe('fh-gallery', () => {
     key('0');
     key('Escape');
   });
+
+  it('zooms the floor plan preview with its slider, and the next plan starts at 100 %', () => {
+    const f = make({ photos, plans: ['https://img.example/plan1.png', 'https://img.example/plan2.png'] });
+    const el = f.nativeElement as HTMLElement;
+    el.querySelectorAll<HTMLButtonElement>('.fh-gal-tabs button')[1].click();
+    f.detectChanges();
+    const plan = () => el.querySelector('.fh-gal-main img.fh-gal-pimg') as HTMLImageElement;
+    const slider = el.querySelector('.fh-gal-pzoom input[type=range]') as HTMLInputElement;
+    slider.value = '3';
+    slider.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    expect(plan().style.transform).toContain('scale(3)');
+    plan().click();                                                 // zoomed: a click does not open the viewer
+    f.detectChanges();
+    expect(el.querySelector('.fh-gal-viewer')).toBeNull();
+    (el.querySelector('.fh-gal-nav.next') as HTMLButtonElement).click();
+    f.detectChanges();
+    expect(plan().src).toContain('plan2.png');
+    expect(plan().style.transform).toContain('scale(1)');
+    expect(el.querySelector('.fh-gal-pzoom')).toBeTruthy();
+    TestBed.resetTestingModule();
+    const p = make({ photos });                                     // photos have no zoom bar
+    expect((p.nativeElement as HTMLElement).querySelector('.fh-gal-pzoom')).toBeNull();
+  });
 });
