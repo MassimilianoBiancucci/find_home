@@ -125,7 +125,7 @@ type Picker = { mode: 'like' | 'dislike'; tags: Set<string>; note: string } | nu
         <button type="button" class="fh-sort" [class.on]="fs.sort().key === key" [title]="tip || ('Sort by ' + label)" (click)="sortBy(key)">{{ label }}@if (fs.sort().key === key) { <i>{{ fs.sort().dir === 1 ? '▲' : '▼' }}</i> }</button>
       </th>
     </ng-template>
-    <div class="table-responsive">
+    <div class="table-responsive fh-sticky-head">
     <table class="table table-sm table-hover align-middle">
       <thead><tr><th>Id</th>
         @for (c of cols.defs(); track c.key) { <ng-container *ngTemplateOutlet="th; context: { $implicit: c.key, label: c.label, tip: c.tip, cls: c.cls }" /> }
