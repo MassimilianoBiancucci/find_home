@@ -412,6 +412,10 @@ pre.fh-pre {
   &:hover { background: var(--fh-bad); color: #fff; box-shadow: 0 0 8px color-mix(in srgb, var(--fh-bad) 60%, transparent); } }
 .fh-fold-tg { margin-top: 8px; font-weight: 600; }
 .fh-guess-why { flex-basis: 100%; font-size: 0.72rem; color: var(--bs-secondary-color); }
+// Bostadsförmedlingen's queue place among the key facts: the note under the value as a small glowing badge.
+.fh-queue-badge { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 0.64rem; font-weight: 700; line-height: 1.5;
+  color: #fff; background: var(--c, #8a8aa0); box-shadow: 0 0 7px color-mix(in srgb, var(--c, #8a8aa0) 60%, transparent);
+  &.reg { background: #8a5cff; } }
 // Suspected duplicates: a glowing badge under the feature chips, and the card at the top of the side column.
 .fh-dup-flag { display: inline-flex; align-items: center; gap: 5px; padding: 2px 12px; border-radius: 999px; font-size: 0.76rem;
   font-weight: 600; cursor: pointer; color: #fff; border: 1px solid #ff8a3d;

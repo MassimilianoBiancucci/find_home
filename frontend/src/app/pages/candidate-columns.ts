@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { Listing } from '../models';
 import { valueOf } from '../value-scale';
+import { queueOf } from '../queue';
 
 // ── The Candidates columns: which are shown and in what order (autosaved), named views, the default ──────────────
 
@@ -75,6 +76,8 @@ export const COLUMNS: ColumnDef[] = [
     tip: 'When a scan or a status check last confirmed the ad is open. Click to sort.' },
   { key: 'status_check', label: 'Last check', group: 'ad', first: -1, sort: (l) => lastCheck(l)?.checked_at ?? null,
     tip: 'When the ad status was last checked, on any site, by a scan or the status job, and what it found. Amber: still open but not confirmed recently. Click to sort.' },
+  { key: 'queue', label: 'Queue', group: 'ad', cls: 'text-center', first: 1, sort: (l) => queueOf(l)?.place ?? null,
+    tip: 'Bostadsförmedlingen: your place in the home\'s queue by queue time (place/applicants), read logged in by the update; violet once you registered. Click to sort (best place first).' },
   { key: 'found_on', label: 'Found on', group: 'ad', sort: (l) => (l.found_on ?? []).join(',') || null, first: 1 },
   { key: 'first_seen', label: 'First seen', group: 'ad', sort: (l) => l.first_seen_at ?? null, first: -1 },
   { key: 'last_changed', label: 'Changed', group: 'ad', sort: (l) => l.last_changed_at ?? null, first: -1 },

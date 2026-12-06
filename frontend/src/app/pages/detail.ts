@@ -22,6 +22,7 @@ import { CandidateOrderStore } from '../services/candidate-order.store';
 import { SitesStore } from '../services/sites.store';
 import { TagsStore } from '../services/tags.store';
 import { statusTone } from '../components/status-badge';
+import { queueColour, queueNote, queueOf, queueText, queueTitle } from '../queue';
 
 @Component({
   selector: 'fh-detail',
@@ -92,6 +93,12 @@ import { statusTone } from '../components/status-badge';
             @let mv = values.moveIn(L);
             <div class="fh-fact" [style.--c]="mv?.colour" [title]="mv?.title ?? ''"><span class="fh-fact-l">Move in</span>
               <span class="fh-fact-v" [style.--len]="vMove.length">{{ vMove }}</span><span class="fh-fact-n">&nbsp;</span></div>
+            @if (isBf(x)) {
+              @let q = queueOf(L); @let vQueue = queueText(q);
+              <div class="fh-fact fh-fact-queue" [style.--c]="queueColour(q)" [title]="queueTitle(q)"><span class="fh-fact-l">Queue</span>
+                <span class="fh-fact-v" [style.--len]="vQueue.length">{{ vQueue }}</span>
+                <span class="fh-fact-n"><span class="fh-queue-badge" [class.reg]="q?.registered">{{ queueNote(q) }}</span></span></div>
+            }
           </div>
           <div class="fh-feats">
             @for (f of features(L); track f.label) {
@@ -533,6 +540,10 @@ export class DetailPage {
   /** Each floor plan's kind and cached preview (attributes.floorplans), so the gallery shows PDFs and viewer pages. */
   planMeta(l: Listing): FloorPlanMeta[] { const v = l.attributes?.['floorplans']; return Array.isArray(v) ? (v as FloorPlanMeta[]) : []; }
   protected perM2 = (l: Listing) => valueOf(l, 'rent_per_m2');
+  /** Your queue place (Bostadsförmedlingen only: its update reads it logged in). */
+  protected isBf = (x: ListingDetail) => x.sources.some((s) => s.site_slug === 'bostadsformedlingen');
+  protected queueOf = queueOf; protected queueText = queueText; protected queueColour = queueColour;
+  protected queueTitle = queueTitle; protected queueNote = queueNote;
   /** Yes / no / unknown features, shown as ✓ / ✕ / ? chips; furnishing in between ("Delvis möblerad") as ~. */
   /** Scroll to the Possible duplicates card at the top of the side column. */
   protected showDuplicates(): void {
