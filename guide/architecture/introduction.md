@@ -69,7 +69,8 @@ Candidates columns and views); [`021_job_sites.sql`](../../backend/migrations/02
 `pipeline_run_id` on scan, agent and job runs; [pipeline.md](pipeline.md));
 [`025_update_all.sql`](../../backend/migrations/025_update_all.sql) the update id of an Update all;
 [`026_chat.sql`](../../backend/migrations/026_chat.sql) the Chat page's conversations, turns, alerts, message versions
-and listing overrides ([chat.md](chat.md#storage)).
+([chat.md](chat.md#storage));
+[`027_drop_prompt_overrides.sql`](../../backend/migrations/027_drop_prompt_overrides.sql) drops its per-listing overrides.
 [`db/migrate.py`](../../backend/src/findhome/db/migrate.py) applies the SQL files in order and refuses edited ones.
 
 **Config.** YAML under [`config/`](../../config/README.md) and [`sites/`](../../sites/README.md), described in

@@ -1,7 +1,7 @@
 """Render a chat turn's prompt from the templates in .agents/skills/find-home/prompts/contact/.
 
 A turn resumes the conversation's Claude session, which already holds what earlier turns sent. So a prompt carries
-the listing (the context pack) and your details (contact.yaml sections with this listing's overrides) only when the
+the listing (the context pack) and your details (contact.yaml sections) only when the
 session has not seen them: on the first turn, or after either changed (a FULL prompt). Otherwise it sends only the
 task (a DELTA prompt). What the session has seen is a pair of hashes stored with each turn (`chat_turns.seen`).
 Guide: guide/architecture/chat.md#prompts.

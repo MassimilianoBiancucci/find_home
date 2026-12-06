@@ -528,7 +528,7 @@ export interface ConversationSummary {
   id: string; created_at: string; updated_at: string; sent_at: string | null; sent_version: number | null;
   cost_usd: number | string; model: ChatModel | null; versions: number; turns: number;
 }
-export interface ChatSection { path: string; label: string; base: unknown; override: unknown; overridden: boolean; effective: unknown; /** effective as YAML */ yaml: string; }
+export interface ChatSection { path: string; label: string; /** its value in contact.yaml */ value: unknown; /** value as YAML */ yaml: string; }
 export interface ChatQuestion { id: string; topic: string; when: string; text: string; keep: boolean | 'model'; reason: string; }
 export interface ContactDefaults {
   language?: string; languages?: string[]; translation?: string | null; tone: string; tones: Record<string, string>;

@@ -1,11 +1,10 @@
-"""SQL access for the Chat page: conversations, turns, alerts, message versions and listing overrides.
+"""SQL access for the Chat page: conversations, turns, alerts, message versions.
 
 Tables: backend/migrations/026_chat.sql. Guide: guide/architecture/chat.md#storage.
 """
 from __future__ import annotations
 
 import uuid
-from typing import Any
 
 from psycopg.types.json import Jsonb
 
@@ -156,22 +155,3 @@ async def mark_sent(conn, conversation: dict, version: int) -> dict:
                        "WHERE id = %s", (version, conversation["id"]))
     return await db_repo.set_status(conn, conversation["short_id"], "contacted", "user",
                                     f"message v{version} sent (chat)")
-
-
-# ── listing overrides of contact.yaml sections ──────────────
-async def get_overrides(conn, listing_id) -> dict[str, Any]:
-    rows = await _all(conn, "SELECT path, value FROM listing_prompt_overrides WHERE listing_id = %s ORDER BY path",
-                      (listing_id,))
-    return {r["path"]: r["value"] for r in rows}
-
-
-async def set_override(conn, listing_id, path: str, value: Any) -> None:
-    await conn.execute("""INSERT INTO listing_prompt_overrides (listing_id, path, value) VALUES (%s, %s, %s)
-                          ON CONFLICT (listing_id, path) DO UPDATE SET value = EXCLUDED.value, updated_at = now()""",
-                       (listing_id, path, Jsonb(value)))
-
-
-async def delete_override(conn, listing_id, path: str) -> bool:
-    cur = await conn.execute("DELETE FROM listing_prompt_overrides WHERE listing_id = %s AND path = %s",
-                             (listing_id, path))
-    return cur.rowcount > 0

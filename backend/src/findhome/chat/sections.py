@@ -1,8 +1,8 @@
-"""contact.yaml sections, a listing's overrides on top of them, and which usual questions a message keeps.
+"""contact.yaml sections as the Chat page edits them, and which usual questions a message keeps.
 
-An override replaces the value at its path whole, for one listing, until **Apply permanently** writes it to
-contact.yaml. The merged document is checked like the file itself (schema, model, cross-file checks), so an
-override that the loader would refuse is refused when saved. Guide: guide/architecture/chat.md#sections-and-overrides.
+Saving a card replaces the value at its path whole, in contact.yaml, for every listing (a change for one listing is
+asked in the chat itself). The edited document is checked like the file itself (schema, model, cross-file checks)
+before it is written. Guide: guide/architecture/chat.md#your-details.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from ruamel.yaml.scalarstring import LiteralScalarString
 from findhome.config import models as m
 from findhome.config.loader import _contact_checks, _jsonable, schema_errors
 
-# the sections the Chat page shows as cards, and the override paths (contact.yaml keys, "/"-separated)
+# the sections the Chat page shows as cards, and their paths (contact.yaml keys, "/"-separated)
 SECTIONS = {"me": "About me", "pets": "Pets", "usual_questions": "Usual questions", "instructions": "Instructions"}
 
 
@@ -31,7 +31,7 @@ def label(path: str) -> str:
 def check_path(path: str) -> None:
     parts = path.split("/")
     if not (path in SECTIONS or (len(parts) == 2 and parts[0] == "sites" and parts[1])):
-        raise ValueError(f"'{path}' is not an overridable section (one of {', '.join(SECTIONS)}, sites/<slug>)")
+        raise ValueError(f"'{path}' is not an editable section (one of {', '.join(SECTIONS)}, sites/<slug>)")
 
 
 def get_path(doc: dict[str, Any], path: str) -> Any:
@@ -51,14 +51,14 @@ def _set_path(doc: dict[str, Any], path: str, value: Any) -> None:
     node[last] = value
 
 
-def merge_sections(contact: dict[str, Any], overrides: dict[str, Any]) -> dict[str, Any]:
+def with_section(contact: dict[str, Any], path: str, value: Any) -> dict[str, Any]:
+    """contact.yaml with one section replaced (to check an edit before writing it)."""
     out = copy.deepcopy(contact)
-    for path, value in overrides.items():
-        _set_path(out, path, copy.deepcopy(value))
+    _set_path(out, path, copy.deepcopy(value))
     return out
 
 
-def validate_contact(doc: dict[str, Any], bundle, label_: str = "contact.yaml with this listing's overrides",
+def validate_contact(doc: dict[str, Any], bundle, label_: str = "contact.yaml with this edit",
                      schemas_dir=None) -> list[str]:
     errors = schema_errors(schemas_dir or bundle_schemas_dir(), "contact", doc, label_)
     if errors:
@@ -79,11 +79,9 @@ def bundle_schemas_dir():
     return get_store().cdir / "schemas"
 
 
-def sections_view(contact: dict[str, Any], overrides: dict[str, Any], origin_site: str | None) -> list[dict[str, Any]]:
-    """One card per section: its base value (contact.yaml), the listing's override and the value the prompt uses."""
-    effective = merge_sections(contact, overrides)
-    return [{"path": p, "label": label(p), "base": get_path(contact, p), "override": overrides.get(p),
-             "overridden": p in overrides, "effective": get_path(effective, p), "yaml": to_yaml(get_path(effective, p))}
+def sections_view(contact: dict[str, Any], origin_site: str | None) -> list[dict[str, Any]]:
+    """One card per section: its value in contact.yaml, as data and as the editor's YAML."""
+    return [{"path": p, "label": label(p), "value": get_path(contact, p), "yaml": to_yaml(get_path(contact, p))}
             for p in section_paths(origin_site)]
 
 

@@ -18,7 +18,6 @@ turn resumes it, so the earlier turns come from the prompt cache.
 flowchart LR
   subgraph Config
     C[contact.yaml] --> S[sections]
-    O[(listing_prompt_overrides)] -->|path wins| S
   end
   L[(listing, sources, issues, score)] --> CP[context pack]
   S --> PR[prompt render]
@@ -28,13 +27,13 @@ flowchart LR
   E --> R[(chat_turns, chat_alerts, chat_message_versions)]
   R --> UI[Chat page]
   UI -->|turn, ticks, controls| PR
-  UI -->|edit a card| O
+  UI -->|save a card: config writer| C
   UI -->|Mark as sent| ST[status contacted]
 ```
 
 | Step | Code |
 |---|---|
-| Sections and overrides | [`merge_sections()`](../../backend/src/findhome/chat/sections.py#L54) |
+| Sections, a saved card | [`sections_view()`](../../backend/src/findhome/chat/sections.py#L82), [`save_section()`](../../backend/src/findhome/api/routers/chat.py#L147) |
 | Context pack | [`build_pack()`](../../backend/src/findhome/chat/context.py#L139) |
 | Prompt render | [`render()`](../../backend/src/findhome/chat/prompts.py#L99) |
 | Start a turn | [`service.start_turn()`](../../backend/src/findhome/chat/service.py#L80), [`launcher.start_turn()`](../../backend/src/findhome/agentrun/launcher.py#L233) |
@@ -63,20 +62,19 @@ Each usual question has a `when`:
 
 ## Storage
 
-Migration [`026_chat.sql`](../../backend/migrations/026_chat.sql); SQL in [`chat/repo.py`](../../backend/src/findhome/chat/repo.py).
+Migration [`026_chat.sql`](../../backend/migrations/026_chat.sql) (its per-listing overrides table is dropped by
+[`027_drop_prompt_overrides.sql`](../../backend/migrations/027_drop_prompt_overrides.sql)); SQL in [`chat/repo.py`](../../backend/src/findhome/chat/repo.py).
 
 ```mermaid
 flowchart TD
   L[(listings)] --> C[chat_conversations: session_id, model, sent_version, cost]
-  L --> O[listing_prompt_overrides: path → value]
   C --> T[chat_turns: function, user_text, controls, seen, prompt, run, status, output, cost]
   T --> A[chat_alerts: kind, evidence, question, question_edit, selected]
   T --> V[chat_message_versions: version, body, translation, placeholders, asked, note]
   T -.agent_run_id.-> R[(agent_runs, kind chat)]
 ```
 
-- One **conversation** is one Claude session (`session_id`). **New chat** starts a new one; overrides stay, since they
-  belong to the listing.
+- One **conversation** is one Claude session (`session_id`). **New chat** starts a new one.
 - A **turn** stores the exact prompt it sent (`prompt`), the controls it used, and `seen`: the hashes of the context
   pack and the sections the session holds after it. `full_prompt` says whether the prompt carried them; `cache_lost`
   marks a model change.
@@ -108,29 +106,28 @@ follows it; a mixed ad gets Swedish.
 ([`SECTION_ORDER`](../../backend/src/findhome/chat/context.py#L34)) with dates only, so the same listing gives the same
 prompt prefix.
 
-## Sections and overrides
+## Your details
 
 The page shows your details as cards: `me`, `pets`, `usual_questions`, `instructions` and `sites/<origin site>`
-([`SECTIONS`](../../backend/src/findhome/chat/sections.py#L20)). Editing a card stores an **override** for that
-listing (`listing_prompt_overrides`); **Apply permanently** writes it into `contact.yaml` and deletes it; **Reset**
-deletes it.
+([`SECTIONS`](../../backend/src/findhome/chat/sections.py#L20)). **✎ Edit**, then **Save to contact.yaml**, writes the
+section into `config/contact.yaml`, for every listing. A change for one listing only is asked in the chat box: it
+shapes that conversation's message, never the file.
 
 ```mermaid
 flowchart LR
-  E[edit a card: YAML] -->|PUT override| M[merge over contact.yaml]
+  E[edit a card: YAML] -->|PUT contact/path| M[contact.yaml with this section replaced]
   M --> V{valid like the file?}
-  V -->|no| X[422, nothing stored]
-  V -->|yes| S[(listing_prompt_overrides)]
-  S -->|Apply permanently| W[config writer: add /path, comments kept, hot reload] --> D[override deleted]
-  S -->|Reset| D
+  V -->|no| X[422, nothing written]
+  V -->|yes| W[config writer: add /path, comments kept] --> R[hot reload: the next prompt uses it]
 ```
 
-An override replaces the value at its path whole ([`merge_sections()`](../../backend/src/findhome/chat/sections.py#L54)).
-The merged document is checked with the schema, the cross-file checks and the model
-([`validate_contact()`](../../backend/src/findhome/chat/sections.py#L61)), so an override that the loader would refuse
-is refused when saved. The cards travel as YAML text ([`to_yaml()`](../../backend/src/findhome/chat/sections.py#L122),
-[`from_yaml()`](../../backend/src/findhome/chat/sections.py#L127)): the frontend has no YAML parser.
-[`questions_for()`](../../backend/src/findhome/chat/sections.py#L90) gives each usual question its decision for the
+A saved card replaces the value at its path whole
+([`with_section()`](../../backend/src/findhome/chat/sections.py#L54)). The edited document is checked with the schema,
+the cross-file checks and the model ([`validate_contact()`](../../backend/src/findhome/chat/sections.py#L61)) before
+the writer touches the file. The cards travel as YAML text
+([`to_yaml()`](../../backend/src/findhome/chat/sections.py#L120),
+[`from_yaml()`](../../backend/src/findhome/chat/sections.py#L125)): the frontend has no YAML parser.
+[`questions_for()`](../../backend/src/findhome/chat/sections.py#L88) gives each usual question its decision for the
 listing and the reason ("skipped: pets are allowed (pet status yes, from site)").
 
 ## Prompts
@@ -231,10 +228,8 @@ Router [`api/routers/chat.py`](../../backend/src/findhome/api/routers/chat.py), 
 | `GET /turns/{id}/prompt` | Open prompt: the turn's text and the system prompt |
 | `PATCH /alerts/{id}` `{selected, question_edit}` | tick, untick, edit the question (an empty edit clears it) |
 | `POST /conversations/{id}/sent` `{version}` | Mark as sent: `sent_at`, `sent_version`, status `contacted` with the note "message v<n> sent (chat)" |
-| `GET /listings/{id}/resources` | sections with overrides, defaults, usual questions with reasons, the rendered pack and its parts, the template files |
-| `PUT /listings/{id}/overrides/{path}` `{yaml}` or `{value}` | validate the merged config, store the override; 422 with the errors otherwise |
-| `DELETE /listings/{id}/overrides/{path}` | Reset |
-| `POST /listings/{id}/overrides/{path}/apply` | Apply permanently through the config writer; a refused write keeps the override |
+| `GET /listings/{id}/resources` | your sections, defaults, usual questions with reasons, the rendered pack and its parts, the template files |
+| `PUT /listings/{id}/contact/{path}` `{yaml}` or `{value}` | check contact.yaml with the section replaced, then write it through the config writer (every listing); 422 with the errors otherwise |
 
 `controls` = `{language, translation, tone, tone_text, length, model}`; missing keys fall back to `contact.yaml`
 `defaults` and the model to `defaults.model.<function>` (a change uses the message model)
@@ -249,7 +244,7 @@ Router [`api/routers/chat.py`](../../backend/src/findhome/api/routers/chat.py), 
 |---|---|---|
 | left (bubbles) | Listing picker, Functions, Conversations | [`chat-side.ts`](../../frontend/src/app/pages/chat/chat-side.ts) |
 | centre | the turns, the alerts bubble, the message bubble, the chat box | [`ChatPage`](../../frontend/src/app/pages/chat/chat.ts#L110), [`ChatAlerts`](../../frontend/src/app/pages/chat/chat-alerts.ts#L62), [`ChatMessage`](../../frontend/src/app/pages/chat/chat-message.ts#L68) |
-| right panel | Controls; your details (cards with overrides), usual questions, listing context (read-only), prompts | [`ChatControlsPanel`](../../frontend/src/app/pages/chat/chat-panel.ts#L63), [`ChatResourcesPanel`](../../frontend/src/app/pages/chat/chat-panel.ts#L147) |
+| right panel | Controls; your details (cards saved into contact.yaml), usual questions, listing context (read-only), prompts | [`ChatControlsPanel`](../../frontend/src/app/pages/chat/chat-panel.ts#L63), [`ChatResourcesPanel`](../../frontend/src/app/pages/chat/chat-panel.ts#L135) |
 
 ```mermaid
 stateDiagram-v2
@@ -297,7 +292,7 @@ stateDiagram-v2
 |---|---|
 | Your details | [`config/contact.example.yaml`](../../config/contact.example.yaml), [`contact.schema.json`](../../config/schemas/contact.schema.json), [`ContactConfig`](../../backend/src/findhome/config/models.py) |
 | Context pack, settled facts, language | [`chat/context.py`](../../backend/src/findhome/chat/context.py) |
-| Sections, overrides, usual questions | [`chat/sections.py`](../../backend/src/findhome/chat/sections.py) |
+| Sections, usual questions | [`chat/sections.py`](../../backend/src/findhome/chat/sections.py) |
 | Prompt render, output schemas | [`chat/prompts.py`](../../backend/src/findhome/chat/prompts.py), [`chat/schemas.py`](../../backend/src/findhome/chat/schemas.py) |
 | Turns, views, result hook | [`chat/service.py`](../../backend/src/findhome/chat/service.py) |
 | SQL | [`chat/repo.py`](../../backend/src/findhome/chat/repo.py), [`026_chat.sql`](../../backend/migrations/026_chat.sql) |

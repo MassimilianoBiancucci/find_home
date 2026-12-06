@@ -13,7 +13,7 @@ from findhome.chat import repo
 from findhome.chat.context import build_pack, render_pack, render_parts
 from findhome.chat.prompts import TEMPLATES, language_name, prompts_dir, render, system_prompt_file
 from findhome.chat.schemas import FILES, combined_json, default_selected, validate
-from findhome.chat.sections import merge_sections, questions_for, sections_view
+from findhome.chat.sections import questions_for, sections_view
 from findhome.config.loader import _jsonable
 from findhome.core.paths import repo_root
 from findhome.db import runs_repo
@@ -90,8 +90,7 @@ async def start_turn(conn, bundle, conversation_id: str, function: str, controls
     if function == "refine" and not await repo.versions(conn, conv["id"]):
         raise ChatError(409, "write the message first")
     pack = await build_pack(conn, bundle, conv["short_id"])
-    contact = contact_raw(bundle)
-    effective = merge_sections(contact, await repo.get_overrides(conn, conv["listing_id"]))
+    effective = contact_raw(bundle)
     defaults = effective.get("defaults") or {}
     questions = questions_for(effective, pack)
     alerts = [a for a in await repo.alerts(conn, conv["id"]) if a["selected"]] if function == "message" else []
@@ -178,23 +177,21 @@ async def conversation_view(conn, conversation_id: str) -> dict[str, Any]:
 
 
 async def resources_view(conn, bundle, short_id: str) -> dict[str, Any]:
-    """What a prompt is made of for this listing: your sections (with overrides), the context pack (read-only, each
+    """What a prompt is made of for this listing: your sections (contact.yaml), the context pack (read-only, each
     part with its source), your usual questions with the keep / skip decision, and the template files."""
     from findhome.db import repo as db_repo
 
     L = await db_repo.get_listing(conn, short_id)
     pack = await build_pack(conn, bundle, short_id)
     contact = contact_raw(bundle)
-    overrides = await repo.get_overrides(conn, L["id"])
-    effective = merge_sections(contact, overrides)
     root = repo_root()
     files = [{"name": n, "path": str((prompts_dir() / n).relative_to(root))}
              for n in ("system.md", *TEMPLATES.values(), *FILES.values())]
     return {
         "short_id": L["short_id"], "listing_id": str(L["id"]), "contact_file": "config/contact.yaml",
-        "sections": sections_view(contact, overrides, pack.origin_site),
-        "defaults": effective.get("defaults") or {},
-        "questions": questions_for(effective, pack),
+        "sections": sections_view(contact, pack.origin_site),
+        "defaults": contact.get("defaults") or {},
+        "questions": questions_for(contact, pack),
         "pack": {**pack.as_dict(), "rendered": render_pack(pack), "parts": render_parts(pack)},
         "templates": files,
     }

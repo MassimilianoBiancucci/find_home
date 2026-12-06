@@ -1148,9 +1148,7 @@ a.fh-chipf { text-decoration: none; }
 .fh-csec-h { display: flex; align-items: center; gap: 4px; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em;
   color: var(--bs-secondary-color); font-weight: 700; margin-bottom: 4px; code { text-transform: none; letter-spacing: 0; font-weight: 400; } }
 .fh-ccard { border: 1px solid var(--bs-border-color); border-radius: 10px; padding: 4px 8px; margin-bottom: 5px; font-size: 0.82rem;
-  summary { cursor: pointer; display: flex; align-items: center; gap: 6px; }
-  &.over { border-color: #ffa51f; box-shadow: 0 0 0 2px rgba(255, 165, 31, 0.15); }
-  .fh-cover { margin-left: auto; font-size: 0.66rem; padding: 0 7px; cursor: default; } }
+  summary { cursor: pointer; display: flex; align-items: center; gap: 6px; } }
 // a usual question: its badge one regular pill (the column's width, one line high), centred on the question's height
 .fh-cqrow { display: grid; grid-template-columns: 84px 1fr; gap: 8px; align-items: center; font-size: 0.8rem;
   &.skip > span:last-child { opacity: 0.6; }

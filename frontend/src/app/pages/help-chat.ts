@@ -4,8 +4,7 @@ import { RouterLink } from '@angular/router';
 /** Where each piece of the chat lives: what it is, where it is stored, who writes it. */
 const STORED: { what: string; where: string; who: string }[] = [
   { what: 'Your details: presentation, pets, usual questions, default controls, instructions, a note per site',
-    where: 'config/contact.yaml (personal, gitignored; dummy example: config/contact.example.yaml)', who: 'you, on Settings or with Apply permanently' },
-  { what: 'A section changed for one listing only (an override)', where: 'database: listing_prompt_overrides', who: 'the Chat page\'s ✎ Edit' },
+    where: 'config/contact.yaml (personal, gitignored; dummy example: config/contact.example.yaml)', who: 'you, on Settings or with the Chat page\'s ✎ Edit' },
   { what: 'Conversations (one Claude session each) and their cost', where: 'database: chat_conversations', who: 'New chat, every turn' },
   { what: 'Turns: function, your text, controls, the exact prompt, status, output, cost', where: 'database: chat_turns', who: 'every turn' },
   { what: 'Alerts (Find what to ask), your ticks and edited questions', where: 'database: chat_alerts', who: 'an alerts turn; your clicks' },
@@ -75,10 +74,11 @@ const STORED: { what: string; where: string; who: string }[] = [
 
     <h2>5 · Editing your details</h2>
     <ul>
-      <li>The right panel shows each section of <code>config/contact.yaml</code> the prompt uses. <b>✎ Edit for this
-        listing</b> saves an <b>override</b>: it changes the prompt of this listing only, in every conversation about it.</li>
-      <li><b>Apply permanently</b> writes the override into <code>contact.yaml</code> (comments kept, checked first) for
-        every listing; <b>Reset</b> goes back to the file. An override that would make the file invalid is refused.</li>
+      <li>The right panel shows each section of <code>config/contact.yaml</code> the prompt uses. <b>✎ Edit</b>, then
+        <b>Save to contact.yaml</b>, writes it into the file (comments kept, checked first) for every listing. An edit
+        that would make the file invalid is refused.</li>
+      <li>A change for one listing only (leave out a topic, add a detail) is asked in the chat box: it shapes that
+        conversation's message, not the file.</li>
       <li>The whole file is also on <a routerLink="/settings">Settings</a>. The listing's own facts are read-only here: change
         them on the listing page.</li>
       <li>Unknown facts (a cat's age) become <span class="fh-cph">[placeholders]</span> in the message: add them to your
@@ -101,7 +101,7 @@ export class HelpChatPage {
   protected stored = STORED;
   protected steps = [
     { t: 'You ask', d: 'a function, or a change in the chat box, with the controls of the right panel' },
-    { t: 'The app builds the prompt', d: 'the listing (facts, full text, pets, ad status, issues), your details with this listing\'s overrides, the template' },
+    { t: 'The app builds the prompt', d: 'the listing (facts, full text, pets, ad status, issues), your details from contact.yaml, the template' },
     { t: 'Claude runs', d: 'claude -p, no tools; turn 1 creates the session, later turns resume it' },
     { t: 'The app stores it', d: 'alerts or a new message version, the cost; the page shows it' },
   ];

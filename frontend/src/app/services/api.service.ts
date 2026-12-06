@@ -118,12 +118,9 @@ export class ApiService {
   chatSent(id: string, version: number) { return this.http.post<Conversation>(`/api/chat/conversations/${id}/sent`, { version }); }
   chatResources(shortId: string) { return this.http.get<ChatResources>(`/api/chat/listings/${shortId}/resources`); }
   /** A section changed for this listing only: its new value as JSON, or the YAML text of the editor. */
-  chatOverride(shortId: string, path: string, body: { value?: unknown; yaml?: string }) {
-    return this.http.put<ChatResources>(`/api/chat/listings/${shortId}/overrides/${path}`, body);
-  }
-  chatReset(shortId: string, path: string) { return this.http.delete<ChatResources>(`/api/chat/listings/${shortId}/overrides/${path}`); }
-  chatApply(shortId: string, path: string) {
-    return this.http.post<ChatResources>(`/api/chat/listings/${shortId}/overrides/${path}/apply`, {});
+  /** Save a section of config/contact.yaml, for every listing (checked first, comments kept). */
+  chatSaveSection(shortId: string, path: string, body: { value?: unknown; yaml?: string }) {
+    return this.http.put<ChatResources>(`/api/chat/listings/${shortId}/contact/${path}`, body);
   }
 
   jobs() { return this.http.get<{ items: Job[] }>('/api/jobs'); }

@@ -7,7 +7,7 @@ import pytest
 from chat_fixtures import EN, SV, listing, pack
 
 from findhome.chat.context import SECTION_ORDER, detect_language, render_pack, settled_facts
-from findhome.chat.sections import check_path, merge_sections, questions_for, sections_view, validate_contact
+from findhome.chat.sections import check_path, questions_for, sections_view, validate_contact, with_section
 from findhome.config.loader import load_all, read_yaml
 
 
@@ -48,17 +48,19 @@ def test_pack_renders_in_a_fixed_order_and_keeps_the_full_text():
     assert render_pack(pack()) == render_pack(pack())            # same listing, same prefix
 
 
-def test_override_wins_and_a_bad_one_is_refused(bundle, contact, shared_repo):
-    merged = merge_sections(contact, {"instructions": "Write short.", "sites/qasa": {"channel": "x", "max_chars": 500}})
+def test_an_edited_section_is_checked_and_a_bad_one_is_refused(bundle, contact, shared_repo):
+    merged = with_section(contact, "instructions", "Write short.")
+    merged = with_section(merged, "sites/qasa", {"channel": "x", "max_chars": 500})
     assert merged["instructions"] == "Write short." and merged["sites"]["qasa"]["max_chars"] == 500
-    assert contact["instructions"] != "Write short."             # the file's value is untouched
+    assert contact["instructions"] != "Write short."             # the loaded document is untouched
     schemas = shared_repo / "config" / "schemas"
     assert validate_contact(merged, bundle, schemas_dir=schemas) == []
-    bad = merge_sections(contact, {"pets": [{"name": "Misse"}]})  # species is required
+    bad = with_section(contact, "pets", [{"name": "Misse"}])      # species is required
     assert validate_contact(bad, bundle, schemas_dir=schemas)
-    assert validate_contact(merge_sections(contact, {"sites/nowhere": {"channel": "x"}}), bundle, schemas_dir=schemas)
-    view = sections_view(contact, {"pets": []}, "qasa")
-    assert [c["path"] for c in view][-1] == "sites/qasa" and next(c for c in view if c["path"] == "pets")["overridden"]
+    assert validate_contact(with_section(contact, "sites/nowhere", {"channel": "x"}), bundle, schemas_dir=schemas)
+    view = sections_view(contact, "qasa")
+    assert [c["path"] for c in view][-1] == "sites/qasa"
+    assert next(c for c in view if c["path"] == "pets")["value"] == contact["pets"]
     with pytest.raises(ValueError):
         check_path("defaults/model")
 

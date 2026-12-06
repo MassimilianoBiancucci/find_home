@@ -1,5 +1,5 @@
 """Chat page API with a fake `claude` (tests/fixtures/fake_claude.py): alerts → message → refine on one session,
-the run kind, overrides, Apply permanently and Mark as sent."""
+the run kind, saving a section to contact.yaml and Mark as sent."""
 from __future__ import annotations
 
 import json
@@ -91,28 +91,23 @@ def test_a_bad_output_is_an_error_with_the_raw_text(chat):
     assert "--resume" in _argv(client, view, 2)
 
 
-def test_override_reset_apply_and_sent(chat, test_repo):
+def test_a_saved_section_is_written_to_contact_yaml_and_sent(chat, test_repo):
     client, short_id, conv = chat
     base = f"/api/chat/listings/{short_id}"
     res = client.get(f"{base}/resources").json()
     assert {s["path"] for s in res["sections"]} >= {"me", "pets", "usual_questions", "instructions"}
     assert res["pack"]["rendered"].startswith("## Facts") and res["templates"][0]["name"] == "system.md"
-    bad = client.put(f"{base}/overrides/pets", json={"value": [{"name": "Misse"}]})
-    assert bad.status_code == 422
-    assert client.put(f"{base}/overrides/defaults", json={"value": {}}).status_code == 422
-    ok = client.put(f"{base}/overrides/instructions", json={"value": "Never mention parking."}).json()
+    bad = client.put(f"{base}/contact/pets", json={"value": [{"name": "Misse"}]})
+    assert bad.status_code == 422                                 # the edited file would be invalid: nothing written
+    assert client.put(f"{base}/contact/defaults", json={"value": {}}).status_code == 422     # not an editable section
+    assert read_yaml(test_repo / "config" / "contact.yaml")["pets"][0].get("species")
+    ok = client.put(f"{base}/contact/instructions", json={"yaml": "Never mention parking."}).json()
     card = next(s for s in ok["sections"] if s["path"] == "instructions")
-    assert card["overridden"] and card["effective"] == "Never mention parking."
+    assert card["value"] == "Never mention parking."
+    assert read_yaml(test_repo / "config" / "contact.yaml")["instructions"] == "Never mention parking."
+    assert "# signature" in (test_repo / "config" / "contact.yaml").read_text()          # comments kept
     view = _turn(client, conv["id"], {"function": "alerts"})
     assert "Never mention parking." in client.get(f"/api/chat/turns/{view['turns'][0]['id']}/prompt").json()["prompt"]
-    reset = client.delete(f"{base}/overrides/instructions").json()
-    assert not next(s for s in reset["sections"] if s["path"] == "instructions")["overridden"]
-    client.put(f"{base}/overrides/instructions", json={"value": "Never mention parking."})
-    applied = client.post(f"{base}/overrides/instructions/apply").json()
-    assert not next(s for s in applied["sections"] if s["path"] == "instructions")["overridden"]
-    assert read_yaml(test_repo / "config" / "contact.yaml")["instructions"] == "Never mention parking."
-    text = (test_repo / "config" / "contact.yaml").read_text()
-    assert "# signature" in text                               # comments kept
     view = _turn(client, conv["id"], {"function": "message"})
     assert client.post(f"/api/chat/conversations/{conv['id']}/sent", json={"version": 9}).status_code == 422
     sent = client.post(f"/api/chat/conversations/{conv['id']}/sent", json={"version": 1}).json()
