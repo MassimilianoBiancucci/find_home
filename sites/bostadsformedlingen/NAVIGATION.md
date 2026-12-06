@@ -56,6 +56,15 @@ each again after 30 days (`refresh_days`).
   or "Annonsen är avregistrerad" (removed); a removed ad may also redirect to
   `/annonsen-ar-inte-langre-tillganglig/`. "För att anmäla intresse …" means open. Rules: `site.yaml` `ad_status`.
   A complete feed (≥ 100 ads, no errors) closes the open sources it no longer holds.
+- **Logged in (your queue)**: the status box then says "Din preliminära plats just nu: N av M" (your place by queue
+  time among the M who registered), "Du har anmält intresse" (registered, "Din kötid"; no place on the listing page: Mina sidor shows it, one card per
+  registration `.bems-intresseanmalankort` with "Köplats: N av M" and the home's `/bostad/<id>/` link), or "Du kan inte anmäla
+  intresse på detta objekt": not a full list (BF caps nobody per home) but your three registrations at once
+  ("Du har uppnått max antal samtidiga intresseanmälningar", in the conditions section `#kontrollera-villkor`),
+  the home's conditions, or an unpaid fee (survey of 40 pages, 2026-12-05). The update's status step reads it with
+  [`status_check.js`](status_check.js) in batch, in the user's Chrome. **Requires**: Chrome logged in to
+  bostad.stockholm.se, and the site allowed **Apps on device** (site settings; Local network alone is not enough), so the script can post to the
+  app; without it the batch stops with `blocked` ([agent-permissions.md](../../guide/documentation/agent-permissions.md)).
 - **Chrome translation**: the scan reads the Swedish HTML itself, but a person or agent in a translated Chrome sees
   translated labels, dates and even street names.
 

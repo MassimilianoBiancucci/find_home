@@ -18,12 +18,20 @@ role: scanned
 brand: {logo: null, colour: "#00607a"}
 scan:
   script: {enabled: true}
-  browser: {enabled: false, reason: "the scripted feed covers the site; no browser needed"}
+  browser:
+    enabled: false              # scanning: the scripted feed covers the site
+    reason: "the scripted feed covers the site; no browser needed"
+    batch_reads:                # read logged in, in your Chrome: your queue place and registrations (status_check.js)
+      status: {}
 pipeline:                       # the update (findhome update <site>); unset settings: agent.yaml pipeline.defaults
   scan:     {on: true, method: script}                   # the scan reads the new passing homes' pages itself
   details:  {on: true, method: script, n: 50, refresh_days: 15}   # what the scan's cap skipped
   pets:     {on: true}
-  # no status step: the scan reads the complete feed and closes the ads missing from it (ad_status below)
+  # status: the scan already closes the ads missing from the feed (ad_status below); this step reads, logged in to
+  # bostad.stockholm.se in your Chrome, your place in each passing open ad's queue and whether you registered
+  # (attributes.queue; registered → applied). Needs, in that Chrome: logged in, and bostad.stockholm.se allowed
+  # Apps on device (guide/documentation/agent-permissions.md, steps 6-7). Logged out: the step ends partial.
+  status:   {on: true, method: batch, n: 80, every_update: true}
   analysis: {on: true}
   routes:   {on: true, min_score: 0.70}
   score:    {on: true}

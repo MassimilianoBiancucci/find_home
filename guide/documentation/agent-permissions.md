@@ -67,10 +67,17 @@ Before the first run, once, by hand:
 5. Turn off Chrome's translation for Swedish (Settings → Languages → Google Translate: never offer for Swedish, or
    "Never translate this site" on each site). A translated page is read wrong, so the scripts answer
    `{translated: true}` and the run stops.
-6. Allow **Local network access** for each browser site (`qasa.com`, `www.samtrygg.se`): open the site, click the
-   site-information icon left of the address → Site settings → Local network access → Allow. The browser scan's and
+6. Allow each browser site (`qasa.com`, `www.samtrygg.se`, and `bostad.stockholm.se` for Bostadsförmedlingen's
+   status step, which reads your queue place in Chrome) to reach the app on your computer: open the site, click the
+   site-information icon left of the address → Site settings → **Apps on device** → Allow. Recent Chrome versions
+   split the old "Local network access" in two: **Local network** (other devices at home) and **Apps on device**
+   (`127.0.0.1`, where the app runs); the app needs **Apps on device**. Allowing only Local network leaves the
+   requests waiting. The browser scan's and
    the jobs' page scripts send the page's data from the site to the app on `127.0.0.1:8200` ([agent_contract.md](../architecture/agent_contract.md#file-inbox-agents-without-api-access)),
    and Chrome holds such a request until the user allows it. A prompt left unanswered a few times turns into Block.
+7. For **Bostadsförmedlingen's status step**, be logged in to bostad.stockholm.se (Mina sidor, BankID) in that
+   Chrome when the update runs: your queue place and registrations show only to you
+   ([jobs.md](../architecture/jobs.md#your-place-in-a-queue)). Logged out, the step reads nothing and ends `partial`.
 
 Chrome must be open when a run starts; the run opens one tab and closes it.
 
@@ -80,8 +87,10 @@ Chrome must be open when a run starts; the run opens one tab and closes it.
 |---|---|---|
 | "Browser extension is not connected" on every browser tool | extension off, or signed in to another claude.ai account | `claude --chrome`, then `/chrome` (step 3) |
 | `outcome: translated` / `{translated: true}`, run `failed` | Chrome translated the page | step 5 |
-| page post `posted: false`, "no answer from the app in 10 s" | Chrome is asking for local network access and nobody answered | step 6, or click Allow on the prompt |
-| page post `posted: false`, "Failed to fetch" at once | local network access blocked for that site, or the API is down | step 6 (change Block to Allow); check `curl 127.0.0.1:8200/api/jobs` |
+| page post `posted: false`, "no answer from the app in 10 s" | Chrome is asking for access to apps on the device (`127.0.0.1`) and nobody answered | step 6 (Apps on device → Allow), or click Allow on the prompt |
+| batch summary `blocked: "no answer from the app in 10 s …"` on the first page, run failed "Chrome blocks <site>'s requests" | the site is not allowed **Apps on device** yet (first run on a new site, e.g. bostad.stockholm.se; Local network alone is not enough); or the app refuses the site's origin: only sites read in the browser (a browser scan, or `scan.browser.batch_reads`) may post ([`raw_cors.py`](../../backend/src/findhome/api/raw_cors.py)) | step 6, then run the update again; for a new site, declare its browser reads in `site.yaml` |
+| batch summary `logged_out: true`, run `partial` "not logged in" | Bostadsförmedlingen's status step with Chrome logged out of bostad.stockholm.se | step 7, then run the update again |
+| page post `posted: false`, "Failed to fetch" at once | Apps on device blocked for that site, or the API is down | step 6 (change Block to Allow); check `curl 127.0.0.1:8200/api/jobs` |
 | the agent runs `jobs post-detail` for every page | the page post failed (the two rows above): the CLI fallback works but costs more tokens, and photo URLs with a query string reach the app as `[BLOCKED: …]` (the stored gallery is kept) | step 6, then run the details job again on those listings |
 | the JavaScript tool answers `{}` | the script's promise was returned without `await` | the prompts put `await` before the script; check a changed prompt |
 | a command answers 409 "run cancelled" | the run was cancelled on the Runs page | none: late results are parked under `inbox/cancelled/` |

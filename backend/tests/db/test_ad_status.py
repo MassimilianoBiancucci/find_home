@@ -221,3 +221,35 @@ def test_an_ad_the_scan_did_not_list_is_due_once_after_each_scan(client, db_url)
     assert due() == {sid}                                    # not listed by the last scan, not checked since
     _sql(db_url, "UPDATE listing_sources SET status_checked_at = now() WHERE external_id = 'fict-u1'")
     assert due() == set()                                    # checked after that scan: not again until the next
+
+
+def test_a_logged_in_status_read_stores_the_queue_place_and_a_registration_moves_to_applied(client, db_url):
+    a, b = _ingest(client, [_card(BF, "fict-q1", 41), _card(BF, "fict-q2", 42)])
+    client.post(f"/api/listings/{b}/status", json={"status": "rejected"})
+    run, jr = _status_run(client, db_url, a)
+
+    def post(ext, queue):
+        return client.post("/api/inbox/raw", json={"kind": "status", "site": BF, "run": run, "job_run": jr,
+                                                   "url": f"https://example.invalid/{BF}/{ext}",
+                                                   "doc": {"status": "open", "evidence": {"rule": "box"}, "queue": queue}}).json()
+
+    capped = {"logged_in": True, "registered": False, "can_apply": False, "place": 174, "of": 174,
+              "reason": "max_applications", "queue_since": None}
+    assert post("fict-q1", capped)["outcome"] == "changed"
+    q = client.get(f"/api/listings/{a}").json()["listing"]["attributes"]["queue"]
+    assert (q["place"], q["of"], q["reason"], q["site"]) == (174, 174, "max_applications", BF) and q["checked_at"]
+    assert client.get(f"/api/listings/{a}").json()["listing"]["status"] == "new"
+
+    res = post("fict-q1", {**capped, "registered": True, "place": 12, "of": 40, "reason": "registered"})
+    assert set(res["changed"]) == {"queue", "status"}
+    assert client.get(f"/api/listings/{a}").json()["listing"]["status"] == "applied"
+    item = _sql(db_url, "SELECT id FROM job_items WHERE job_run_id = %s ORDER BY id DESC LIMIT 1", (jr,))[0]
+    assert client.post(f"/api/job-items/{item['id']}/undo").status_code == 200       # undo puts the status back
+    assert client.get(f"/api/listings/{a}").json()["listing"]["status"] == "new"
+
+    # a registration never moves a status you set yourself past applied (rejected stays); logged out reads no queue
+    post("fict-q2", {**capped, "registered": True, "reason": "registered"})
+    assert client.get(f"/api/listings/{b}").json()["listing"]["status"] == "rejected"
+    before = client.get(f"/api/listings/{a}").json()["listing"]["attributes"]["queue"]
+    assert "queue" not in post("fict-q1", {"logged_in": False}).get("changed", [])
+    assert client.get(f"/api/listings/{a}").json()["listing"]["attributes"]["queue"] == before

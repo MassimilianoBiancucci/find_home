@@ -16,6 +16,7 @@ import logging
 from datetime import UTC, date, datetime
 from typing import Any
 
+from psycopg.types.json import Jsonb
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 
 from findhome.db import repo
@@ -64,11 +65,47 @@ async def apply_status(conn, site: str, url: str, doc: dict, job_run: str | None
 
             await score_listings(conn, [src["listing_id"]])
     note = f"{site}: {status} ({evidence.get('rule') or '-'}: {evidence.get('value') or '-'})"
+    queue = doc.get("queue")
+    if status == "open" and isinstance(queue, dict):
+        if queue.get("logged_in"):
+            b, a = await apply_queue(conn, src["listing_id"], site, queue)
+            before.update(b)
+            after.update(a)
+            q = after.get("queue") or queue
+            note += f" · queue {q.get('place') or '-'}/{q.get('of') or '-'}" + (" registered" if q.get("registered") else "")
+        else:
+            note += " · not logged in: queue not read"
     outcome = "unread" if status == "unknown" else "changed" if after else "unchanged"
     await _record(conn, job_run, item, before, after, outcome, note[:300], url)
     if item and job_run:
         await mark_item_usage(conn, str(job_run), item["id"])
     return {"short_id": src["short_id"], "outcome": outcome, "status": status, "changed": sorted(after)}
+
+
+# your own workflow statuses a registration found on the site may move forward to `applied` (never back, never past it)
+APPLIED_FROM = ("new", "shortlisted", "contacted", "viewing", "on_hold")
+QUEUE_KEYS = ("registered", "can_apply", "place", "of", "reason", "queue_since")
+
+
+async def apply_queue(conn, listing_id, site: str, queue: dict) -> tuple[dict, dict]:
+    """Store your place in the site's queue (attributes.queue, read logged in: status_check.js `queue`) and, when the
+    site shows you registered, set the listing to `applied` from an earlier status. Returns (before, after) of what
+    changed: the place, and the status."""
+    cur = await _one(conn, "SELECT short_id, status, attributes->'queue' AS q FROM listings WHERE id = %s", (listing_id,))
+    old = cur["q"] or {}
+    q = {k: queue.get(k) for k in QUEUE_KEYS} | {"site": site, "checked_at": datetime.now(UTC).isoformat(timespec="seconds")}
+    await conn.execute("UPDATE listings SET attributes = jsonb_set(coalesce(attributes, '{}'::jsonb), '{queue}', %s) "
+                       "WHERE id = %s", (Jsonb(q), listing_id))
+    before: dict[str, Any] = {}
+    after: dict[str, Any] = {}
+    seen = ("place", "of", "registered")
+    if any(old.get(k) != q[k] for k in seen):
+        before["queue"] = {k: old.get(k) for k in seen} if old else None
+        after["queue"] = {k: q[k] for k in seen}
+    if q["registered"] and cur["status"] in APPLIED_FROM:
+        await repo.set_status(conn, cur["short_id"], "applied", "system", f"registered on {site} (status check)")
+        before["status"], after["status"] = cur["status"], "applied"
+    return before, after
 
 
 async def status_from_detail(conn, site: str, url: str, doc: dict) -> bool:
@@ -101,6 +138,13 @@ async def undo_status(conn, item_id: int) -> dict:
             raise JobError("rent_sek changed after this job: change it on the listing instead")
         await conn.execute("UPDATE listings SET rent_sek = %s, last_changed_at = now() WHERE id = %s",
                            ((it["before"] or {}).get("rent_sek"), it["listing_id"]))
+    status = it["after"].get("status")
+    if status is not None:
+        cur = await _one(conn, "SELECT short_id, status FROM listings WHERE id = %s", (it["listing_id"],))
+        if cur["status"] != status:
+            raise JobError("the listing's status changed after this job: change it on the listing instead")
+        await repo.set_status(conn, cur["short_id"], (it["before"] or {}).get("status") or "new", "user",
+                              f"undo of job item {item_id}")
     for key in it["after"]:
         if key.startswith("ad_status."):
             src = await _one(conn, "SELECT id FROM listing_sources WHERE listing_id = %s AND site_slug = %s",

@@ -20,9 +20,15 @@ checkpoint or a login wall.
    to `javascript_tool` on that tab. It answers `started` at once and reads the pages in the background, 3 s apart.
 5. Run `await window.__fhBatchWait()` with `javascript_tool` until it answers a JSON summary instead of
    `running <done>/<total>` (each call waits up to 40 s). The summary is
-   `{kind, total, posted, left, failed, challenge}`.
+   `{kind, total, posted, left, failed, challenge}` (and `logged_out` or `blocked` when they apply).
    - `challenge: true`: the site showed a security checkpoint. Do not continue: close the tab and go to step 8 with
      `--outcome partial` and "security checkpoint on batch reads".
+   - `logged_out: true`: the site reads your queue place only when Chrome is logged in to it (Bostadsförmedlingen),
+     and it is not. Do not log in and do not read the pages left: close the tab and go to step 8 with
+     `--outcome partial` and "not logged in to <site> in Chrome: queue not read".
+   - `blocked: …`: Chrome held the script's requests to the app (the site is not yet allowed "Apps on device").
+     Do not read pages one by one: close the tab and go to step 8 with `--outcome failed` and "Chrome blocks <site>'s
+     requests to the app: allow it "Apps on device" (site settings), then run again".
    - `{error: …}`: the script failed; go on with step 6 for every listing.
 6. If `left` is 0 (or step 2 said 0 pages), go to step 7. Otherwise read the listings the script left, one page each,
    exactly as the per-page prompt says: `kind=details` → steps 2 and 4 of

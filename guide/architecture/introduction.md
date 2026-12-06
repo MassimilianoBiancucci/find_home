@@ -323,7 +323,9 @@ when the listing has issues (the same tape tooltip), the status picker (`rejecte
 then the lifecycle order of `tags.yaml`) and, in its head, **✉ Write to landlord**, which opens the Chat
 with the listing (the badge shows its newest conversation's version and whether it was sent), loads the listing and its
 house analysis (`GET /api/listings/{id}/location`) side by side. Its main column, top to bottom: the photo band;
-the description card (title, address, the key facts as labelled bubbles coloured like the candidates table, as many per row as fit, each value sized to its tile and its own length so nothing is cut with "…" (`--len` and container units in `.fh-fact-v`), a fixed term's end in orange under the contract type, ✓ / ✕ / ?
+the description card (title, address, the key facts as labelled bubbles coloured like the candidates table, as many per row as fit, each value sized to its tile and its own length so nothing is cut with "…" (`--len` and container units in `.fh-fact-v`), a fixed term's end in orange under the contract type, for Bostadsförmedlingen a **Queue** fact (your place out of
+the applicants, coloured violet once you registered, green in the first 3, amber within the first tenth, red beyond,
+with a badge: registered, can apply, 3 at once or can't apply; [`queue.ts`](../../frontend/src/app/queue.ts)), ✓ / ✕ / ?
 chips for lift, balcony and furnished (~ and the site's words for partly furnished), under them a glowing
 **⧉ N suspected duplicates** badge when there are any (it scrolls to the card below), the ad's text folded to a one-line peek until **Description** is clicked); **Issues** (one row per issue with its class and hint, and **Complete
 details**, which runs the details job on this listing only: the agent one for browser sites, the in-app one for

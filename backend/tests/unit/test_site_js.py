@@ -95,3 +95,46 @@ def test_qasa_status_from_home_status(tmp_path):
     assert gone["status"] == "not_found"
     unread = run("qasa/status_check.js", "qasa/detail_nostate.html", "https://qasa.com/se/sv/home/1400003")
     assert unread["status"] == "unknown"                    # never not_found without positive evidence
+
+
+def _bf_page(tmp_path, name: str, box: str, conditions: str = "") -> Path:
+    page = tmp_path / f"{name}.html"
+    page.write_text(f"""<!doctype html><html lang="sv"><head><title>Exempelgatan 1</title></head><body>
+      <div class="house-body-intresseanmalan"><div class="house-content"><strong>{box.split('|')[0]}</strong>
+      {''.join(f'<p>{line}</p>' for line in box.split('|')[1:])}</div></div>
+      <h2 id="kontrollera-villkor">Kontrollera att du uppfyller hyresvärdens villkor</h2><p>{conditions}</p>
+      </body></html>""", encoding="utf-8")
+    return page
+
+
+def test_bostadsformedlingen_status_and_queue_place(tmp_path):
+    url = "https://bostad.stockholm.se/bostad/202600001/"
+    cap = run("bostadsformedlingen/status_check.js", _bf_page(
+        tmp_path, "cap", "Du kan inte anmäla intresse på detta objekt|Din preliminära plats just nu:|174 av 174",
+        "Du har uppnått max antal samtidiga intresseanmälningar. Du kan som mest ha tre intresseanmälningar samtidigt."), url)
+    assert cap["status"] == "open"
+    assert cap["queue"] == {"logged_in": True, "registered": False, "can_apply": False, "place": 174, "of": 174,
+                            "reason": "max_applications", "queue_since": None}
+    reg = run("bostadsformedlingen/status_check.js", _bf_page(
+        tmp_path, "reg", "Du har anmält intresse|Hantera din intresseanmälan på Mina sidor|Din kötid: 2026-11-30|"
+                         "Din preliminära plats just nu: 12 av 40"), url)["queue"]
+    assert (reg["registered"], reg["place"], reg["of"], reg["reason"], reg["queue_since"]) == (True, 12, 40, "registered", "2026-11-30")
+    mina = tmp_path / "mina.html"           # registered: the place is on Mina sidor's registration card
+    mina.write_text("""<html><body>
+      <div class="bems-intresseanmalankort"><a href="/bostad/202600009/avanmal/">Avanmäl</a>
+        <div class="bems-intresseanmalankort__queue-chip">Köplats: 9 av 9</div></div>
+      <div class="bems-intresseanmalankort"><a href="/bostad/202600001/avanmal/">Avanmäl</a>
+        <div class="bems-intresseanmalankort__queue-chip"><span>Köplats:</span> <span>98 av 102</span></div></div>
+      </body></html>""", encoding="utf-8")
+    only_since = run("bostadsformedlingen/status_check.js", _bf_page(
+        tmp_path, "reg2", "Du har anmält intresse|Hantera din intresseanmälan på Mina sidor|Din kötid: 2026-11-30"), url,
+        f"fetch={mina}")["queue"]
+    assert (only_since["registered"], only_since["place"], only_since["of"]) == (True, 98, 102)
+    cond = run("bostadsformedlingen/status_check.js", _bf_page(
+        tmp_path, "cond", "Du kan inte anmäla intresse på detta objekt|Din preliminära plats just nu: 3 av 9",
+        "Inkomst minst tre gånger hyran."), url)["queue"]
+    assert cond["reason"] == "conditions" and cond["can_apply"] is False
+    out = run("bostadsformedlingen/status_check.js", _bf_page(tmp_path, "out", "För att anmäla intresse behöver du logga in"), url)
+    assert out["status"] == "open" and out["queue"] == {"logged_in": False}
+    let = run("bostadsformedlingen/status_check.js", _bf_page(tmp_path, "let", "Bostaden är förmedlad"), url)
+    assert let["status"] == "rented" and "queue" not in let

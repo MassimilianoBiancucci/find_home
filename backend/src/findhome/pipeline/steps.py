@@ -160,7 +160,8 @@ async def status(ctx: Ctx, cfg: dict[str, Any]) -> dict[str, Any]:
             return {"state": "skipped", "note": "nothing due"}
         await run_status_script(pool(), str(run["id"]))
         return {"counts": await _counts(run["id"])}
-    run = await _job_run(ctx, "listing_status", {}, cfg)
+    # every_update: every passing open ad, not only the due ones (a queue place moves as people register)
+    run = await _job_run(ctx, "listing_status", {"status_due": False} if cfg.get("every_update") else {}, cfg)
     if await _empty(run):
         return {"state": "skipped", "note": "nothing due"}
     return await _agent_job(ctx, run, "listing_status_batch" if cfg.get("method") == "batch" else "listing_status")

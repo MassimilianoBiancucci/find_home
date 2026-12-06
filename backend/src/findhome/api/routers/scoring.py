@@ -13,6 +13,7 @@ from findhome.api.state import bundle, registry
 from findhome.core.db import get_conn
 from findhome.db import repo
 from findhome.domain.commute import RunBudget, compute_listing, resolve_point_coords
+from findhome.domain.lifecycle import STOPPED_SQL
 from findhome.domain.models import CommuteRequest
 from findhome.rescore import _analysed, ensure_coords, passes, plan_refresh, refresh_rows
 from findhome.rescore import score_rows as _score_rows
@@ -62,9 +63,9 @@ async def scope_rows(conn, b, scope: str) -> list[dict]:
     if scope == "all":
         return await (await conn.execute("SELECT * FROM listings WHERE status <> 'archived'")).fetchall()
     rows = await (await conn.execute(
-        """SELECT l.*, s.listing_id IS NOT NULL AS has_score FROM listings l
+        f"""SELECT l.*, s.listing_id IS NOT NULL AS has_score FROM listings l
            LEFT JOIN scores s ON s.listing_id = l.id AND s.config_hash = %s
-           WHERE l.status NOT IN ('archived', 'rejected') AND (s.listing_id IS NULL OR s.total IS NOT NULL)""",
+           WHERE l.status NOT IN {STOPPED_SQL} AND (s.listing_id IS NULL OR s.total IS NOT NULL)""",
         (b.config_hash,))).fetchall()
     if scope == "active":
         return rows

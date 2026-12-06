@@ -8,6 +8,8 @@ from __future__ import annotations
 from collections import Counter
 from datetime import UTC, datetime
 
+from findhome.domain.lifecycle import STOPPED_SQL
+
 
 def _fmt(v) -> str:
     if isinstance(v, list):
@@ -109,7 +111,7 @@ async def history_digest(conn, bundle, since: str | None = None, list_limit: int
             out.append("- " + " ".join(r["short_id"] for r in changed))
 
     pets = await (await q("SELECT short_id FROM listings WHERE pet_status IN ('ask','unknown') AND status NOT IN "
-                          "('rejected','archived') ORDER BY last_changed_at DESC LIMIT %s", (list_limit,))).fetchall()
+                          f"{STOPPED_SQL} ORDER BY last_changed_at DESC LIMIT %s", (list_limit,))).fetchall()
     out.append("\n## Pet policy to clarify (draft with prompts/pet_inquiry.md)")
     out.append("- " + (" ".join(r["short_id"] for r in pets) or "none"))
     need_eval = await (await q("""SELECT count(*) AS n FROM listings l WHERE l.status = 'new' AND NOT EXISTS

@@ -346,6 +346,10 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 200
+            },
+            "every_update": {
+              "type": "boolean",
+              "description": "check every passing open ad at each update, not only the due ones (a site whose queue place moves, read logged in)"
             }
           }
         },

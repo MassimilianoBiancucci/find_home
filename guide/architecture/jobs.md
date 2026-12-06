@@ -195,6 +195,38 @@ How each status is set, cheapest first:
 - **In an update**: the pipeline's status step starts `listing_status` (or the script) on its site, with this
   job's subset ([pipeline.md](pipeline.md)).
 
+### Your place in a queue
+
+Bostadsförmedlingen's listing pages say more when you are logged in: "Din preliminära plats just nu: N av M" (the
+place your queue time gives you among the M who registered), "Du har anmält intresse" (you registered, "Din kötid"),
+or "Du kan inte anmäla intresse på detta objekt". The last one is not a full list: BF caps nobody per home. Its
+causes are your three registrations at once ("Du har uppnått max antal samtidiga intresseanmälningar", every listing
+until one ends), this home's conditions (income, age, household), or an unpaid fee.
+
+```mermaid
+sequenceDiagram
+  participant ST as status step (batch)
+  participant CH as your Chrome (logged in)
+  participant JS as status_check.js
+  participant API as /api/inbox/raw
+  ST->>CH: one script over the passing open ads
+  CH->>JS: each fetched page (your cookies)
+  JS-->>API: {status: open, queue: {place, of, registered, can_apply, reason}}
+  API->>API: apply_status → apply_queue: attributes.queue, registered → applied
+  Note over JS: logged out ("För att anmäla intresse"): the batch stops, the run ends partial
+```
+
+[`status_check.js`](../../sites/bostadsformedlingen/status_check.js) reads the ad status (the `site.yaml`
+`ad_status` rules) and the queue. A home you registered on shows no place on its page ("Din kötid" only): the script
+then reads Mina sidor once (`/minasidor/`, one card per registration with "Köplats: N av M" and the home's link) and
+takes that home's card; [`apply_queue()`](../../backend/src/findhome/jobs/status.py#L90) stores
+`attributes.queue` (`place`, `of`, `registered`, `can_apply`, `reason`: `registered`, `open`, `max_applications` or
+`conditions`, `queue_since`, `checked_at`) and, when you registered, sets the listing to `applied` from an earlier
+status ([`APPLIED_FROM`](../../backend/src/findhome/jobs/status.py#L86): new, shortlisted, contacted, viewing, on hold;
+never one you set later, never rejected), with actor `system`. The job item records the place and the status in
+before / after, and its undo puts the status back. The listing page shows the place among the key facts (BF only),
+and Candidates has a Queue column.
+
 ## Exact routes for the best homes
 
 Every home is scored with the free estimate of its minutes to your points. The ones scoring at or above the routes

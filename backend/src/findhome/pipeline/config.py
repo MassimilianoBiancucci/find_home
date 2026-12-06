@@ -32,9 +32,11 @@ def defaults(agent) -> dict[str, dict[str, Any]]:
 def not_applicable(site) -> dict[str, str]:
     """The steps a site's pipeline does without, each with the reason. The status step, on a site whose scan reads a
     complete feed (`ad_status.feed_complete_min`): every scan marks the ads it lists open and closes those missing
-    from the feed, so no ad is ever due for a check."""
+    from the feed, so no ad is ever due for a check; unless the site's pages tell more when read logged in, in your
+    Chrome (`scan.browser.batch_reads.status`: Bostadsförmedlingen's queue place)."""
     out = {}
-    if (site.ad_status or {}).get("feed_complete_min"):
+    batch = ((site.scan or {}).get("browser") or {}).get("batch_reads") or {}
+    if (site.ad_status or {}).get("feed_complete_min") and "status" not in batch:
         out["status"] = ("the scan reads the site's complete feed: it marks every listed ad open and closes the ads "
                          "missing from it (ad_status.feed_complete_min), so no ad is ever due for a check")
     return out

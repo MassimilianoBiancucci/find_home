@@ -27,6 +27,7 @@ import { CandidateColumns, ColumnsStore, lastCheck } from './candidate-columns';
 import { AD_STATUS_LABEL } from '../components/ad-status-badge';
 import { SitesStore } from '../services/sites.store';
 import { TagsStore } from '../services/tags.store';
+import { queueColour, queueOf, queueText, queueTitle } from '../queue';
 
 type Picker = { mode: 'like' | 'dislike'; tags: Set<string>; note: string } | null;
 
@@ -287,6 +288,7 @@ export class CandidatesPage implements OnInit, OnDestroy {
     }
     switch (key) {
       case 'floor': return out(r.floor == null ? '–' : String(r.floor));
+      case 'queue': { const q = queueOf(r); return out(queueText(q), queueTitle(q), queueColour(q)); }
       case 'lift': return out(yn(r.has_elevator));
       case 'balcony': return out(yn(r.has_balcony));
       case 'build_year': return out(r.build_year == null ? '–' : String(r.build_year));

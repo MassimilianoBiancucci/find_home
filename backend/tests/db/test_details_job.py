@@ -70,6 +70,9 @@ def test_posts_need_an_open_run_and_the_sites_origin(client, db_url):
     assert ok.status_code == 204 and ok.headers["access-control-allow-origin"] == "https://www.samtrygg.se"
     assert ok.headers["access-control-allow-private-network"] == "true"
     assert client.options("/api/inbox/raw", headers={**pre, "Origin": "https://evil.example"}).status_code == 403
+    # a site scanned by script but read in your Chrome in batch (Bostadsförmedlingen's queue) may post too
+    bf = client.options("/api/inbox/raw", headers={**pre, "Origin": "https://bostad.stockholm.se"})
+    assert bf.status_code == 204 and bf.headers["access-control-allow-origin"] == "https://bostad.stockholm.se"
     assert "access-control-allow-origin" not in client.options("/api/listings", headers=pre).headers
 
 
