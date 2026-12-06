@@ -163,7 +163,7 @@ bus and ferry; `classify` holds the line-number rules. A station serves the line
 `transit_colours.yaml` per line, then OSM `colour`, then the mode default. Nothing here changes scores.
 
 **Itinerary legs on the track.** ResRobot gives a ride as its stops (`passlist=1`), which drawn as straight lines
-cut across blocks and water. [`dress_legs()`](../../backend/src/findhome/domain/probe.py#L217) maps each leg to the
+cut across blocks and water. [`dress_legs()`](../../backend/src/findhome/domain/probe.py#L236) maps each leg to the
 saved line ([`TransitIndex.key_for()`](../../backend/src/findhome/geo/store.py#L176): the leg's ref, else without a
 trailing letter) and [`leg_path()`](../../backend/src/findhome/geo/store.py#L185) draws it along that line:
 - the line's way pieces are one graph (`_line_graph()`); pieces whose ends are within `GAP_M` (40 m) are joined;
@@ -172,6 +172,12 @@ trailing letter) and [`leg_path()`](../../backend/src/findhome/geo/store.py#L185
   otherwise send the path to the end of the line and back;
 - consecutive stops are joined by the shortest way along the track; a piece longer than `DETOUR` × straight
   + 300 m is drawn straight between its two stops; with less than half the pieces followed, the leg keeps its stops.
+
+A bus leg the saved line cannot carry (its OSM track has gaps there: lines 501 and 509 around Solna, about one bus
+leg in five) goes along the streets from stop to stop instead
+([`_streets_through()`](../../backend/src/findhome/domain/probe.py#L218), `on_street`; a gap with no street stays
+straight, and with fewer than half the gaps on the streets the leg keeps its stops). It is approximate: the walking
+network, not the bus's own roads. The leg's card on the house map says how each leg was drawn.
 
 Walk legs (two points from ResRobot) follow the street network where it is mapped
 ([`street_path()`](../../backend/src/findhome/zone/house.py#L135), up to `STREET_MAX_M`). The drawn geometry is
