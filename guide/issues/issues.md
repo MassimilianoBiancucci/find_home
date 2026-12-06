@@ -16,6 +16,15 @@ Check with `git log -p --all -S"<term>"`.
 
 ## Listing data
 
+### An assignment on Bostadsförmedlingen is not detected
+**Impact: medium.** The status step reads your queue place and whether you registered
+([jobs.md](../architecture/jobs.md#your-place-in-a-queue)), and moves a registered home to `applied`. What happens
+after (a viewing invitation, an offer, the home given to someone else) is on Mina sidor and in BF's e-mails, not on
+the listing page, so `viewing`, `assigned_elsewhere` and an offer stay yours to set. The registrations themselves are
+only seen on the pages of the passing open ads the step reads.
+**Fix direction:** read Mina sidor's list of your registrations (logged in, like the queue) in the same step, and map
+its states to your statuses.
+
 ### The same home on two sites can be two listings
 **Impact: medium.** Ingest merges two ads only when their dedupe key matches exactly
 ([`dedupe_key()`](../../backend/src/findhome/domain/normalize.py#L92)). Qasa, and the Blocket Bostad ads it carries,
@@ -63,10 +72,11 @@ alone was refused in a headless run.
 connection check before launch (the CLI has no non-interactive one today) would turn these into a clear refusal.
 
 ### Page posts need Chrome's local network access per site
-**Impact: low.** The details job's page scripts post a listing page's data from the site's origin to the app on
-`127.0.0.1` ([`api/raw_cors.py`](../../backend/src/findhome/api/raw_cors.py)). Chrome asks the user before a public
-site may reach a local address; until the site is allowed, the post times out after 10 s or fails at once, and the
-agent sends the data with `jobs post-detail` instead. That fallback costs more tokens and the browser tool masks
+**Impact: low.** The details and status jobs' page scripts post a listing page's data from the site's origin to the
+app on `127.0.0.1` ([`api/raw_cors.py`](../../backend/src/findhome/api/raw_cors.py)). Chrome asks the user before a
+public site may reach an app on the device (site settings: Apps on device), once per site (Qasa, Samtrygg, bostad.stockholm.se); until the site is
+allowed, the post times out after 10 s or fails at once. Page by page, the agent sends the data with
+`jobs post-detail` instead; a batch read stops (`blocked`) and its run fails with the setup hint. That fallback costs more tokens and the browser tool masks
 URLs with a query string (Samtrygg's `GetImage.ashx` photos), so a gallery read that way stays short. Setup and
 symptoms: [agent-permissions.md](../documentation/agent-permissions.md#when-a-browser-run-goes-wrong).
 **Fix direction:** a connection check at the start of a details run (one post from each site's page) that stops

@@ -133,8 +133,8 @@ def test_a_pipeline_with_an_unknown_step_or_a_disallowed_method_is_refused(tmp_r
 
     b = load_all(tmp_repo / "config", tmp_repo / "sites")
     bf = site_pipeline(b, "bostadsformedlingen")
-    assert bf["scan"]["method"] == "script" and bf["status"]["on"] is False and bf["details"]["n"] == 50
-    assert bf["status"].get("na")                                       # not part of its pipeline
+    assert bf["scan"]["method"] == "script" and bf["details"]["n"] == 50
+    assert bf["status"] == {"on": True, "model": "sonnet", "n": 80, "method": "batch", "every_update": True}
     assert site_pipeline(b, "qasa")["pets"] == {"on": True, "model": "haiku", "n": 50}
 
 
@@ -153,19 +153,21 @@ def test_batch_reads_only_where_the_site_declares_them(tmp_repo):
     assert q["details"]["method"] == "batch" and q["status"]["method"] == "batch"
 
 
-def test_a_site_whose_scan_reads_a_complete_feed_has_no_status_step(tmp_repo):
+def test_a_complete_feed_site_has_a_status_step_only_to_read_its_pages_logged_in(tmp_repo):
     from findhome.pipeline.config import not_applicable, site_pipeline
 
     b = load_all(tmp_repo / "config", tmp_repo / "sites")
-    assert set(not_applicable(b.sites["bostadsformedlingen"])) == {"status"}
-    assert not_applicable(b.sites["qasa"]) == {}
+    assert not_applicable(b.sites["bostadsformedlingen"]) == {} and not_applicable(b.sites["qasa"]) == {}
     st = site_pipeline(b, "bostadsformedlingen")["status"]
-    assert st["on"] is False and "complete feed" in st["na"] and "method" not in st
+    assert st["method"] == "batch" and st["every_update"] is True        # the queue place, read in your Chrome
     path = tmp_repo / "sites" / "bostadsformedlingen" / "site.yaml"
     text = path.read_text()
-    path.write_text(text.replace("  analysis: {on: true}", "  status: {on: true, method: script}\n  analysis: {on: true}", 1))
+    no_batch = text.replace("    batch_reads:                # read logged in, in your Chrome: your queue place and "
+                            "registrations (status_check.js)\n      status: {}\n", "", 1)
+    assert no_batch != text
+    path.write_text(no_batch)
     errors = validate_all(tmp_repo / "config", tmp_repo / "sites")
-    assert any("pipeline/status: not part of this site's pipeline" in e for e in errors)
+    assert any("pipeline/status: not part of this site's pipeline" in e and "complete feed" in e for e in errors)
 
 
 def test_contact_cross_checks_and_hash(tmp_repo):

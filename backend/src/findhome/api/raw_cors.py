@@ -1,6 +1,7 @@
 """CORS for the one request a browser script may send: a listing site's page posting its extracted data to this app
-(POST /api/inbox/raw). Only the origins of the browser sites in sites/ are allowed, Chrome's private-network preflight
-is answered, and every other path keeps the app's normal CORS."""
+(POST /api/inbox/raw). Only the origins of the sites read in your browser are allowed (a browser scan, or batch
+reads in `scan.browser.batch_reads`: Bostadsförmedlingen's queue), Chrome's private-network preflight is answered,
+and every other path keeps the app's normal CORS."""
 from __future__ import annotations
 
 from urllib.parse import urlparse
@@ -16,7 +17,8 @@ def site_origins() -> set[str]:
     bundle = get_store().bundle
     out: set[str] = set()
     for site in (bundle.sites.values() if bundle else []):
-        if site.browser_scan()[0] and site.url:
+        read_in_browser = site.browser_scan()[0] or ((site.scan or {}).get("browser") or {}).get("batch_reads")
+        if read_in_browser and site.url:
             u = urlparse(site.url)
             host = u.netloc
             for h in {host, host.removeprefix("www."), "www." + host.removeprefix("www.")}:

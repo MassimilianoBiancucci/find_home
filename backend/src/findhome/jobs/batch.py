@@ -51,14 +51,28 @@ window.__fhBatchWait = async () => {
     try {
       doc = await READ(page, new URL(resp.url), { getEntriesByType: () => [{ responseStatus: resp.status }] }, {}, {});
     } catch (e) { out.failed++; out.left++; continue; }
+    if (P.kind === 'status' && doc && doc.queue && doc.queue.logged_in === false) {
+      out.logged_out = true; out.left += PAGES.length - i; break;       // the queue needs your login: read nothing more
+    }
     const incomplete = P.kind === 'detail' ? (!doc || !doc.listing ? false : REQUIRE.some((k) => doc[k] == null || doc[k] === ''))
       : (!doc || doc.status === 'unknown');
     if (incomplete) { out.left++; continue; }                            // stays queued: the agent reads that page
+    // Chrome holds every request of a site not allowed "Apps on device": the very first post never answers. Once a post
+    // went through, a slow answer is the app at work (a floor plan PDF to render, other updates running): wait longer
+    // and leave only that page to the agent.
+    const first = out.posted === 0;
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), first ? 10000 : 60000);
     try {
       const res = await fetch(`${P.api}/api/inbox/raw`, { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ kind: P.kind, site: P.site, run: P.run, job_run: P.job_run, url: p.url, doc }) });
+        signal: stop.signal, body: JSON.stringify({ kind: P.kind, site: P.site, run: P.run, job_run: P.job_run, url: p.url, doc }) });
       if (res.ok) out.posted++; else { out.failed++; out.left++; }
-    } catch (e) { out.failed++; out.left++; }
+    } catch (e) {
+      if (e && e.name === 'AbortError' && first) {
+        out.blocked = 'no answer from the app in 10 s: allow this site Apps on device in Chrome (site settings)';
+        out.left += PAGES.length - i; break;
+      }
+      out.failed++; out.left++;                                            // this page only: the agent reads it
+    } finally { clearTimeout(timer); }
   }
   window.__fhBatch = out;
 })().catch((e) => { window.__fhBatch = { error: String(e) }; });
