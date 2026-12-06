@@ -147,4 +147,20 @@ describe('house bubbles', () => {
     f.detectChanges();
     expect((f.nativeElement as HTMLElement).querySelector('.fh-hbus')?.textContent).toContain('or 2 min by transit');
   });
+  it('keeps a clicked route or walk highlighted until it is unpinned; hovering shows another meanwhile', () => {
+    setup();
+    const store = TestBed.inject(HouseTravelStore);
+    store.focusOn('p1', undefined, 2);
+    expect(store.shownTrip()).toBe('p1');
+    expect(store.shownLeg()).toEqual({ trip: 'p1', leg: 2 });
+    store.hover.set('p2');
+    expect(store.shownTrip()).toBe('p2');                                           // the hover wins while it lasts
+    store.hover.set(null);
+    expect(store.shownTrip()).toBe('p1');                                           // then the pinned route again
+    store.focusWalk('grocery');
+    expect(store.shownWalk()).toBe('grocery');
+    expect(store.shownTrip()).toBeNull();                                           // one pin at a time
+    store.unpin();
+    expect(store.shownWalk()).toBeNull();
+  });
 });

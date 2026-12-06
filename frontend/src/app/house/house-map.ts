@@ -14,6 +14,7 @@ import { setColour } from '../set-colours';
 import { TARGET_ICONS, targetIconId } from '../pages/map/zone.service';
 import { routeHighlightLayers, setRouteHighlight, transitFeatures } from '../pages/map/house-layer.service';
 import { HouseTravelStore } from './house-travel.store';
+import { routePopup, walkPopup } from './route-popup';
 
 const ACCENT = '#b45cf0';
 const BLANK: StyleSpecification = { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#2a2a30' } }] };
@@ -37,7 +38,8 @@ export function houseMapFeatures(loc: HouseLocation): { pois: FC; walks: FC; lab
     if (w.minutes == null || (w.path?.length ?? 0) < 2) continue;
     const tone = walkTone(w.minutes, loc.walk_colours);
     walks.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: w.path },
-      properties: { set, colour, label, name: w.target, minutes: w.minutes, metres: w.metres } });
+      properties: { set, colour, label, name: w.target, minutes: w.minutes, metres: w.metres, tone,
+        count: w.count_within ?? null, within: loc.choice_within_min ?? null, nearby: w.nearby?.length ?? 0 } });
     labels.push({ type: 'Feature', geometry: { type: 'Point', coordinates: w.path[w.path.length - 1] },
       properties: { text: `${w.minutes} min`, tone } });
   }
@@ -64,7 +66,8 @@ export function houseMapFeatures(loc: HouseLocation): { pois: FC; walks: FC; lab
     @if (loc(); as l) {
       <div class="fh-hmap-legend">
         @for (s of sets(); track s.set) {
-          <button type="button" class="fh-hchip" [class.off]="hidden().has(s.set)" (click)="toggle(s.set)" [title]="s.title">
+          <button type="button" class="fh-hchip" [class.off]="hidden().has(s.set)" (click)="toggle(s.set)" [title]="s.title"
+            (mouseenter)="travel.hoverWalk.set(s.set)" (mouseleave)="travel.hoverWalk.set(null)">
             <i class="fh-hdot" [style.background]="s.colour"></i>{{ s.label }}
             <b [style.color]="s.toneCss">{{ s.minutes == null ? '–' : s.minutes + '′' }}</b></button>
         }
@@ -170,11 +173,48 @@ export class HouseMap {
         map.setStyle((dark && s.style_url_dark) || s.style_url, { diff: false });
       });
     });
-    // the hovered route (here or in the Transit routes bubble) on top, glowing; the others dimmed
+    // the hovered (else the clicked) route on top, glowing; the others dimmed
     effect(() => {
-      const trip = this.travel.hover();
+      const trip = this.travel.shownTrip();
       this.styleReady();
       untracked(() => { if (this.map) setRouteHighlight(this.map, 'hm-route', 'hm-transit', trip); });
+    });
+    // the hovered leg (a badge in the list, or the map) edged in white over its trip
+    effect(() => {
+      const leg = this.travel.shownLeg();
+      this.styleReady();
+      untracked(() => { if (this.map) setLegHighlight(this.map, leg); });
+    });
+    // the hovered walk to a service on top, glowing, a white dash running from the home to the target; the others dimmed
+    effect(() => {
+      const set = this.travel.shownWalk();
+      this.styleReady();
+      untracked(() => { if (this.map) this.setWalkHighlight(set); });
+    });
+    // nothing under the mouse: the card of the pinned leg or walk, if any, else none
+    effect(() => {
+      const hovering = !!this.travel.hover() || !!this.travel.hoverWalk(), pin = this.travel.pinned();
+      if (!hovering) untracked(() => this.pinnedCard(pin));
+    });
+    // a click outside the map and the lists that pin, or Escape: unpin
+    const outside = (e: Event) => {
+      const t = e.target as HTMLElement | null;
+      if (!t || this.el().nativeElement.contains(t) || t.closest('.fh-trow, .fh-hrow-walk, fh-leg-badge, .fh-hchip')) return;
+      this.travel.unpin();
+    };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') this.travel.unpin(); };
+    document.addEventListener('click', outside);
+    document.addEventListener('keydown', esc);
+    destroy.onDestroy(() => { document.removeEventListener('click', outside); document.removeEventListener('keydown', esc); this.travel.unpin(); });
+    // a walk clicked on the map or in This home: frame it with the home
+    effect(() => {
+      const f = this.travel.walkFocus();
+      if (f) untracked(() => this.frameWalk(f.set));
+    });
+    // a trip or leg clicked in the list or on the map: frame it
+    effect(() => {
+      const f = this.travel.focus();
+      if (f) untracked(() => this.frame(f.trip, f.leg));
     });
     // draw (or redraw) when the analysis, the style, the hidden sets, the routes or the shown lines change
     effect(() => {
@@ -200,7 +240,7 @@ export class HouseMap {
         const map: MlMap = new ml.Map({ container: this.el().nativeElement, style: (dark && s.style_url_dark) || s.style_url,
           center: [this.lon(), this.lat()], zoom: 15, attributionControl: { customAttribution: s.attribution, compact: true } });
         this.map = map;
-        destroy.onDestroy(() => { this.popup?.remove(); map.remove(); this.map = null; });
+        destroy.onDestroy(() => { cancelAnimationFrame(this.ants); this.popup?.remove(); map.remove(); this.map = null; });
         map.addControl(new ml.NavigationControl({ visualizePitch: true }), 'top-right');
         map.addControl(new ml.ScaleControl({ unit: 'metric' }), 'bottom-left');
         new ResizeObserver(() => map.resize()).observe(this.el().nativeElement);
@@ -222,13 +262,46 @@ export class HouseMap {
           this.popup = new ml.Popup({ closeButton: false, closeOnClick: false, className: 'fh-house-pop' }).setLngLat(e.lngLat).setText(text).addTo(map);
         };
         const hide = () => { map.getCanvas().style.cursor = ''; this.popup?.remove(); this.popup = null; };
-        for (const id of ['hm-poi', 'hm-walk', 'hm-transit', 'hm-points', 'hm-route-hi']) { map.on('mousemove', id, show); map.on('mouseleave', id, hide); }
-        // hovering a route brings it to the front
-        map.on('mousemove', 'hm-transit', (e: any) => {
-          const trip = e.features?.[0]?.properties?.['trip'] ?? null;
-          if (trip !== this.travel.hover()) this.travel.hover.set(trip);
+        for (const id of ['hm-poi', 'hm-points']) { map.on('mousemove', id, show); map.on('mouseleave', id, hide); }
+        // a walk to a service under the mouse: on top, animated, and its card; a click frames it
+        const showWalk = (e: any) => {
+          const p = e.features?.[0]?.properties;
+          if (!p) return;
+          map.getCanvas().style.cursor = 'pointer';
+          if (p['set'] !== this.travel.hoverWalk()) this.travel.hoverWalk.set(p['set']);
+          this.showCard(walkPopup(p), e.point);
+        };
+        const hideWalk = () => { map.getCanvas().style.cursor = ''; this.travel.hoverWalk.set(null); };
+        for (const id of ['hm-walk', 'hm-walk-hi']) {
+          map.on('mousemove', id, showWalk);
+          map.on('mouseleave', id, hideWalk);
+          map.on('click', id, (e: any) => { const s = e.features?.[0]?.properties?.['set']; if (s) this.travel.focusWalk(s); });
+        }
+        // a route leg under the mouse: its trip on top, the leg itself edged in white, and a card saying what it is
+        const showLeg = (e: any) => {
+          const p = e.features?.[0]?.properties;
+          if (!p) return;
+          map.getCanvas().style.cursor = 'pointer';
+          if (p['trip'] !== this.travel.hover()) this.travel.hover.set(p['trip']);
+          const cur = this.travel.hoverLeg();
+          if (!cur || cur.trip !== p['trip'] || cur.leg !== p['leg']) this.travel.hoverLeg.set({ trip: p['trip'], leg: p['leg'] });
+          this.showCard(routePopup(p), e.point);
+        };
+        const hideLeg = () => { hide(); this.travel.hover.set(null); this.travel.hoverLeg.set(null); };
+        for (const id of ['hm-transit', 'hm-route-hi', 'hm-leg']) {
+          map.on('mousemove', id, showLeg);
+          map.on('mouseleave', id, hideLeg);
+          // a click frames the whole trip
+          map.on('click', id, (e: any) => {
+            const p = e.features?.[0]?.properties;
+            if (p?.['trip']) this.travel.focusOn(p['trip'], undefined, p['leg']);
+          });
+        }
+        // a click on the map away from every route and walk unpins
+        map.on('click', (e: any) => {
+          const layers = PIN_LAYERS.filter((id) => map.getLayer(id));
+          if (!layers.length || !map.queryRenderedFeatures(e.point, { layers }).length) this.travel.unpin();
         });
-        map.on('mouseleave', 'hm-transit', () => this.travel.hover.set(null));
       },
       error: () => this.error.set('Map settings not available.'),
     });
@@ -293,9 +366,26 @@ export class HouseMap {
     add({ id: 'hm-label', type: 'symbol', source: 'hm-labels', minzoom: 13,
       layout: { 'text-field': ['get', 'text'], 'text-font': ['Noto Sans Regular'], 'text-size': 13, 'text-offset': [0, 0.9], 'text-anchor': 'top', 'text-allow-overlap': true },
       paint: { 'text-color': TONE_PAINT, 'text-halo-color': '#0b0b10', 'text-halo-width': 1.6 } });
-    // the hovered route on top of the other routes and walks, under your points and the home
+    // the hovered route on top of the other routes and walks, under your points and the home; the hovered leg over it
     for (const layer of routeHighlightLayers('hm-route', 'hm-transit')) add(layer);
-    setRouteHighlight(map, 'hm-route', 'hm-transit', this.travel.hover());
+    setRouteHighlight(map, 'hm-route', 'hm-transit', this.travel.shownTrip());
+    const cap = { 'line-cap': 'round', 'line-join': 'round' };
+    add({ id: 'hm-leg-edge', type: 'line', source: 'hm-transit', filter: legFilter(null), layout: cap,
+      paint: { 'line-color': '#ffffff', 'line-width': 14, 'line-opacity': 0.95, 'line-blur': 1.5 } });
+    add({ id: 'hm-leg', type: 'line', source: 'hm-transit', filter: legFilter(null), layout: cap,
+      paint: { 'line-color': ['get', 'colour'], 'line-width': 8, 'line-opacity': 1 } });
+    setLegHighlight(map, this.travel.shownLeg());
+    // the hovered walk over everything but your points and the home
+    const none = ['==', ['get', 'set'], '__none__'];
+    add({ id: 'hm-walk-shade', type: 'line', source: 'hm-walks', filter: none, layout: cap,
+      paint: { 'line-color': '#000000', 'line-width': 20, 'line-blur': 11, 'line-opacity': 0.55 } });
+    add({ id: 'hm-walk-glow', type: 'line', source: 'hm-walks', filter: none, layout: cap,
+      paint: { 'line-color': ['get', 'colour'], 'line-width': 15, 'line-blur': 8, 'line-opacity': 0.8 } });
+    add({ id: 'hm-walk-hi', type: 'line', source: 'hm-walks', filter: none, layout: cap,
+      paint: { 'line-color': ['get', 'colour'], 'line-width': 7, 'line-opacity': 1 } });
+    add({ id: 'hm-walk-ants', type: 'line', source: 'hm-walks', filter: none, layout: { 'line-join': 'round' },
+      paint: { 'line-color': '#ffffff', 'line-width': 2.5, 'line-opacity': 0.95, 'line-dasharray': ANTS[0] } });
+    this.setWalkHighlight(this.travel.shownWalk());
     add({ id: 'hm-points', type: 'symbol', source: 'hm-points',
       layout: { 'icon-image': blipExpr('pin', '#607d8b'), 'icon-size': 1.35, 'icon-allow-overlap': true, 'icon-ignore-placement': true,
         'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 12, 'text-offset': [0, 1.3], 'text-anchor': 'top', 'text-optional': true },
@@ -313,6 +403,74 @@ export class HouseMap {
     for (const f of transitFeatures(this.routes(), this.travel.draw()).features) pts.push(...(f.geometry as any).coordinates);
     const lons = pts.map((p) => p[0]), lats = pts.map((p) => p[1]);
     map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: 60, maxZoom: 15, duration: 900 });
+  }
+
+  private card: HTMLDivElement | null = null;
+  /** The hovered leg's card, in the map corner away from the mouse, so it never covers the route it describes. */
+  private showCard(content: HTMLElement, at?: { x: number; y: number }): void {
+    const box = this.el().nativeElement;
+    if (!this.card) { this.card = document.createElement('div'); this.card.className = 'fh-route-card'; box.appendChild(this.card); }
+    this.card.replaceChildren(content);
+    if (!at) { this.card.classList.add('on'); return; }       // a pinned card stays where it was
+    const left = at.x > box.clientWidth / 2, top = at.y > box.clientHeight / 2;
+    Object.assign(this.card.style, { left: left ? '10px' : '', right: left ? '' : '48px', top: top ? '10px' : '', bottom: top ? '' : '30px' });
+    this.card.classList.add('on');
+  }
+  private hideCard(): void { this.card?.classList.remove('on'); }
+  /** The card of the pinned leg or walk (a trip pinned without a leg: its first vehicle leg), or none. */
+  private pinnedCard(pin: { trip?: string; leg?: number; walk?: string } | null): void {
+    let props: Record<string, any> | undefined, walk = false;
+    if (pin?.walk) {
+      const l = this.loc();
+      props = l ? houseMapFeatures(l).walks.features.find((f) => f.properties.set === pin.walk)?.properties : undefined;
+      walk = true;
+    } else if (pin?.trip) {
+      const legs = transitFeatures(this.routes(), this.travel.draw()).features.filter((f) => f.properties['trip'] === pin.trip);
+      props = (legs.find((f) => f.properties['leg'] === pin.leg) ?? legs.find((f) => !f.properties['walk']) ?? legs[0])?.properties;
+    }
+    if (props) this.showCard(walk ? walkPopup(props) : routePopup(props)); else this.hideCard();
+  }
+
+  private ants = 0;
+  /** Point the walk highlight at one set (null: none), dim the other walks, and run the dash while one is shown. */
+  private setWalkHighlight(set: string | null): void {
+    const map = this.map;
+    if (!map) return;
+    const f: any = ['==', ['get', 'set'], set ?? '__none__'];
+    for (const id of ['hm-walk-shade', 'hm-walk-glow', 'hm-walk-hi', 'hm-walk-ants']) if (map.getLayer(id)) map.setFilter(id, f);
+    if (map.getLayer('hm-walk')) map.setPaintProperty('hm-walk', 'line-opacity', set ? 0.35 : 1);
+    if (map.getLayer('hm-walk-casing')) map.setPaintProperty('hm-walk-casing', 'line-opacity', set ? 0.25 : 0.6);
+    cancelAnimationFrame(this.ants);
+    if (!set || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let step = -1;
+    const tick = (t: number) => {
+      const s = Math.floor(t / 55) % ANTS.length;
+      if (s !== step && this.map?.getLayer('hm-walk-ants')) { step = s; this.map.setPaintProperty('hm-walk-ants', 'line-dasharray', ANTS[s]); }
+      this.ants = requestAnimationFrame(tick);
+    };
+    this.ants = requestAnimationFrame(tick);
+  }
+
+  /** Frame the home and its walk to one service set. */
+  private frameWalk(set: string): void {
+    const map = this.map, w = this.loc()?.walks[set];
+    if (!map || !w?.path?.length) return;
+    const pts = [[this.lon(), this.lat()], ...w.path];
+    const lons = pts.map((p) => p[0]), lats = pts.map((p) => p[1]);
+    map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: 80, maxZoom: 17, duration: 900 });
+  }
+
+  /** Frame one trip (or one of its legs) of the drawn routes, close enough to follow it. */
+  private frame(trip: string, leg?: number): void {
+    const map = this.map;
+    if (!map) return;
+    const pts: number[][] = [];
+    for (const f of transitFeatures(this.routes(), this.travel.draw()).features) {
+      if (f.properties['trip'] === trip && (leg == null || f.properties['leg'] === leg)) pts.push(...(f.geometry as any).coordinates);
+    }
+    if (!pts.length) return;
+    const lons = pts.map((p) => p[0]), lats = pts.map((p) => p[1]);
+    map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: 70, maxZoom: 16, duration: 900 });
   }
 
   private fitted = '';
@@ -351,4 +509,16 @@ export class HouseMap {
     void document.documentElement.requestFullscreen?.().catch(() => undefined);
     void this.router.navigate(['/map/zone', l.zone.id], { queryParams: { listing: this.shortId() } });
   }
+}
+
+/** The lines a click pins (a click elsewhere on the map unpins). */
+const PIN_LAYERS = ['hm-transit', 'hm-route-hi', 'hm-leg', 'hm-walk', 'hm-walk-hi'];
+/** The steps of the dash running along a hovered walk (MapLibre animates no dash offset: the pattern shifts instead). */
+const ANTS = [[0, 4, 3], [0.5, 4, 2.5], [1, 4, 2], [1.5, 4, 1.5], [2, 4, 1], [2.5, 4, 0.5], [3, 4, 0],
+  [0, 0.5, 3, 3.5], [0, 1, 3, 3], [0, 1.5, 3, 2.5], [0, 2, 3, 2], [0, 2.5, 3, 1.5], [0, 3, 3, 1], [0, 3.5, 3, 0.5]];
+const legFilter = (leg: { trip: string; leg: number } | null): any =>
+  ['all', ['==', ['get', 'trip'], leg?.trip ?? '__none__'], ['==', ['get', 'leg'], leg?.leg ?? -1]];
+/** Point the leg highlight at one leg of a trip (null: none). */
+function setLegHighlight(map: MlMap, leg: { trip: string; leg: number } | null): void {
+  for (const id of ['hm-leg-edge', 'hm-leg']) if (map.getLayer(id)) map.setFilter(id, legFilter(leg));
 }

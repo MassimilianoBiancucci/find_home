@@ -54,14 +54,20 @@ export function transitFeatures(t: TransitResult | null, opts: TransitDraw = {})
     if (opts.only && trip.point_id !== opts.only) continue;
     if (opts.kind && trip.kind !== opts.kind) continue;
     if (trip.kind === 'service' && ((!opts.services && opts.kind !== 'service') || walkOnly(trip))) continue;
-    for (const leg of trip.legs) {
+    for (const [i, leg] of trip.legs.entries()) {
       const walk = leg.mode === 'walk';
       const coords = leg.path?.length ? leg.path : walk ? [] : [[leg.from.lon, leg.from.lat], [leg.to.lon, leg.to.lat]];
       if (coords.length < 2 || (walk && coords.length < 3) || coords.some((c) => c[0] == null || c[1] == null)) continue;
       feats.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: coords },
         properties: { walk, colour: walk ? '#9a9aaa' : leg.color ?? '#607d8b', trip: trip.point_id, kind: trip.kind,
           label: `${trip.label}: ${walk ? 'walk' : leg.line ?? leg.mode}${leg.minutes ? ' · ' + leg.minutes + ' min' : ''}`
-            + (trip.minutes != null ? ` (trip ${Math.round(trip.minutes)} min)` : '') } });
+            + (trip.minutes != null ? ` (trip ${Math.round(trip.minutes)} min)` : ''),
+          // the leg itself, for the map's tooltip and its highlight (`leg`: its index in the trip)
+          leg: i, mode: leg.mode, line: leg.line ?? null, direction: leg.direction ?? null, minutes: leg.minutes ?? null,
+          distance_m: leg.distance_m ?? null, from: leg.from.name ?? '', to: leg.to.name ?? '',
+          from_time: leg.from.time ?? null, to_time: leg.to.time ?? null,
+          drawn: leg.on_track ? 'track' : leg.on_street ? 'street' : coords.length > 2 && walk ? 'street' : 'straight',
+          trip_label: trip.label, trip_minutes: trip.minutes ?? null, transfers: trip.transfers ?? null } });
     }
   }
   return { type: 'FeatureCollection', features: feats };
