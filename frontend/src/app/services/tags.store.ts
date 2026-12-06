@@ -8,7 +8,7 @@ export class TagsStore {
   private api = inject(ApiService);
   readonly config = signal<TagsConfig | null>(null);
   readonly statuses = computed(() => this.config()?.statuses.default ?? ['new', 'shortlisted', 'rejected']);
-  /** The status picker's order: rejected first, the status you set most often, then the lifecycle order. */
+  /** The status picker's order: rejected first (the one you set most often), then the lifecycle order. */
   readonly pickerStatuses = computed(() => { const s = this.statuses(); return s.includes('rejected') ? ['rejected', ...s.filter((x) => x !== 'rejected')] : s; });
   /** Whether a feedback tag is one of the negative ones ("what is wrong"), whatever the feedback's polarity. */
   isNegative(key: string): boolean { return key in (this.config()?.tags.negative ?? {}); }
