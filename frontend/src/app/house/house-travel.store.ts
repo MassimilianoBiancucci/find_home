@@ -37,6 +37,30 @@ export class HouseTravelStore {
   readonly draw = computed(() => ({ kind: this.showServices() ? 'service' as const : 'point' as const }));
   /** The trip (point_id, or service:<set>) under the mouse, on a map or in the list: drawn on top, glowing. */
   readonly hover = signal<string | null>(null);
+  /** The leg under the mouse (a badge in the list, or a line on the map): drawn over its trip with a white edge. */
+  readonly hoverLeg = signal<{ trip: string; leg: number } | null>(null);
+  /** A trip (or one of its legs) to frame on the map: set by a click in the list or on the map; `n` makes a repeat count. */
+  readonly focus = signal<{ trip: string; leg?: number; n: number } | null>(null);
+  /** Frame a trip (or one leg) and pin it: it stays highlighted until a click elsewhere (`pinLeg`: the leg to keep edged). */
+  focusOn(trip: string, leg?: number, pinLeg = leg): void {
+    this.pinned.set({ trip, leg: pinLeg });
+    this.focus.set({ trip, leg, n: (this.focus()?.n ?? 0) + 1 });
+  }
+  /** The trip, leg or walk last clicked: kept highlighted (and its card shown) until a click elsewhere or Escape. */
+  readonly pinned = signal<{ trip?: string; leg?: number; walk?: string } | null>(null);
+  unpin(): void { if (this.pinned()) this.pinned.set(null); }
+  /** What the map highlights: the hovered thing, else the pinned one. */
+  readonly shownTrip = computed(() => this.hover() ?? this.pinned()?.trip ?? null);
+  readonly shownLeg = computed(() => {
+    const h = this.hoverLeg(), p = this.pinned();
+    return h ?? (p?.trip != null && p.leg != null ? { trip: p.trip, leg: p.leg } : null);
+  });
+  readonly shownWalk = computed(() => this.hoverWalk() ?? this.pinned()?.walk ?? null);
+  /** The walk to a service set under the mouse (the map, its legend chip, a row of This home): on top, glowing, animated. */
+  readonly hoverWalk = signal<string | null>(null);
+  /** A walk to frame on the map: set by a click on it or on its row; `n` makes a repeat count. */
+  readonly walkFocus = signal<{ set: string; n: number } | null>(null);
+  focusWalk(set: string): void { this.pinned.set({ walk: set }); this.walkFocus.set({ set, n: (this.walkFocus()?.n ?? 0) + 1 }); }
 
   planFor(id: string, which: TransitWhich): TransitPlan | null { return this.plans()[`${id}|${which}`] ?? null; }
   isBusy(id: string, which: TransitWhich): boolean { return this.busy() === `${id}|${which}`; }

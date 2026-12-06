@@ -211,12 +211,32 @@ async def point_trips(conn, registry, bundle: ConfigBundle, origin: LatLon, poin
     return trips
 
 
-DRESSED = 2                    # version of the drawn geometry stored with a cached itinerary (bump to redraw)
+DRESSED = 3                    # version of the drawn geometry stored with a cached itinerary (bump to redraw);
+#                                3: a bus off its saved track follows the streets from stop to stop
+
+
+def _streets_through(bundle: ConfigBundle, zones, stops: list[tuple[float, float]]) -> list[list[float]] | None:
+    """[lon, lat] points along the street network through the stops in order; a gap the network cannot join is drawn
+    straight. None when fewer than half the gaps follow the streets (then the stops alone are drawn)."""
+    from itertools import pairwise
+
+    from findhome.zone.house import street_path
+
+    out: list[list[float]] = []
+    routed = 0
+    for x, y in pairwise(stops):
+        piece = street_path(bundle, zones, x, y)
+        if piece:
+            routed += 1
+        piece = piece or [list(x), list(y)]
+        out += piece if not out else piece[1:]
+    return out if stops[1:] and routed * 2 >= len(stops) - 1 else None
 
 
 def dress_legs(legs: list[dict], bundle: ConfigBundle, streets: bool = True) -> None:
     """Colour each transit leg by its line and follow the real track when the transit layer has the line (through
-    the stops in between); walk legs follow the street network where it is mapped (`streets`)."""
+    the stops in between); a bus whose track cannot be followed goes along the streets from stop to stop
+    (`on_street`); walk legs follow the street network where it is mapped (`streets`)."""
     from findhome.geo.build_transit import RAILISH, norm_ref
     from findhome.geo.store import load_transit, load_zones
     from findhome.zone.house import street_path
@@ -245,3 +265,8 @@ def dress_legs(legs: list[dict], bundle: ConfigBundle, streets: bool = True) -> 
             leg["on_track"] = bool(path)
             if path:
                 leg["path"] = path
+            elif leg["mode"] == "bus" and zones is not None:
+                # the line's saved track has gaps here: follow the streets from stop to stop instead (approximate)
+                road = _streets_through(bundle, zones, [(a["lon"], a["lat"]), *via, (b["lon"], b["lat"])])
+                if road:
+                    leg["path"], leg["on_street"] = road, True

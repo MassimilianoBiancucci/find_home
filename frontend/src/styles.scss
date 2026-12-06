@@ -479,8 +479,12 @@ pre.fh-pre {
 .fh-calls { font-size: 0.7rem; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.25); }
 .fh-trow .fh-legs { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; align-items: center; }
 .fh-trow .fh-leg { font-size: 0.72rem; font-weight: 600; color: #fff; border-radius: 4px; padding: 0 5px; text-shadow: 0 1px 1px #0008;
+  display: inline-flex; align-items: center; gap: 3px; cursor: zoom-in;
   &.walk { background: transparent; color: var(--bs-secondary-color); border: 1px dashed var(--bs-border-color); text-shadow: none; } }
-.fh-trow.fh-hot-able { cursor: default; border-radius: 6px; transition: background 0.12s, box-shadow 0.12s;
+.fh-trow .fh-leg-ico { width: 11px; height: 11px; flex: none; filter: drop-shadow(0 1px 1px #0006); }
+.fh-trow .fh-leg.walk .fh-leg-ico { filter: none; }
+.fh-legs-key { margin-top: 8px; font-size: 0.72rem; color: var(--bs-secondary-color); }
+.fh-trow.fh-hot-able { cursor: pointer; border-radius: 6px; transition: background 0.12s, box-shadow 0.12s;
   &.hot { background: var(--fh-violet-soft); box-shadow: 0 0 0 1px var(--fh-violet), 0 0 14px -2px var(--fh-violet); } }
 .fh-tbtns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .fh-tgroup { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--bs-secondary-color); margin: 10px 0 2px; }
@@ -497,6 +501,30 @@ pre.fh-pre {
 }
 .fh-house-pop .maplibregl-popup-content { padding: 4px 8px; font-size: 0.8rem; background: #1c1c22; color: #eee; border: 1px solid #44444e; }
 .fh-house-pop .maplibregl-popup-tip { border-top-color: #1c1c22; border-bottom-color: #1c1c22; }
+// A route leg's card on the house map, in the corner away from the mouse: the header in the line's colour (vehicle
+// symbol, line, minutes), then the stops.
+.fh-route-card { position: absolute; z-index: 3; width: 280px; max-width: calc(100% - 60px); pointer-events: none;
+  border-radius: 10px; overflow: hidden; background: #17171d; color: #eee; border: 1px solid #44444e;
+  box-shadow: 0 8px 24px -6px rgba(0,0,0,.6); opacity: 0; transform: translateY(4px); transition: opacity .12s, transform .12s;
+  &.on { opacity: .97; transform: none; } }
+.fh-rp-head { display: flex; align-items: center; gap: 6px; padding: 6px 10px; color: #fff; font-size: .82rem; font-weight: 600;
+  text-shadow: 0 1px 2px #0009; box-shadow: inset 0 -1px 0 rgba(255,255,255,.15);
+  svg { width: 16px; height: 16px; flex: none; filter: drop-shadow(0 1px 1px #0008); }
+  b { font-weight: 800; } }
+.fh-rp-min { margin-left: auto; padding: 0 7px; border-radius: 999px; background: rgba(0,0,0,.28); font-size: .74rem; }
+.fh-rp-tone { background: var(--tone); color: #101014; box-shadow: 0 0 8px var(--tone); }
+.fh-hrow-walk { cursor: pointer; border-radius: 6px; transition: background .15s;
+  &:hover, &.hot { background: color-mix(in srgb, var(--bs-body-color) 7%, transparent); } }
+.fh-rp-body { padding: 7px 10px 8px; font-size: .78rem; display: grid; gap: 3px; }
+.fh-rp-stop { display: flex; align-items: center; gap: 7px;
+  i { width: 8px; height: 8px; border-radius: 50%; flex: none; border: 2px solid #fff; }
+  i.a { background: transparent; } i.b { background: #fff; }
+  .t { margin-left: auto; padding-left: 8px; font-variant-numeric: tabular-nums; color: #c9a8ff; font-weight: 600; } }
+.fh-rp-dir { color: #aab; font-size: .74rem; padding-left: 15px; }
+.fh-rp-warn { color: #f5b041; font-size: .72rem; }
+.fh-rp-trip { display: flex; gap: 8px; align-items: baseline; margin-top: 4px; padding-top: 5px; border-top: 1px dashed #44444e;
+  font-size: .74rem; color: #ddd; }
+.fh-rp-hint { margin-left: auto; color: #8a8a99; font-size: .68rem; white-space: nowrap; }
 // Score hover card (components/score-tip.ts)
 .fh-stip { cursor: help; border-bottom: 1px dotted var(--bs-border-color); }
 .fh-stip-pop { width: 330px; }

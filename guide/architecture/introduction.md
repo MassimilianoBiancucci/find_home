@@ -387,6 +387,26 @@ glowing round badge (`.fh-btn-nav`). All of these live in [`styles.scss`](../../
   - **Nearby services**: **Compute routes to nearby services** (`which=services`), then the itinerary to the nearest
     target of each set, with the walk it beats or not.
 
+  Each leg is a badge ([`fh-leg-badge`](../../frontend/src/app/components/leg-badge.ts)): the vehicle's symbol (the
+  map's glyphs: metro, train for pendeltåg and lokaltåg, tram, bus, ferry, a walker), the line and the minutes on
+  board, in the line's own colour from the saved SL lines, or the mode's default (`domain/probe.py`); a walk is
+  dashed. Hovering gives the vehicle, line, direction, the boarding and alighting stops with their times, and what the
+  colour means; a short key under the itineraries says the same.
+
+  The house map and the list share the hover ([`HouseTravelStore`](../../frontend/src/app/house/house-travel.store.ts)
+  `hover`, `hoverLeg`, `focus`, `hoverWalk`, `walkFocus`, `pinned`): hovering a row or a line on the map brings that trip on top and dims the others;
+  hovering a badge or a leg on the map also edges that leg in white, and shows its card
+  ([`routePopup()`](../../frontend/src/app/house/route-popup.ts): the vehicle's symbol and line on the line's colour,
+  the minutes, the stops with their times, the direction, the trip and its changes) in the map corner away from the
+  mouse, so it never covers the route. A click on a row or a line frames the whole trip; on a badge, that leg.
+  The walks to the nearest services behave the same way: hovering one on the map, its legend chip or its row in This
+  home draws it on top with a glow and a white dash running from the home to the target, dims the other walks, and
+  shows its card ([`walkPopup()`](../../frontend/src/app/house/route-popup.ts): the set's colour, the minutes in the walk's tone, the target, the distance, the choice nearby); a
+  click on the walk or its row frames it with the home.
+  A click also pins what it framed (`pinned`): the trip, leg or walk stays highlighted, with its card, while the mouse
+  moves elsewhere (a hover shows another one meanwhile), until a click on the map away from the lines, a click outside
+  the map and the route lists, or Escape.
+
   Each button carries its call count from the dry run (no API call); the rows are hoverable. When a tab's dry run
   counts 0 calls (every route cached), its routes load by themselves, without switching the tab
   ([`HouseTravelStore.plan()`](../../frontend/src/app/house/house-travel.store.ts)); the button stays only for what is

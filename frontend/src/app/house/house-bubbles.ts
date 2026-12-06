@@ -2,6 +2,7 @@ import { Component, computed, effect, inject, input, linkedSignal, untracked } f
 import { DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { ExplainInline } from '../components/explain';
+import { LegBadge } from '../components/leg-badge';
 import { InfoButton } from '../components/info';
 import { toneColor, walkTone } from '../format';
 import { Derivation } from '../help';
@@ -57,7 +58,8 @@ export function indexColour(v: number | null | undefined): string {
       <div class="fh-hrow fh-hrow-head"><span></span><span>walk <fh-info id="house.walk" /></span><span>within {{ l.choice_within_min }} min</span></div>
       @for (s of sets(); track s) {
         @let w = l.walks[s];
-        <div class="fh-hrow" [title]="w.target ? 'Nearest: ' + w.target + (w.metres != null ? ' · ' + w.metres + ' m' : '') : 'Nothing within ' + l.cutoff_min + ' min'">
+        <div class="fh-hrow" [class.fh-hrow-walk]="w.minutes != null" [class.hot]="travel.shownWalk() === s" (mouseenter)="w.minutes != null && travel.hoverWalk.set(s)"
+             (mouseleave)="travel.hoverWalk.set(null)" (click)="w.minutes != null && travel.focusWalk(s)" [title]="w.target ? 'Nearest: ' + w.target + (w.metres != null ? ' · ' + w.metres + ' m' : '') + ' · click: zoom to the walk' : 'Nothing within ' + l.cutoff_min + ' min'">
           <span><i class="fh-hdot" [style.background]="dot(s)"></i>{{ l.set_labels[s] ?? s }}</span>
           <span class="fh-hmin" [style.color]="tone(w.minutes)">{{ w.minutes == null ? 'none near' : w.minutes + ' min' }}
             @if (w.metres != null) { <small>{{ w.metres }} m</small> }
@@ -93,6 +95,7 @@ export class HouseHome {
     return `Estimated: the minutes to ${rows.join(', ')} come from the Connectivity matrix (walk to a station + its stored minutes), not from a ResRobot trip from this home. Compute transit routes to your points makes them exact.`;
   }
   readonly transit = input<TransitResult | null>(null);
+  protected travel = inject(HouseTravelStore);
   protected keys: IndexKey[] = ['transport', 'services', 'combined'];
   protected sets = computed(() => setOrder(this.loc()));
   protected label = (k: IndexKey) => INDEX_LABELS[k];
@@ -176,7 +179,7 @@ export class HouseZone {
  */
 @Component({
   selector: 'fh-house-routes',
-  imports: [InfoButton, DecimalPipe],
+  imports: [InfoButton, DecimalPipe, LegBadge],
   template: `
   @let l = loc();
   <section class="fh-hcard" [class.collapsed]="!open()">
@@ -207,8 +210,9 @@ export class HouseZone {
     @if (w === 'points') {
       @for (e of l.estimates; track e.point_id) {
         @let t = trip(e.point_id);
-        <div class="fh-trow" [class.fh-hot-able]="!!t" [class.hot]="!!t && store.hover() === e.point_id"
-          (mouseenter)="t && store.hover.set(e.point_id)" (mouseleave)="t && store.hover.set(null)">
+        <div class="fh-trow" [class.fh-hot-able]="!!t" [class.hot]="!!t && store.shownTrip() === e.point_id"
+          (mouseenter)="t && store.hover.set(e.point_id)" (mouseleave)="t && store.hover.set(null)"
+          (click)="t && store.focusOn(e.point_id)" [title]="t ? 'Click: zoom the map to this route' : ''">
           <div class="d-flex align-items-baseline gap-2">
             <span class="fh-grow">{{ e.label }}</span>
             @if (t && t.minutes != null) {
@@ -223,8 +227,8 @@ export class HouseZone {
           @if (t) {
             <div class="fh-legs">
               @for (g of t.legs; track $index) {
-                <span class="fh-leg" [class.walk]="g.mode === 'walk'" [style.background]="g.mode === 'walk' ? null : (g.color ?? '#607d8b')"
-                  [title]="(g.name ?? g.mode) + ': ' + (g.from.name ?? '') + ' → ' + (g.to.name ?? '')">{{ g.mode === 'walk' ? 'walk' : (g.line ?? g.mode) }}{{ g.minutes ? ' ' + g.minutes + '′' : '' }}</span>
+                <fh-leg-badge [leg]="g" (mouseenter)="store.hover.set(t.point_id); store.hoverLeg.set({ trip: t.point_id, leg: $index })"
+                  (mouseleave)="store.hoverLeg.set(null)" (click)="$event.stopPropagation(); store.focusOn(t.point_id, $index)" />
               }
               @if (t.transfers != null) { <span class="small text-body-secondary">{{ t.transfers }} change{{ t.transfers === 1 ? '' : 's' }}</span> }
               @if (t.error) { <span class="small text-warning">{{ t.error }}</span> }
@@ -232,11 +236,15 @@ export class HouseZone {
           }
         </div>
       }
+      @if (store.isDone(id(), 'points') && l.estimates.length) { <div class="fh-legs-key">Each badge is one ride: the vehicle's symbol (metro, train, tram, bus, ferry), the line and
+        the minutes on board, in the line's own colour; dashed: walking. Hover a badge (or the line on the map) to see it
+        on the map with its stops, times and direction; click a row or a badge to zoom the map to it.</div> }
       @if (!l.estimates.length) { <div class="fh-hnote">No points with trips in config/locations.yaml.</div> }
       @else if (!store.isDone(id(), 'points')) { <div class="fh-hnote">Estimates until you compute the routes: then each point gets its exact itinerary, drawn on the map.</div> }
     } @else {
       @for (t of services(); track t.point_id) {
-        <div class="fh-trow fh-hot-able" [class.hot]="store.hover() === t.point_id" (mouseenter)="store.hover.set(t.point_id)" (mouseleave)="store.hover.set(null)">
+        <div class="fh-trow fh-hot-able" [class.hot]="store.shownTrip() === t.point_id" (mouseenter)="store.hover.set(t.point_id)" (mouseleave)="store.hover.set(null)"
+          (click)="store.focusOn(t.point_id)" title="Click: zoom the map to this route">
           <div class="d-flex align-items-baseline gap-2">
             <span class="fh-grow">{{ t.label }}</span>
             @if (walkOnly(t)) { <span class="small text-body-secondary" title="Too near for transit: the walk is drawn on the map">walk {{ t.minutes | number: '1.0-0' }} min</span> }
@@ -250,14 +258,17 @@ export class HouseZone {
           @if (!walkOnly(t) && t.legs.length) {
             <div class="fh-legs">
               @for (g of t.legs; track $index) {
-                <span class="fh-leg" [class.walk]="g.mode === 'walk'" [style.background]="g.mode === 'walk' ? null : (g.color ?? '#607d8b')"
-                  [title]="(g.name ?? g.mode) + ': ' + (g.from.name ?? '') + ' → ' + (g.to.name ?? '')">{{ g.mode === 'walk' ? 'walk' : (g.line ?? g.mode) }}{{ g.minutes ? ' ' + g.minutes + '′' : '' }}</span>
+                <fh-leg-badge [leg]="g" (mouseenter)="store.hover.set(t.point_id); store.hoverLeg.set({ trip: t.point_id, leg: $index })"
+                  (mouseleave)="store.hoverLeg.set(null)" (click)="$event.stopPropagation(); store.focusOn(t.point_id, $index)" />
               }
               @if (t.transfers) { <span class="small text-body-secondary">{{ t.transfers }} change{{ t.transfers === 1 ? '' : 's' }}</span> }
             </div>
           }
         </div>
       }
+      @if (services().length) { <div class="fh-legs-key">Each badge is one ride: the vehicle's symbol (metro, train, tram, bus, ferry), the line and
+        the minutes on board, in the line's own colour; dashed: walking. Hover a badge (or the line on the map) to see it
+        on the map with its stops, times and direction; click a row or a badge to zoom the map to it.</div> }
       @if (!services().length) {
         <div class="fh-hnote">Not computed yet: the walks to the nearest services are on the map; the button asks ResRobot for the transit itinerary to each.</div>
       }
