@@ -63,12 +63,16 @@ export const CAT_FIELDS: CatField[] = [
 const CAT = new Map(CAT_FIELDS.map((c) => [c.key, c]));
 const PET_ORDER = ['yes', 'ask', 'conflict', 'unknown', 'no'];
 
-/** The homes that pass every range and every category (a home on any chosen site, with any chosen pets / contract),
- *  except the filter `skip`. */
-export function applyAll(rows: Listing[], filters: Filters, cats: Cats, skip?: FilterKey | CatKey): Listing[] {
+/** The homes that pass every range and every category (a home on any chosen site, with any chosen pets / contract)
+ *  and have none of the excluded values (`excl`: a home found on an excluded site, with an excluded issue … is left
+ *  out), except the filter `skip`. */
+export function applyAll(rows: Listing[], filters: Filters, cats: Cats, excl: Cats = {}, skip?: FilterKey | CatKey): Listing[] {
   const ranged = applyFilters(rows, filters, skip as FilterKey);
   const keys = (Object.keys(cats) as CatKey[]).filter((k) => k !== skip && cats[k]?.length);
-  return keys.length ? ranged.filter((l) => keys.every((k) => CAT.get(k)!.values(l).some((v) => cats[k]!.includes(v)))) : ranged;
+  const outs = (Object.keys(excl) as CatKey[]).filter((k) => k !== skip && excl[k]?.length);
+  if (!keys.length && !outs.length) return ranged;
+  return ranged.filter((l) => keys.every((k) => CAT.get(k)!.values(l).some((v) => cats[k]!.includes(v)))
+    && outs.every((k) => !CAT.get(k)!.values(l).some((v) => excl[k]!.includes(v))));
 }
 
 /**
@@ -168,19 +172,27 @@ export class CandidateFiltersStore {
   readonly base = signal<Listing[]>([]);
   /** Set for a moment when the list reloads after "hide rejected": the charts open and animate to the new data. */
   readonly pulse = signal(false);
+  /** Values left out per category (the ⊘ next to a chip); a group with a chosen value has none. */
+  readonly excl = signal<Cats>({});
   readonly active = computed(() => (Object.values(this.filters()) as RangeFilter[]).filter(isActive).length
-    + Object.values(this.cats()).filter((v) => v?.length).length);
+    + Object.values(this.cats()).filter((v) => v?.length).length + Object.values(this.excl()).filter((v) => v?.length).length);
 
   set(key: FilterKey, f: RangeFilter | null): void {
     this.filters.update((all) => { const next = { ...all }; if (f && isActive(f)) next[key] = f; else delete next[key]; return next; });
   }
-  clear(): void { this.filters.set({}); this.cats.set({}); }
-  /** Adds or removes one value of a category. */
+  clear(): void { this.filters.set({}); this.cats.set({}); this.excl.set({}); }
+  /** Adds or removes one value of a category; choosing one drops the group's exclusions (only the chosen ones show). */
   toggleCat(key: CatKey, value: string): void {
-    this.cats.update((all) => {
-      const cur = all[key] ?? [], next = cur.includes(value) ? cur.filter((v) => v !== value) : [...cur, value];
-      const out = { ...all }; if (next.length) out[key] = next; else delete out[key]; return out;
-    });
+    this.cats.update((all) => flip(all, key, value));
+    if (this.cats()[key]?.length) this.excl.update((all) => { const out = { ...all }; delete out[key]; return out; });
+  }
+  /** Leaves out (or back in) the homes with one value of a category; only while no value of the group is chosen. */
+  toggleExcl(key: CatKey, value: string): void {
+    if (this.cats()[key]?.length) return;
+    this.excl.update((all) => flip(all, key, value));
+  }
+  clearCat(key: CatKey): void {
+    for (const sig of [this.cats, this.excl]) sig.update((all) => { const out = { ...all }; delete out[key]; return out; });
   }
   sortBy(key: SortKey): void {
     const s = this.sort();
@@ -194,6 +206,12 @@ export class CandidateFiltersStore {
   }
 }
 
+/** One value added to or removed from a category's list (an empty list is no entry). */
+function flip(all: Cats, key: CatKey, value: string): Cats {
+  const cur = all[key] ?? [], next = cur.includes(value) ? cur.filter((v) => v !== value) : [...cur, value];
+  const out = { ...all }; if (next.length) out[key] = next; else delete out[key]; return out;
+}
+
 // ── The Filters bubble: one two-ended slider per field, its distribution on hover ───────────────────────────
 
 interface View {
@@ -203,7 +221,7 @@ interface View {
   bins: Bin[]; peak: number; inCount: number; unknown: number; a: number; b: number;
 }
 
-interface CatView { c: CatField; on: boolean; chips: { v: string; n: number; sel: boolean }[]; }
+interface CatView { c: CatField; on: boolean; chosen: boolean; chips: { v: string; n: number; sel: boolean; out: boolean }[]; }
 interface Tip { key: FilterKey; x: number; y: number; edge: 'l' | 'r' | null; head: string; body: string; }
 
 @Component({
@@ -220,11 +238,17 @@ interface Tip { key: FilterKey; x: number; y: number; edge: 'l' | 'r' | null; he
         @if (g.on) { <button type="button" class="fh-rf-x ms-auto" title="Clear this filter" [attr.aria-label]="'Clear ' + g.c.label" (click)="clearCat(g.c.key)">✕</button> }</div>
       <div class="fh-chips">
         @for (ch of g.chips; track ch.v) {
-          <button type="button" [class]="'fh-chipf ' + chipTone(g.c.key, ch.v)" [class.sel]="ch.sel" [class.zero]="!ch.n"
-            [attr.aria-pressed]="ch.sel" (click)="store.toggleCat(g.c.key, ch.v)"
+          <span class="fh-chipx" [class.out]="ch.out">
+          <button type="button" [class]="'fh-chipf ' + chipTone(g.c.key, ch.v)" [class.sel]="ch.sel" [class.zero]="!ch.n && !ch.out"
+            [class.out]="ch.out" [attr.aria-pressed]="ch.sel" (click)="store.toggleCat(g.c.key, ch.v)"
             [title]="(ch.sel ? 'Remove ' : 'Keep only homes with ') + chipLabel(g.c.key, ch.v) + ' (' + ch.n + ' with the other filters)'">
             @if (g.c.key === 'site') { <fh-site-logo [slug]="ch.v" /> } @else { <i class="fh-chipf-dot"></i> }
             <span class="fh-chipf-t">{{ chipLabel(g.c.key, ch.v) }}</span><span class="fh-chipf-n">{{ ch.n }}</span></button>
+          <button type="button" class="fh-chipx-btn" [class.on]="ch.out" [disabled]="g.chosen" [attr.aria-pressed]="ch.out"
+            [attr.aria-label]="(ch.out ? 'Bring back ' : 'Exclude ') + chipLabel(g.c.key, ch.v)" (click)="store.toggleExcl(g.c.key, ch.v)"
+            [title]="g.chosen ? 'Off while a value of ' + g.c.label + ' is chosen: the others are left out already'
+              : ch.out ? 'Bring back the homes with ' + chipLabel(g.c.key, ch.v) : 'Leave out the homes with ' + chipLabel(g.c.key, ch.v)">⊘</button>
+          </span>
         }
       </div>
     </div>
@@ -352,7 +376,7 @@ export class CandidateFilters {
     return FILTER_FIELDS.map((f) => {
       const dom = domainOf(base, f), cur = filters[f.key];
       const lo = Math.max(dom?.[0] ?? 0, cur?.lo ?? dom?.[0] ?? 0), hi = Math.min(dom?.[1] ?? 0, cur?.hi ?? dom?.[1] ?? 0);
-      const others = applyAll(base, filters, cats, f.key);
+      const others = applyAll(base, filters, cats, this.store.excl(), f.key);
       const vals: number[] = [];
       let unknown = 0;
       for (const l of others) { const v = f.get(l); if (v == null) unknown++; else vals.push(v); }
@@ -367,15 +391,16 @@ export class CandidateFilters {
 
   /** The chip groups: every value present in the list, counted among the homes that pass the other filters. */
   protected cats = computed<CatView[]>(() => {
-    const base = this.store.base(), filters = this.store.filters(), cats = this.store.cats();
+    const base = this.store.base(), filters = this.store.filters(), cats = this.store.cats(), excl = this.store.excl();
     return CAT_FIELDS.map((c) => {
       const all = new Set<string>(), n = new Map<string, number>();
       for (const l of base) for (const v of c.values(l)) all.add(v);
-      for (const l of applyAll(base, filters, cats, c.key)) for (const v of c.values(l)) n.set(v, (n.get(v) ?? 0) + 1);
-      const sel = cats[c.key] ?? [];
+      for (const l of applyAll(base, filters, cats, excl, c.key)) for (const v of c.values(l)) n.set(v, (n.get(v) ?? 0) + 1);
+      const sel = cats[c.key] ?? [], out = excl[c.key] ?? [];
       const order = c.key === 'pets' ? (a: string, b: string) => PET_ORDER.indexOf(a) - PET_ORDER.indexOf(b)
         : (a: string, b: string) => (n.get(b) ?? 0) - (n.get(a) ?? 0) || a.localeCompare(b);
-      return { c, on: sel.length > 0, chips: [...all].sort(order).map((v) => ({ v, n: n.get(v) ?? 0, sel: sel.includes(v) })) };
+      return { c, on: sel.length > 0 || out.length > 0, chosen: sel.length > 0,
+        chips: [...all].sort(order).map((v) => ({ v, n: n.get(v) ?? 0, sel: sel.includes(v), out: out.includes(v) })) };
     });
   });
   protected chipLabel(key: CatKey, v: string): string {
@@ -384,7 +409,7 @@ export class CandidateFilters {
     return v.replace(/_/g, '-');
   }
   protected chipTone(key: CatKey, v: string): string { return key === 'pets' ? `t-${v}` : key === 'contract' ? 't-contract' : ''; }
-  protected clearCat(key: CatKey): void { this.store.cats.update((all) => { const o = { ...all }; delete o[key]; return o; }); }
+  protected clearCat(key: CatKey): void { this.store.clearCat(key); }
 
   /** The tooltip of a bar, above it inside the slider's block (kept inside the bubble at both ends). */
   protected showTip(v: View, b: Bin, i: number, ev: MouseEvent): void {

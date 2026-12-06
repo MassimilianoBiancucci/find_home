@@ -221,25 +221,28 @@ gives each one its sort value). The shown columns are autosaved, and named views
 (`ui_settings`, [`020_ui_settings.sql`](../../backend/migrations/020_ui_settings.sql),
 `GET|PUT /api/ui-settings/{key}`), so they survive clearing the browser; Reset brings back the default layout.
 
-The Filters bubble ([`fh-candidate-filters`](../../frontend/src/app/pages/candidate-filters.ts#L339), registered in
+The Filters bubble ([`fh-candidate-filters`](../../frontend/src/app/pages/candidate-filters.ts#L363), registered in
 box 1) has one two-ended slider per value: score, rent, rent per m², move-in date, rooms, size, transport and
 services. A slider spans the 2nd to 98th percentile of the homes' values
-([`domainOf()`](../../frontend/src/app/pages/candidate-filters.ts#L79)). An end left at the edge is open, so outliers
+([`domainOf()`](../../frontend/src/app/pages/candidate-filters.ts#L83)). An end left at the edge is open, so outliers
 stay in and the label shows ≤ / +. Homes without the value stay in unless you untick "no value". Move in has a
 **your window** shortcut (`hard_filters.move_in_from` → `move_in_to`). On hover a slider unfolds its distribution
-([`histogram()`](../../frontend/src/app/pages/candidate-filters.ts#L94)): the bars count the homes that pass every
+([`histogram()`](../../frontend/src/app/pages/candidate-filters.ts#L98)): the bars count the homes that pass every
 *other* filter, and their bright part is the share inside this one. A long range gets bars of a whole number of
 steps (rent bars of 1 000 kr); a short one, one bar per value (rooms). Hovering a bar shows its values and how many
-homes it holds ([`showTip()`](../../frontend/src/app/pages/candidate-filters.ts#L390)).
+homes it holds ([`showTip()`](../../frontend/src/app/pages/candidate-filters.ts#L415)).
 
 Above the sliders, chips filter by **Website** (the site a home was first published on or found on), **Pets**,
 **Contract** and **Issues** (one chip per issue, and "No issues") ([`CAT_FIELDS`](../../frontend/src/app/pages/candidate-filters.ts#L57)). Chosen chips of one group are
-alternatives (any of them); groups and sliders combine. A chip is outlined until chosen, then filled with its
+alternatives (any of them); groups and sliders combine. The ⊘ inside a chip's right end leaves out the homes with
+that value instead (struck through; a home found on an excluded site is left out); it is off while a chip of the
+same group is chosen, since the others are left out already, and choosing one drops the group's exclusions
+([`toggleExcl()`](../../frontend/src/app/pages/candidate-filters.ts#L190), [`applyAll()`](../../frontend/src/app/pages/candidate-filters.ts#L69)). A chip is outlined until chosen, then filled with its
 colour and glowing, like the Hide rejected badge; its count is the homes it would keep with the other filters. After Hide rejected changes, every chart opens
-for a moment ([`flash()`](../../frontend/src/app/pages/candidate-filters.ts#L190)) and animates to the new homes.
-[`CandidateFiltersStore`](../../frontend/src/app/pages/candidate-filters.ts#L147) keeps the ranges and sort while you
+for a moment ([`flash()`](../../frontend/src/app/pages/candidate-filters.ts#L202)) and animates to the new homes.
+[`CandidateFiltersStore`](../../frontend/src/app/pages/candidate-filters.ts#L151) keeps the ranges and sort while you
 open homes and come back; Hide rejected, Hide closed and Show move-in misses are also kept in the browser
-([`toggle()`](../../frontend/src/app/pages/candidate-filters.ts#L157)), so a reload opens the list as you left it.
+([`toggle()`](../../frontend/src/app/pages/candidate-filters.ts#L161)), so a reload opens the list as you left it.
 
 ```mermaid
 flowchart LR
@@ -252,8 +255,8 @@ flowchart LR
 
 | Step | Code |
 |---|---|
-| Ranges and chips | [`applyAll()`](../../frontend/src/app/pages/candidate-filters.ts#L68), [`applyFilters()`](../../frontend/src/app/pages/candidate-filters.ts#L48) |
-| Sort | [`sortRows()`](../../frontend/src/app/pages/candidate-filters.ts#L118) |
+| Ranges and chips | [`applyAll()`](../../frontend/src/app/pages/candidate-filters.ts#L69), [`applyFilters()`](../../frontend/src/app/pages/candidate-filters.ts#L48) |
+| Sort | [`sortRows()`](../../frontend/src/app/pages/candidate-filters.ts#L122) |
 | Hide rejected reload and chart flash | [`toggleRejected()`](../../frontend/src/app/pages/candidates.ts#L272) |
 
 **Sites, Runs and Jobs.** [`sites.ts`](../../frontend/src/app/pages/sites.ts) has **Update all** and a link to

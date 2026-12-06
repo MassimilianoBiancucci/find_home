@@ -213,7 +213,7 @@ export class CandidatesPage implements OnInit, OnDestroy {
   protected all = signal<Listing[]>([]);
   protected fs = inject(CandidateFiltersStore);
   /** The homes after the ranges, chips and sort, every status. */
-  private sorted = computed(() => sortRows(applyAll(this.all(), this.fs.filters(), this.fs.cats()), this.fs.sort()));
+  private sorted = computed(() => sortRows(applyAll(this.all(), this.fs.filters(), this.fs.cats(), this.fs.excl()), this.fs.sort()));
   /** The table's rows: `sorted` with the status filter (empty: every status). */
   protected rows = computed(() => {
     const st = this.fs.statuses();
@@ -267,7 +267,7 @@ export class CandidatesPage implements OnInit, OnDestroy {
       { id: 'candidate-columns', title: 'Columns', tpl: this.columnsTpl() }]));
     // the order you see is the order the listing page steps through; a new filter or sort starts at the top
     effect(() => { const ids = this.rows().map((l) => l.short_id); untracked(() => this.order.set(ids)); });
-    effect(() => { this.fs.filters(); this.fs.cats(); this.fs.sort(); untracked(() => this.cursor.set(0)); });
+    effect(() => { this.fs.filters(); this.fs.cats(); this.fs.excl(); this.fs.sort(); untracked(() => this.cursor.set(0)); });
   }
   protected sortBy(key: SortKey): void { this.fs.sortBy(key); }
   protected toggleRejected(): void { this.fs.toggle('hideRejected'); this.load(true); }
