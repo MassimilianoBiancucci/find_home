@@ -13,6 +13,7 @@ from typing import Any
 
 from findhome.api.state import bundle, registry
 from findhome.domain.commute import resolve_point_coords
+from findhome.domain.lifecycle import STOPPED_SQL
 from findhome.domain.probe import point_destinations, trips_to, uncached_trips
 from findhome.providers.base import LatLon
 
@@ -29,7 +30,7 @@ def min_score(b, site: str | None = None) -> float:
 async def candidates(conn, b, threshold: float, ids: list[Any] | None = None) -> list[dict]:
     """Listings scoring at or above the threshold under the current config, not archived nor rejected by you, with
     coordinates; `ids` narrows them. Best first."""
-    where, params = ["s.total >= %s", "l.status NOT IN ('archived', 'rejected')", "l.lat IS NOT NULL"], \
+    where, params = ["s.total >= %s", f"l.status NOT IN {STOPPED_SQL}", "l.lat IS NOT NULL"], \
         [b.config_hash, threshold]
     if ids is not None:
         where.append("l.id = ANY(%s)")

@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from findhome.domain.lifecycle import STOPPED_SQL
+
 KEYS = ("sites", "origin_sites", "pet_status", "pet_source", "new_since", "passes_hard_filters", "order",
         "short_ids", "exclude_checked_within_days", "status", "missing_fields", "exclude_details_checked_within_days",
         "agent_run", "ad_status_in", "not_seen_since_last_scan", "status_due", "min_score", "reach_estimated",
@@ -50,7 +52,7 @@ def subset_sql(subset: dict[str, Any], config_hash: str, limit: int, stale: int 
         where.append("l.status = ANY(%s)")
         params.append(list(subset["status"]))
     else:
-        where.append("l.status NOT IN ('rejected', 'archived')")
+        where.append(f"l.status NOT IN {STOPPED_SQL}")
     if subset.get("new_since"):
         where.append("l.first_seen_at >= %s")
         params.append(subset["new_since"])
