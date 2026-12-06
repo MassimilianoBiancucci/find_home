@@ -54,8 +54,24 @@ interface PlanCard { label: string; sub: string; }
           @if (card(list()[index()]); as c) {
             <a class="fh-gal-pdf" [href]="list()[index()]" target="_blank" rel="noopener">{{ c.label }} ↗<small>{{ c.sub }}</small></a>
           } @else {
-          <img [src]="src(list()[index()])" decoding="async" [alt]="(tab() === 'plans' ? 'Floor plan ' : 'Photo ') + (index() + 1)"
+          @if (tab() === 'plans') {
+            <img class="fh-gal-pimg" [src]="src(list()[index()])" decoding="async" [alt]="'Floor plan ' + (index() + 1)" draggable="false"
+              [class.zoomed]="pzoom() > 1" [class.panning]="panning()"
+              [style.transform]="'translate(' + ppan().x + 'px, ' + ppan().y + 'px) scale(' + pzoom() + ')'"
+              (click)="band() || pzoom() > 1 || openViewer(tab(), index())" (error)="broken(list()[index()])"
+              (dblclick)="setPZoom(pzoom() > 1 ? 1 : 2.5)" (wheel)="pwheel($event)" (pointerdown)="panStart($event, true)"
+              (pointermove)="panMove($event)" (pointerup)="panEnd($event)" (pointercancel)="panEnd($event)" />
+            <div class="fh-gal-pzoom" (click)="$event.stopPropagation()">
+              <button type="button" aria-label="Zoom out" (click)="setPZoom(pzoom() - 0.25)">−</button>
+              <input type="range" [min]="1" [max]="maxZoom" step="0.05" [value]="pzoom()" aria-label="Zoom the floor plan"
+                (input)="setPZoom(+$any($event.target).value)" />
+              <button type="button" aria-label="Zoom in" (click)="setPZoom(pzoom() + 0.25)">+</button>
+              <button type="button" class="pct" title="Back to 100 %" (click)="setPZoom(1)">{{ ppct() }} %</button>
+            </div>
+          } @else {
+          <img [src]="src(list()[index()])" decoding="async" [alt]="'Photo ' + (index() + 1)"
             (click)="band() || openViewer(tab(), index())" (error)="broken(list()[index()])" />
+          }
             @if (tab() === 'plans' && meta(list()[index()])?.kind === 'pdf') {
               <a class="fh-gal-orig" [href]="list()[index()]" target="_blank" rel="noopener" title="The original PDF">PDF ↗</a>
             }
@@ -139,6 +155,15 @@ interface PlanCard { label: string; sub: string; }
     .fh-gal-fold::before { font-size: 1em; }
     .fh-gal-fold:hover { background: var(--fh-violet-soft); }
     .fh-gal-main.plan { background: #f4f4f6; } .fh-gal-main.plan img { object-fit: contain; }
+    .fh-gal-pimg { transform-origin: center; transition: transform .08s ease-out; user-select: none; -webkit-user-drag: none; }
+    .fh-gal-pimg.zoomed { cursor: grab; touch-action: none; } .fh-gal-pimg.panning { cursor: grabbing; transition: none; }
+    .fh-gal-pzoom { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px;
+      padding: 3px 9px; border-radius: 999px; background: rgba(30,30,38,.82); border: 1px solid rgba(201,168,255,.6);
+      box-shadow: 0 0 10px rgba(160,110,255,.4); color: #eee; z-index: 2; }
+    .fh-gal-pzoom button { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(255,255,255,.3);
+      background: rgba(60,60,72,.8); color: #fff; line-height: 1; font-size: .85rem; padding: 0; }
+    .fh-gal-pzoom button.pct { width: auto; min-width: 46px; padding: 0 8px; border-radius: 999px; font-size: .7rem; font-weight: 600; }
+    .fh-gal-pzoom input[type=range] { width: min(160px, 30vw); accent-color: #c9a8ff; }
     .fh-gal-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; border-radius: 50%;
       border: 1px solid rgba(255,255,255,.35); background: rgba(20,20,26,.55); color: #fff; font-size: 1.3rem; line-height: 1; }
     .fh-gal-nav.prev { left: 8px; } .fh-gal-nav.next { right: 8px; }
@@ -208,6 +233,11 @@ export class GalleryComponent {
   protected zoom = signal(1);
   protected pan = signal({ x: 0, y: 0 });
   protected readonly maxZoom = 5;
+  /** The same zoom for the floor plan preview on the page (not the full-screen viewer). */
+  protected pzoom = signal(1);
+  protected ppan = signal({ x: 0, y: 0 });
+  protected ppct = computed(() => Math.round(this.pzoom() * 100));
+  private dragPreview = false;
   protected pct = computed(() => Math.round(this.zoom() * 100));
   protected panning = signal(false);
   private drag: { x: number; y: number; px: number; py: number } | null = null;
@@ -250,8 +280,8 @@ export class GalleryComponent {
     if (this.planFailed().has(u)) return { label: 'Floor plan', sub: 'the image did not load: open it on the site' };
     return null;
   }
-  protected setTab(t: Tab): void { this.tab.set(t); this.index.set(0); }
-  protected step(d: number): void { const n = this.list().length; if (n) this.index.set((this.index() + d + n) % n); }
+  protected setTab(t: Tab): void { this.tab.set(t); this.index.set(0); this.setPZoom(1); }
+  protected step(d: number): void { const n = this.list().length; if (n) { this.index.set((this.index() + d + n) % n); this.setPZoom(1); } }
   protected broken(u: string): void {
     if (this.plans().includes(u) && !this.photos().includes(u)) { this.planFailed.update((s) => new Set(s).add(u)); return; }
     if (this.failed().has(u)) return;
@@ -294,17 +324,32 @@ export class GalleryComponent {
     e.preventDefault();
     this.setZoom(this.zoom() * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)));
   }
-  /** While zoomed, dragging moves the image (and does not swipe to the next one). */
-  protected panStart(e: PointerEvent): void {
-    if (this.zoom() <= 1) return;
+  protected setPZoom(z: number): void {
+    const v = Math.min(this.maxZoom, Math.max(1, Math.round(z * 100) / 100));
+    this.pzoom.set(v);
+    this.ppan.set(v === 1 ? { x: 0, y: 0 } : this.clamp(this.ppan(), v, '.fh-gal-pimg'));
+  }
+  /** On the page the plain wheel keeps scrolling: only a trackpad pinch (or Ctrl + wheel) zooms the preview. */
+  protected pwheel(e: WheelEvent): void {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    this.setPZoom(this.pzoom() * Math.exp(-e.deltaY * 0.01));
+  }
+  /** While zoomed, dragging moves the image (and does not swipe to the next one); `preview`: the plan on the page. */
+  protected panStart(e: PointerEvent, preview = false): void {
+    if ((preview ? this.pzoom() : this.zoom()) <= 1) return;
     e.stopPropagation();
-    this.drag = { x: e.clientX, y: e.clientY, px: this.pan().x, py: this.pan().y };
+    this.dragPreview = preview;
+    const p = preview ? this.ppan() : this.pan();
+    this.drag = { x: e.clientX, y: e.clientY, px: p.x, py: p.y };
     this.panning.set(true);
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
   }
   protected panMove(e: PointerEvent): void {
     if (!this.drag) return;
-    this.pan.set(this.clamp({ x: this.drag.px + e.clientX - this.drag.x, y: this.drag.py + e.clientY - this.drag.y }, this.zoom()));
+    const p = { x: this.drag.px + e.clientX - this.drag.x, y: this.drag.py + e.clientY - this.drag.y };
+    if (this.dragPreview) this.ppan.set(this.clamp(p, this.pzoom(), '.fh-gal-pimg'));
+    else this.pan.set(this.clamp(p, this.zoom()));
   }
   protected panEnd(e: PointerEvent): void {
     if (!this.drag) return;
@@ -313,8 +358,8 @@ export class GalleryComponent {
     this.panning.set(false);
   }
   /** Keep the zoomed image covering its box: the offset is at most half of what the zoom adds on each side. */
-  private clamp(p: { x: number; y: number }, z: number): { x: number; y: number } {
-    const img = document.querySelector<HTMLImageElement>('.fh-gal-vimg img');
+  private clamp(p: { x: number; y: number }, z: number, sel = '.fh-gal-vimg img'): { x: number; y: number } {
+    const img = document.querySelector<HTMLImageElement>(sel);
     const w = img?.offsetWidth ?? 0, h = img?.offsetHeight ?? 0;
     const mx = ((z - 1) * w) / 2, my = ((z - 1) * h) / 2;
     return { x: Math.max(-mx, Math.min(mx, p.x)), y: Math.max(-my, Math.min(my, p.y)) };
