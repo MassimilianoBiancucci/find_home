@@ -73,14 +73,14 @@ export class ChatControlsPanel {
   });
   protected cap = computed(() => {
     const r = this.store.resources();
-    const site = r?.sections.find((s) => s.path.startsWith('sites/'))?.effective as { max_chars?: number } | null;
+    const site = r?.sections.find((s) => s.path.startsWith('sites/'))?.value as { max_chars?: number } | null;
     return site?.max_chars ?? null;
   });
   protected set(patch: Parameters<ChatStore['setControls']>[0]): void { this.store.setControls(patch); }
 }
 
-/** Right panel, bottom: what a prompt is made of. Your sections are editable (an override for this listing, then
- *  Apply permanently or Reset); the listing context is read-only; the templates are listed with their paths. */
+/** Right panel, bottom: what a prompt is made of. Your sections are editable and saved into contact.yaml for every
+ *  listing (a change for one listing is asked in the chat); the listing context is read-only; the templates are listed. */
 @Component({
   selector: 'fh-chat-resources',
   imports: [InfoButton, YamlEditor],
@@ -88,33 +88,21 @@ export class ChatControlsPanel {
   @if (store.resources(); as r) {
     <div class="fh-csec-h">Your details <fh-info id="chat.resources" /><code class="ms-auto">{{ r.contact_file }}</code></div>
     @for (s of r.sections; track s.path) {
-      <details class="fh-ccard" [class.over]="s.overridden" [open]="editing() === s.path">
+      <details class="fh-ccard" [open]="editing() === s.path">
         <summary>{{ s.label }}
-          @if (s.path === 'pets' && isList(s.effective)) { <span class="fh-ctopic">{{ $any(s.effective).length }}</span> }
-          @if (s.overridden) { <span class="fh-chipf t-ask sel fh-cover" title="Changed for this listing only">override · {{ r.short_id }}</span> }
+          @if (s.path === 'pets' && isList(s.value)) { <span class="fh-ctopic">{{ $any(s.value).length }}</span> }
         </summary>
         @if (editing() === s.path) {
           <fh-yaml-editor [value]="draft" height="220px" (changed)="draft = $event" />
           @if (editError()) { <div class="alert alert-danger py-1 small mt-1" style="white-space:pre-wrap">{{ editError() }}</div> }
-          <div class="d-flex gap-2 mt-1">
-            <button type="button" class="fh-btn-glow" (click)="save(s)">Save for {{ r.short_id }}</button>
+          <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+            <button type="button" class="fh-btn-glow" (click)="save(s)">Save to contact.yaml</button>
             <button type="button" class="fh-btn-ghost" (click)="editing.set(null)">Cancel</button>
+            <span class="small text-body-secondary">For every listing; for this one only, ask in the chat.</span>
           </div>
         } @else {
           <pre class="fh-cpre small">{{ s.yaml || '(empty)' }}</pre>
-          <div class="d-flex flex-wrap gap-2">
-            <button type="button" class="fh-btn-ghost" (click)="edit(s)">✎ Edit for this listing</button>
-            @if (s.overridden) {
-              @if (applying() === s.path) {
-                <span class="small">Writes <code>config/contact.yaml</code> for every listing.</span>
-                <button type="button" class="fh-btn-glow t-warn" (click)="apply(s)">Yes, apply</button>
-                <button type="button" class="fh-btn-ghost" (click)="applying.set(null)">Cancel</button>
-              } @else {
-                <button type="button" class="fh-btn-ghost" (click)="applying.set(s.path)">Apply permanently</button>
-                <button type="button" class="fh-btn-ghost t-bad" (click)="store.resetOverride(s.path)">Reset</button>
-              }
-            }
-          </div>
+          <button type="button" class="fh-btn-ghost" (click)="edit(s)" title="Edit this section of config/contact.yaml">✎ Edit</button>
         }
       </details>
     }
@@ -147,7 +135,6 @@ export class ChatControlsPanel {
 export class ChatResourcesPanel {
   protected store = inject(ChatStore);
   protected editing = signal<string | null>(null);
-  protected applying = signal<string | null>(null);
   protected editError = signal<string | null>(null);
   protected draft = '';
   protected parts = computed(() => Object.entries(this.store.resources()?.pack.parts ?? {}));
@@ -159,10 +146,9 @@ export class ChatResourcesPanel {
     this.editing.set(s.path);
   }
   protected save(s: ChatSection): void {
-    this.store.saveOverride(s.path, { yaml: this.draft }, (err) => {
+    this.store.saveSection(s.path, { yaml: this.draft }, (err) => {
       if (err) this.editError.set(err); else this.editing.set(null);
     });
   }
-  protected apply(s: ChatSection): void { this.applying.set(null); this.store.applyOverride(s.path); }
   protected copy(text: string): void { navigator.clipboard?.writeText(text); }
 }

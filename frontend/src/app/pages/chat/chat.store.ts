@@ -162,20 +162,13 @@ export class ChatStore {
     });
   }
 
-  /** An edited section, for this listing only (an override) until Apply permanently. */
-  saveOverride(path: string, body: { value?: unknown; yaml?: string }, done?: (err: string | null) => void): void {
+  /** Save an edited section into config/contact.yaml, for every listing (a change for one listing is asked in the chat). */
+  saveSection(path: string, body: { value?: unknown; yaml?: string }, done?: (err: string | null) => void): void {
     const id = this.shortId();
-    if (id) this.api.chatOverride(id, path, body).subscribe({
+    if (id) this.api.chatSaveSection(id, path, body).subscribe({
       next: (r) => { this.resources.set(r); done?.(null); },
       error: (e) => done?.(apiError(e)),
     });
   }
-  resetOverride(path: string): void {
-    const id = this.shortId();
-    if (id) this.api.chatReset(id, path).subscribe({ next: (r) => this.resources.set(r), error: (e) => this.error.set(apiError(e)) });
-  }
-  applyOverride(path: string): void {
-    const id = this.shortId();
-    if (id) this.api.chatApply(id, path).subscribe({ next: (r) => this.resources.set(r), error: (e) => this.error.set(apiError(e)) });
-  }
+
 }

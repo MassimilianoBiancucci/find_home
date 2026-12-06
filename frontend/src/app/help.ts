@@ -301,7 +301,7 @@ export const HELP: Record<string, HelpEntry> = {
     engineer: ['Versions in chat_message_versions (only grow).'],
   },
   'bubble.chat-conversations': {
-    title: 'Conversations', short: 'Every chat about this listing, newest first. New chat starts again with a new Claude session (the earlier turns are not sent); your overrides stay, since they belong to the listing.',
+    title: 'Conversations', short: 'Every chat about this listing, newest first. New chat starts again with a new Claude session (the earlier turns are not sent).',
     engineer: ['chat_conversations (one session_id each), chat_turns, chat_alerts, chat_message_versions (migration 026_chat.sql).'],
   },
   'chat.alerts': {
@@ -317,7 +317,7 @@ export const HELP: Record<string, HelpEntry> = {
     engineer: ['A turn is an agent run of kind chat (Runs → filter chat); runs/<id>/prompt.md holds its prompt, runs/<id>/log.jsonl its output.'],
   },
   'chat.panel': {
-    title: 'Controls and resources', short: 'The settings of the next turn, and what a prompt is made of: your details (from contact.yaml, with this listing\'s overrides), your usual questions with the reason each is kept or skipped, the listing as the model sees it, and the template files.',
+    title: 'Controls and resources', short: 'The settings of the next turn, and what a prompt is made of: your details (from contact.yaml), your usual questions with the reason each is kept or skipped, the listing as the model sees it, and the template files.',
     config: ['config/contact.yaml'],
   },
   'chat.controls': {
@@ -334,9 +334,9 @@ export const HELP: Record<string, HelpEntry> = {
     engineer: ['chat_conversations.session_id; launcher.start_turn(): --session-id on the first turn, --resume after; one combined --json-schema on every turn so the cache prefix never changes; runs in runs/chat/ (a fixed folder: --resume finds a session by its folder).'],
   },
   'chat.resources': {
-    title: 'Your details', short: 'The sections of config/contact.yaml the prompt uses. Editing a card changes it for this listing only (an override, stored in the app); Apply permanently writes it into contact.yaml; Reset goes back to the file. An override that would make contact.yaml invalid is refused.',
+    title: 'Your details', short: 'The sections of config/contact.yaml the prompt uses. Editing a card and saving it writes contact.yaml, for every listing; an edit that would make the file invalid is refused. A change for one listing only is asked in the chat box.',
     config: ['config/contact.yaml (personal, gitignored; example: config/contact.example.yaml)'],
-    engineer: ['listing_prompt_overrides (listing, path, value); PUT|DELETE /api/chat/listings/{id}/overrides/{path}; POST …/apply → the config writer (comments kept, validated, hot reload).'],
+    engineer: ['PUT /api/chat/listings/{id}/contact/{path} → the edited file checked, then the config writer (comments kept, hot reload).'],
   },
   'chat.questions': {
     title: 'Usual questions', short: 'Your questions from contact.yaml and what happens to each for this listing: always asked; skipped when the listing already settles it (the pet question when pets are allowed); or asked unless the ad answers it (Find what to ask marks those answered or missing).',

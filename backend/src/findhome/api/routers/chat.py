@@ -1,5 +1,5 @@
 """The Chat page: conversations about one listing, their turns (agent runs of kind chat), alerts, message versions,
-the resources a prompt is made of and the listing overrides of contact.yaml sections. Nothing here sends a message.
+the resources a prompt is made of, and saving a contact.yaml section from its card. Nothing here sends a message.
 Guide: guide/architecture/chat.md#api."""
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from findhome.api.state import bundle
 from findhome.chat import repo as chat_repo
 from findhome.chat import service
 from findhome.chat.prompts import system_prompt_file
-from findhome.chat.sections import check_path, from_yaml, merge_sections, validate_contact
+from findhome.chat.sections import check_path, from_yaml, validate_contact, with_section
 from findhome.config import writer
 from findhome.config.loader import ConfigError
 from findhome.config.store import get_store
@@ -55,7 +55,7 @@ class SentIn(_Body):
     version: int
 
 
-class OverrideIn(_Body):
+class SectionIn(_Body):
     """The section's new value, as JSON (`value`) or as the YAML text of the page's editor (`yaml`)."""
     value: Any = None
     yaml: str | None = None
@@ -144,47 +144,23 @@ async def resources(short_id: str, conn=Depends(get_conn)):
     return await service.resources_view(conn, bundle(), short_id)
 
 
-@router.put("/listings/{short_id}/overrides/{path:path}")
-async def put_override(short_id: str, path: str, body: OverrideIn, conn=Depends(get_conn)):
-    """A section changed for this listing only. The merged contact.yaml must still be valid."""
+@router.put("/listings/{short_id}/contact/{path:path}")
+async def save_section(short_id: str, path: str, body: SectionIn, conn=Depends(get_conn)):
+    """Save a section of config/contact.yaml, for every listing: checked first (the edited file must still be valid),
+    comments kept, hot reload. A change for one listing only is asked in the chat instead."""
     try:
         check_path(path)
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
-    L = await repo.get_listing(conn, short_id)
-    try:
         value = from_yaml(body.yaml) if body.yaml is not None else body.value
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    overrides = {**await chat_repo.get_overrides(conn, L["id"]), path: value}
-    errors = validate_contact(merge_sections(service.contact_raw(bundle()), overrides), bundle())
+    await repo.get_listing(conn, short_id)
+    errors = validate_contact(with_section(service.contact_raw(bundle()), path, value), bundle())
     if errors:
         raise ConfigError(errors)                    # 422 {detail, errors}, like a refused config edit
-    await chat_repo.set_override(conn, L["id"], path, value)
-    return await service.resources_view(conn, bundle(), short_id)
-
-
-@router.delete("/listings/{short_id}/overrides/{path:path}")
-async def reset_override(short_id: str, path: str, conn=Depends(get_conn)):
-    """Reset: the section is read from contact.yaml again."""
-    L = await repo.get_listing(conn, short_id)
-    await chat_repo.delete_override(conn, L["id"], path)
-    return await service.resources_view(conn, bundle(), short_id)
-
-
-@router.post("/listings/{short_id}/overrides/{path:path}/apply")
-async def apply_override(short_id: str, path: str, conn=Depends(get_conn)):
-    """Apply permanently: write the override into config/contact.yaml (validated, comments kept, hot reload), then
-    delete it. A refused write keeps the override."""
-    L = await repo.get_listing(conn, short_id)
-    overrides = await chat_repo.get_overrides(conn, L["id"])
-    if path not in overrides:
-        raise HTTPException(404, f"no override at '{path}' for {L['short_id']}")
     store = get_store()
-    try:                                             # a refused write (ConfigError) is a 422 and keeps the override
-        writer.apply_ops("contact", [{"op": "add", "path": "/" + path, "value": overrides[path]}], store.cdir, store.sdir)
+    try:
+        writer.apply_ops("contact", [{"op": "add", "path": "/" + path, "value": value}], store.cdir, store.sdir)
     except (KeyError, ValueError) as exc:
         raise HTTPException(422, f"contact.yaml: {exc}") from exc
     store.reload()
-    await chat_repo.delete_override(conn, L["id"], path)
     return await service.resources_view(conn, bundle(), short_id)

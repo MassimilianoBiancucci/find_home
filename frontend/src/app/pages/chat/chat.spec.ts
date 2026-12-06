@@ -21,8 +21,8 @@ const resources = { short_id: 'L-TEST', listing_id: 'l1', contact_file: 'config/
   defaults: { tone: 'friendly', tones: { friendly: 'Warm.' }, length: 'medium', lengths: { medium: [100, 170] }, model: { alerts: 'sonnet', message: 'sonnet' } },
   pack: { language: 'sv', origin_site: 'qasa', details_checked_at: null, rendered: '', parts: {}, settled: [], title: '', facts: {} },
   sections: [
-    { path: 'pets', label: 'Pets', base: [], override: [{ name: 'Misse' }], overridden: true, effective: [{ name: 'Misse' }], yaml: '- name: Misse' },
-    { path: 'me', label: 'About me', base: {}, override: null, overridden: false, effective: {}, yaml: 'first_name: Alex' },
+    { path: 'pets', label: 'Pets', value: [{ name: 'Misse' }], yaml: '- name: Misse' },
+    { path: 'me', label: 'About me', value: {}, yaml: 'first_name: Alex' },
   ] } as unknown as ChatResources;
 
 function setup(api: Record<string, unknown>) {
@@ -98,17 +98,23 @@ describe('Chat components', () => {
     expect(pills).toContain('[age]');
   });
 
-  it('shows Apply permanently and Reset on an overridden section only', () => {
-    TestBed.configureTestingModule({ imports: [ChatResourcesPanel], providers: [provideRouter([]), { provide: ApiService, useValue: {} }] });
-    TestBed.inject(ChatStore).resources.set(resources);
+  it('saves an edited section into contact.yaml, for every listing', () => {
+    const chatSaveSection = vi.fn(() => of(resources));
+    TestBed.configureTestingModule({ imports: [ChatResourcesPanel], providers: [provideRouter([]), { provide: ApiService, useValue: { chatSaveSection } }] });
+    const store = TestBed.inject(ChatStore);
+    store.resources.set(resources);
+    store.shortId.set('L-TEST');
     const f = TestBed.createComponent(ChatResourcesPanel);
     f.detectChanges();
-    const cards = [...f.nativeElement.querySelectorAll('details.fh-ccard')] as HTMLElement[];
-    const pets = cards.find((c) => c.textContent?.includes('Pets'))!, me = cards.find((c) => c.textContent?.includes('About me'))!;
-    expect(pets.textContent).toContain('Apply permanently');
-    expect(pets.textContent).toContain('Reset');
-    expect(pets.classList.contains('over')).toBe(true);
-    expect(me.textContent).not.toContain('Apply permanently');
+    const pets = ([...f.nativeElement.querySelectorAll('details.fh-ccard')] as HTMLElement[]).find((c) => c.textContent?.includes('Pets'))!;
+    const edit = [...pets.querySelectorAll('button')].find((b) => b.textContent?.includes('Edit'))!;
+    expect(edit.textContent?.trim()).toBe('✎ Edit');
+    edit.click();
+    f.detectChanges();
+    const save = [...pets.querySelectorAll('button')].find((b) => b.textContent?.includes('Save'))!;
+    expect(save.textContent?.trim()).toBe('Save to contact.yaml');
+    save.click();
+    expect(chatSaveSection).toHaveBeenCalledWith('L-TEST', 'pets', { yaml: '- name: Misse' });
   });
 
   it('summarises alerts and names the settings a turn changed', () => {

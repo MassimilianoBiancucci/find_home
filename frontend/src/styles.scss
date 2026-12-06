@@ -1103,9 +1103,18 @@ a.fh-chipf { text-decoration: none; }
 .fh-cbubble-msg { border-left: 3px solid #c43dff; }
 .fh-cbubble-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.9rem; }
 .fh-csum { font-size: 0.78rem; color: var(--fh-muted); }
-.fh-calert { display: grid; grid-template-columns: 118px 1fr; gap: 8px; padding: 6px 0; border-top: 1px dashed var(--bs-border-color); font-size: 0.84rem;
+.fh-calert { display: grid; grid-template-columns: 118px 1fr; gap: 8px; font-size: 0.84rem;
+  align-items: center;                                   // the kind's badge: one regular pill, centred on the alert's height
   &.off .fh-calert-body { opacity: 0.65; }
-  .fh-chipf { justify-self: start; } }
+  .fh-chipf { justify-self: stretch; justify-content: center; height: 24px; white-space: nowrap; } }
+// an alert or a usual question as its own card, tinted and edged on the left in its badge's colour
+.fh-calert, .fh-cqrow { --rc: #9494a8; padding: 7px 10px 7px 8px; margin-bottom: 6px; border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--rc) 40%, var(--bs-border-color)); border-left: 3px solid var(--rc);
+  background: color-mix(in srgb, var(--rc) 8%, transparent); transition: background .15s, border-color .15s;
+  &:hover { background: color-mix(in srgb, var(--rc) 14%, transparent); }
+  &:has(.fh-chipf.t-yes) { --rc: #16c172; } &:has(.fh-chipf.t-no) { --rc: #ff2d55; } &:has(.fh-chipf.t-ask) { --rc: #ffa51f; }
+  &:has(.fh-chipf.t-contract) { --rc: #19b8e6; } &:has(.fh-chipf.t-violet) { --rc: #c43dff; }
+  &.off, &.skip { --rc: #6e6e82; } }
 .fh-cquote { font-size: 0.78rem; color: var(--fh-muted); font-style: italic; &.none { font-style: normal; opacity: 0.8; } }
 .fh-cq { font-size: 0.82rem; color: var(--fh-violet); display: flex; align-items: center; gap: 4px; }
 .fh-ctopic { font-size: 0.68rem; padding: 0 7px; border-radius: 999px; background: var(--fh-violet-soft); color: var(--fh-violet); white-space: nowrap;
@@ -1139,11 +1148,12 @@ a.fh-chipf { text-decoration: none; }
 .fh-csec-h { display: flex; align-items: center; gap: 4px; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em;
   color: var(--bs-secondary-color); font-weight: 700; margin-bottom: 4px; code { text-transform: none; letter-spacing: 0; font-weight: 400; } }
 .fh-ccard { border: 1px solid var(--bs-border-color); border-radius: 10px; padding: 4px 8px; margin-bottom: 5px; font-size: 0.82rem;
-  summary { cursor: pointer; display: flex; align-items: center; gap: 6px; }
-  &.over { border-color: #ffa51f; box-shadow: 0 0 0 2px rgba(255, 165, 31, 0.15); }
-  .fh-cover { margin-left: auto; font-size: 0.66rem; padding: 0 7px; cursor: default; } }
-.fh-cqrow { display: grid; grid-template-columns: 92px 1fr; gap: 6px; padding: 4px 0; font-size: 0.8rem; border-top: 1px dashed var(--bs-border-color);
-  &.skip > span:last-child { opacity: 0.6; } .fh-chipf { justify-self: start; cursor: default; font-size: 0.66rem; } }
+  summary { cursor: pointer; display: flex; align-items: center; gap: 6px; } }
+// a usual question: its badge one regular pill (the column's width, one line high), centred on the question's height
+.fh-cqrow { display: grid; grid-template-columns: 84px 1fr; gap: 8px; align-items: center; font-size: 0.8rem;
+  &.skip > span:last-child { opacity: 0.6; }
+  .fh-chipf { justify-self: stretch; justify-content: center; height: 22px; padding: 0 6px; white-space: nowrap; cursor: default;
+    font-size: 0.66rem; } }
 .fh-ctpl { display: flex; align-items: center; gap: 4px; font-size: 0.78rem; }
 .fh-cicon { display: inline-flex; align-items: center; border: 1px solid var(--bs-border-color); background: transparent; color: var(--bs-secondary-color);
   border-radius: 6px; padding: 0 7px; line-height: 1.5; font-size: 0.8rem; text-decoration: none; cursor: pointer;

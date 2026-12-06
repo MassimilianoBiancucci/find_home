@@ -16,7 +16,7 @@
         "presentation": {"type": "string", "minLength": 1, "description": "Who you are, in your own words."},
         "facts": {
           "type": "object",
-          "description": "Short facts the model may use when relevant (occupation, household, non-smoker…).",
+          "description": "Short facts the model may use when relevant (occupation, household: who will live in the new home, current_housing: where you live now, non-smoker…).",
           "additionalProperties": {"type": ["string", "number", "boolean", "null"]}
         }
       }

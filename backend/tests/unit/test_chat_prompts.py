@@ -8,7 +8,7 @@ from chat_fixtures import pack
 
 from findhome.chat.prompts import PromptError, fill, render
 from findhome.chat.schemas import combined_json, default_selected, validate
-from findhome.chat.sections import merge_sections, questions_for
+from findhome.chat.sections import questions_for, with_section
 from findhome.config.loader import read_yaml
 
 CONTROLS = {"language": "Swedish (the ad's language)", "translation": "none", "tone": "friendly: Warm.",
@@ -26,14 +26,14 @@ def _render(function, contact, seen, p=None, **kw):
                   controls=CONTROLS, changes=kw.get("changes", []), user_text=kw.get("text"), seen=seen)
 
 
-def test_full_then_delta_then_full_after_an_override(contact):
+def test_full_then_delta_then_full_after_your_details_change(contact):
     first = _render("alerts", contact, {})
     assert first.full and "# Listing L-TEST" in first.prompt and "# About me" in first.prompt
     assert "# Task: find what to ask" in first.prompt
     again = _render("message", contact, first.seen, alerts=[{"kind": "missing", "question": "Is electricity included?",
                                                              "question_edit": None, "text": "x"}])
     assert not again.full and "# Listing" not in again.prompt and "Is electricity included?" in again.prompt
-    changed = merge_sections(contact, {"instructions": "No emojis."})
+    changed = with_section(contact, "instructions", "No emojis.")
     after = _render("refine", changed, again.seen, changes=["tone: formal (was friendly)"], text="shorter")
     assert after.full and "# About me (updated" in after.prompt and "# Listing" not in after.prompt
     assert "tone: formal (was friendly)" in after.prompt and "shorter" in after.prompt

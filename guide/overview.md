@@ -52,7 +52,7 @@ an OSM-based vector map style.
 | [`backend/src/findhome/pipeline/`](../backend/src/findhome/pipeline/supervisor.py) | the update pipeline per site: settings, supervisor, steps |
 | [`backend/src/findhome/digest/`](../backend/src/findhome/digest/history.py) | history and listing digests for agents |
 | [`backend/src/findhome/agentrun/`](../backend/src/findhome/agentrun/launcher.py) | run folders and the external agent launcher (headless CLI or a VS Code link; the Chat page's turns) |
-| [`backend/src/findhome/chat/`](../backend/src/findhome/chat/service.py) | the Chat page: context pack, your details with listing overrides, prompt render, turns |
+| [`backend/src/findhome/chat/`](../backend/src/findhome/chat/service.py) | the Chat page: context pack, your details, prompt render, turns |
 | [`backend/src/findhome/db/`](../backend/src/findhome/db/repo.py) | SQL access and the migration runner |
 | [`backend/src/findhome/cli/`](../backend/src/findhome/cli/main.py) | the `findhome` CLI |
 | [`backend/migrations/`](../backend/migrations/001_init.sql) | plain SQL migrations |
@@ -77,7 +77,7 @@ an OSM-based vector map style.
 - [architecture/agent_contract.md](architecture/agent_contract.md): how the agent reads and writes through the CLI and API; run records and the agent launchers.
 - [architecture/pets.md](architecture/pets.md): pet statuses, who decides them (user > agent > site > keywords), the wording rules.
 - [architecture/jobs.md](architecture/jobs.md): jobs over a subset of listings, the pet checks, exact routes, undo.
-- [architecture/chat.md](architecture/chat.md): the Chat page: contact messages to landlords, `contact.yaml`, the context pack, listing overrides, prompts, one Claude session per conversation, the API and the page.
+- [architecture/chat.md](architecture/chat.md): the Chat page: contact messages to landlords, `contact.yaml`, the context pack, prompts, one Claude session per conversation, the API and the page.
 - [architecture/pipeline.md](architecture/pipeline.md): the update pipeline per site (scan → details → pets → status → analysis → routes → score), its supervisor and records.
 - [principles/personal_data.md](principles/personal_data.md): personal files are gitignored, dummy examples are committed, tests and docs use fictional data.
 - [documentation/api_keys.md](documentation/api_keys.md): how to get and configure the Trafiklab (ResRobot, GTFS), OpenRouteService, Google Maps Platform and Nominatim credentials.
