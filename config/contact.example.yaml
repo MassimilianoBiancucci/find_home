@@ -11,7 +11,8 @@ me:
     I work as a nurse in Stockholm, I am calm and tidy, non-smoker, and I have references from my last landlord.
   facts:                                 # short facts the model may use when relevant
     occupation: nurse
-    household: one adult and two indoor cats
+    household: one adult and two indoor cats   # who will live in the new home
+    current_housing: renting a room           # where you live now (the reason for moving goes with it)
     non_smoker: true
     references: true
 pets:                                    # null = unknown: the message leaves a [placeholder]

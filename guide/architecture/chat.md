@@ -48,7 +48,10 @@ flowchart LR
 usual questions, the default controls (languages, tones, lengths, a model per function), free instructions and one
 note per site (channel, character limit, whether a message is expected). It is validated like every config file
 ([config_and_locations.md](config_and_locations.md#files-and-validation)) and is not part of the config hash, so
-editing it never changes a score.
+editing it never changes a score. The system prompt keeps the tenant's details consistent: their
+situation today apart from the one they are moving into (`household` is who will live in the new home,
+`current_housing` where they live now, in the example), no two contradicting facts, and the facts win over the
+presentation.
 
 Each usual question has a `when`:
 
