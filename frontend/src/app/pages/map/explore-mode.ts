@@ -118,7 +118,7 @@ export class ExploreMode {
   private rows = signal<Listing[]>([]);
   private byId = computed(() => new Map(this.rows().map((r) => [r.short_id, r])));
   /** The homes the shared filters keep: the markers. */
-  private kept = computed(() => applyAll(this.rows(), this.fs.filters(), this.fs.cats()));
+  private kept = computed(() => applyAll(this.rows(), this.fs.filters(), this.fs.cats(), this.fs.excl()));
   protected shown = computed(() => this.kept().filter((r) => !r.rejected_by?.length).length);
   protected hover = signal<{ row: Listing; top: number; left: number } | null>(null);
   private hoverTimer: ReturnType<typeof setTimeout> | null = null;

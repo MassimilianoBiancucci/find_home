@@ -46,7 +46,26 @@ describe('candidate filters', () => {
     expect(ids(applyAll(cats, {}, { pets: ['yes', 'unknown'], contract: ['second_hand'] }))).toBe('S');
     expect(ids(applyAll(cats, {}, { contract: ['unknown'] }))).toBe('B');
     expect(ids(applyAll(cats, { rent_sek: { lo: 8500, hi: null, dropUnknown: false } }, { pets: ['yes', 'no'] }))).toBe('Q');
-    expect(ids(applyAll(cats, {}, { pets: ['no'] }, 'pets'))).toBe('QSB');
+    expect(ids(applyAll(cats, {}, { pets: ['no'] }, {}, 'pets'))).toBe('QSB');
+    // exclusions: leave out the homes with an excluded value (any of their values for a site)
+    expect(ids(applyAll(cats, {}, {}, { site: ['samtrygg'] }))).toBe('QB');
+    expect(ids(applyAll(cats, {}, {}, { site: ['qasa'], pets: ['no'] }))).toBe('S');
+    expect(ids(applyAll(cats, {}, {}, { pets: ['no'] }, 'pets'))).toBe('QSB');
+  });
+
+  it('excludes a value only while nothing of its group is chosen, and choosing one drops the exclusions', () => {
+    const s = new CandidateFiltersStore();
+    s.toggleExcl('site', 'samtrygg');
+    expect(s.excl()).toEqual({ site: ['samtrygg'] });
+    expect(s.active()).toBe(1);
+    s.toggleCat('site', 'qasa');                                        // a chosen value: the exclusions go
+    expect(s.excl()).toEqual({});
+    s.toggleExcl('site', 'homeq');                                      // off while a value is chosen
+    expect(s.excl()).toEqual({});
+    s.toggleCat('site', 'qasa');
+    s.toggleExcl('pets', 'no');
+    s.clearCat('pets');
+    expect(s.excl()).toEqual({});
   });
 
   it('filters and sorts by issues: a home without issues is "none"', () => {

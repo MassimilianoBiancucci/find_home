@@ -761,6 +761,17 @@ pre.fh-pre {
 .fh-chipf-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--c2); box-shadow: 0 0 5px var(--c2); }
 .fh-chipf.sel .fh-chipf-dot { background: #fff; box-shadow: 0 0 6px #fff; }
 .fh-chipf { max-width: 100%; white-space: nowrap; }
+// A chip with its ⊘ on the side: leaves out the homes with that value; off while a value of the group is chosen.
+.fh-chipx { position: relative; display: inline-flex; max-width: 100%; }
+.fh-chipx > .fh-chipf { padding-right: 24px; }                     // room for the ⊘ inside the badge's right end
+.fh-chipx-btn { position: absolute; right: 3px; top: 50%; transform: translateY(-50%);
+  width: 16px; height: 16px; padding: 0; border-radius: 50%; font-size: .66rem; line-height: 1; cursor: pointer;
+  color: var(--fh-bad); background: transparent; border: 1px solid color-mix(in srgb, var(--fh-bad) 45%, transparent);
+  opacity: .55; transition: opacity .15s, background .15s, box-shadow .15s;
+  &:hover:not(:disabled) { opacity: 1; box-shadow: 0 0 6px color-mix(in srgb, var(--fh-bad) 55%, transparent); }
+  &.on { opacity: 1; color: #fff; background: var(--fh-bad); box-shadow: 0 0 8px color-mix(in srgb, var(--fh-bad) 60%, transparent); }
+  &:disabled { opacity: .15; cursor: not-allowed; } }
+.fh-chipf.out { opacity: .55; text-decoration: line-through; border-style: dashed; }
 .fh-chipf-t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .fh-chipf-n { font-weight: 500; opacity: .75; font-variant-numeric: tabular-nums; }
 .fh-chipf.t-yes { --c1: #5cf2a0; --c2: #16c172; --c3: #0b9b5a; --glow: rgba(22, 193, 114, .65); }
@@ -1109,3 +1120,9 @@ a.fh-chipf { text-decoration: none; }
 .fh-cicon { display: inline-flex; align-items: center; border: 1px solid var(--bs-border-color); background: transparent; color: var(--bs-secondary-color);
   border-radius: 6px; padding: 0 7px; line-height: 1.5; font-size: 0.8rem; text-decoration: none; cursor: pointer;
   &:hover:not(:disabled) { color: var(--bs-emphasis-color); border-color: var(--fh-violet); } &:disabled { opacity: 0.4; cursor: default; } }
+
+// a long table whose header row stays in view: the wrapper scrolls both ways (it must, for the wide columns), so
+// it gets the viewport's height and the header sticks to its top
+.fh-sticky-head { max-height: calc(100dvh - 120px); overflow: auto; }
+.fh-sticky-head > table > thead th { position: sticky; top: 0; z-index: 2; background: var(--bs-body-bg);
+  box-shadow: inset 0 -1px 0 var(--bs-border-color); }
