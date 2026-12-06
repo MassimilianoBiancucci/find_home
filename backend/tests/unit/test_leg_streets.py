@@ -1,7 +1,7 @@
 """A bus leg whose saved track cannot be followed goes along the streets from stop to stop."""
 from __future__ import annotations
 
-import findhome.zone.house as house
+from findhome.zone import house
 from findhome.domain.probe import _streets_through
 
 STOPS = [(18.00, 59.30), (18.01, 59.30), (18.02, 59.30), (18.03, 59.30)]
