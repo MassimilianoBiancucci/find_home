@@ -24,4 +24,20 @@ describe('fh-listing-card', () => {
     f.detectChanges();
     expect(el.querySelector('.fh-lc-table')).toBeNull();
   });
+
+  it('shows your queue place when the update read it, and no queue chip otherwise', () => {
+    TestBed.configureTestingModule({ imports: [ListingCard], providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const f = TestBed.createComponent(ListingCard);
+    f.componentRef.setInput('listing', home);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('.fh-lc-queue')).toBeNull();
+    const queue = { site: 'bostadsformedlingen', place: 5, of: 6, registered: false, can_apply: true, reason: 'open',
+      checked_at: '2026-12-05T18:00:00Z' };
+    f.componentRef.setInput('listing', { ...home, attributes: { queue } });
+    f.detectChanges();
+    const chip = el.querySelector('.fh-lc-queue') as HTMLElement;
+    expect(chip.textContent?.trim()).toBe('queue 5/6 · can apply');
+    expect(chip.title).toContain('Place 5/6');
+  });
 });
