@@ -4,6 +4,7 @@ import { HttpClient } from '@angular/common/http';
 import { Listing } from '../models';
 import { valueOf } from '../value-scale';
 import { queueOf } from '../queue';
+import { feedbackRank } from '../components/feedback-tip';
 
 // ── The Candidates columns: which are shown and in what order (autosaved), named views, the default ──────────────
 
@@ -34,12 +35,16 @@ export const COLUMNS: ColumnDef[] = [
     tip: 'The home\'s transport score, 0-100, from its exact address: walks to rail and bus, lines and departures nearby. Click to sort.' },
   { key: 'services', label: 'Services', group: 'main', cls: 'text-center', first: -1, sort: (l) => l.house_services ?? null,
     tip: 'The home\'s services score, 0-100, from its exact address: walks to groceries, pharmacy, gym, park, vet and how many are near. Click to sort.' },
-  { key: 'status', label: 'Status', group: 'main', sort: (l) => l.status, first: 1 },
+  { key: 'status', label: 'Status', group: 'main', sort: (l) => l.status, first: 1,
+    tip: 'Your workflow status. Right-click a badge to change it from a menu of the statuses. Click to sort.' },
   { key: 'area', label: 'Area / address', group: 'main', sort: (l) => (l.area ?? l.address_raw ?? '').toLowerCase() || null, first: 1 },
   { key: 'move_in', label: 'Move in', group: 'main', first: 1, sort: (l) => l.available_from ?? null,
     tip: 'The move-in date the ad gives, against your window in config/profile.yaml (move_in_from → move_in_to): green inside, amber before, red after (rejected). Click to sort.' },
   { key: 'issues', label: 'Issues', group: 'main', cls: 'text-center', first: 1, sort: (l) => l.issue_codes?.length ?? 0,
     tip: 'What the listing is missing (move-in, photos, floor plan, street number …): hover the badge for each issue and whether the ad lacks it or the extraction should be checked. Click to sort.' },
+  { key: 'feedback', label: 'Feedback', group: 'main', cls: 'text-center', first: -1,
+    sort: (l) => feedbackRank(l.feedback_last, l.feedback_guess),
+    tip: 'Your feedback (solid badge), or the guess of it from the homes you judged (dashed and empty): hover for the tags, your note, or how sure the guess is and the homes most alike. Click to sort (liked first).' },
   { key: 'rooms', label: 'Rooms', group: 'main', sort: (l) => l.rooms_rok ?? null, first: -1 },
   { key: 'size', label: 'm²', group: 'main', sort: (l) => l.size_m2 ?? null, first: -1 },
   { key: 'rent', label: 'Rent', group: 'main', sort: (l) => l.rent_sek ?? null, first: 1 },

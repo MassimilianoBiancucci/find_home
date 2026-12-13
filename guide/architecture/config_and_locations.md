@@ -19,7 +19,7 @@ checklist: [personal_data.md](../principles/personal_data.md); setup: [`config/R
 | `locations.yaml` (personal; [example](../../config/locations.example.yaml)) | categories and points with trips and time windows |
 | [`time_model.yaml`](../../config/time_model.yaml) | day types, default sampling grid, reliability statistics |
 | [`poi.yaml`](../../config/poi.yaml) | nearby-service categories (OSM tags, radius, walking threshold, map icon and colour) |
-| [`tags.yaml`](../../config/tags.yaml) | lifecycle statuses (per kind) and feedback reason tags. You set a home's status by hand; `new` stays until you change it (and glows on the map); `on_hold` is a home you want but cannot apply for yet; `assigned_elsewhere` one you applied for that went to someone else, kept apart from your own `rejected` (which feeds the agent's dislikes) (with `archived`, out of the running: no exact routes, jobs or pet questions, [`STOPPED_STATUSES`](../../backend/src/findhome/domain/lifecycle.py#L6)). A feedback tag counts in the history digest by its own list (positive = liked, negative = disliked), whatever the feedback's polarity. `auto_tags` lists rules that let the listing's facts decide a tag: a listing field (`has_balcony`, `pet_status`, `furnished`, `max_duration_months` …, or `building_age`: pre_war, post_war, modern or new_build from the build year, [`building_age()`](../../backend/src/findhome/domain/building.py#L16), which decides the `new_build` and `old_building` tags) or a score group, with one test (`equals`, `one_of`, `below`, `at_least`). When the fact is known the rule decides: it ticks the tag on the Feedback card when it holds, and rules it out of the feedback guess when it does not; an unknown fact (empty, or a pet status of unknown, ask or conflict) leaves the tag to the guess. Several rules on one tag must all hold; `tick: false` only rules a tag out (no pets: never cat friendly). The loader checks that the tag exists and the field is allowed ([`decided()`](../../backend/src/findhome/domain/feedback_guess.py#L138), [`auto_tags()`](../../backend/src/findhome/domain/feedback_guess.py#L155)). Every change is a listing event with its time, the base for application statistics. The UI shows them with spaces (`TagsStore.statusLabel()`) |
+| [`tags.yaml`](../../config/tags.yaml) | lifecycle statuses (per kind) and feedback reason tags. You set a home's status by hand; `new` stays until you change it (and glows on the map); `on_hold` is a home you want but cannot apply for yet; `assigned_elsewhere` one you applied for that went to someone else, kept apart from your own `rejected` (which feeds the agent's dislikes) (with `archived`, out of the running: no exact routes, jobs or pet questions, [`STOPPED_STATUSES`](../../backend/src/findhome/domain/lifecycle.py#L6)). A feedback tag counts in the history digest by its own list (positive = liked, negative = disliked), whatever the feedback's polarity. `auto_tags` lists rules that let the listing's facts decide a tag: a listing field (`has_balcony`, `pet_status`, `furnished`, `max_duration_months` …, or `building_age`: pre_war, post_war, modern or new_build from the build year, [`building_age()`](../../backend/src/findhome/domain/building.py#L16), which decides the `new_build` and `old_building` tags; `floor` decides `ground_floor`, floor 0 or below) or a score group, with one test (`equals`, `one_of`, `below`, `at_least`). When the fact is known the rule decides: it ticks the tag on the Feedback card when it holds, and rules it out of the feedback guess when it does not; an unknown fact (empty, or a pet status of unknown, ask or conflict) leaves the tag to the guess. Several rules on one tag must all hold; `tick: false` only rules a tag out (no pets: never cat friendly). The loader checks that the tag exists and the field is allowed ([`decided()`](../../backend/src/findhome/domain/feedback_guess.py#L143), [`auto_tags()`](../../backend/src/findhome/domain/feedback_guess.py#L160)). Every change is a listing event with its time, the base for application statistics. The UI shows them with spaces (`TagsStore.statusLabel()`) |
 | [`providers.yaml`](../../config/providers.yaml) | routing, geocoding, POI providers, mode priority, budget, cache, prefilter, map style |
 | [`agent.yaml`](../../config/agent.yaml) | agent profiles the app starts (browser scan, onboarding, pet job, scan, evaluate): command, prompt, parameters, allowed tools, launchers ([agent_contract.md](agent_contract.md#runs)); `pipeline.defaults`, the update steps' defaults (`routes.min_score`, [jobs.md](jobs.md#exact-routes-for-the-best-homes)) |
 | `contact.yaml` (personal; [example](../../config/contact.example.yaml)) | your details for the [Chat](chat.md) page's messages to landlords: presentation, pets, usual questions (`when`: always, not stated in the ad, pets not confirmed), default language, tone, length and model per function, free instructions, one note per site (channel, character limit). Edited on Settings, or section by section on the Chat page (Save to contact.yaml writes it here for every listing, through `PATCH`-style ops of the config writer); not part of the config hash. Cross-file checks: `sites` keys are registered sites, `defaults` name a listed language, tone and length, question ids are unique ([`_contact_checks()`](../../backend/src/findhome/config/loader.py#L198)) |
@@ -164,7 +164,7 @@ bus and ferry; `classify` holds the line-number rules. A station serves the line
 `transit_colours.yaml` per line, then OSM `colour`, then the mode default. Nothing here changes scores.
 
 **Itinerary legs on the track.** ResRobot gives a ride as its stops (`passlist=1`), which drawn as straight lines
-cut across blocks and water. [`dress_legs()`](../../backend/src/findhome/domain/probe.py#L236) maps each leg to the
+cut across blocks and water. [`dress_legs()`](../../backend/src/findhome/domain/probe.py#L262) maps each leg to the
 saved line ([`TransitIndex.key_for()`](../../backend/src/findhome/geo/store.py#L176): the leg's ref, else without a
 trailing letter) and [`leg_path()`](../../backend/src/findhome/geo/store.py#L185) draws it along that line:
 - the line's way pieces are one graph (`_line_graph()`); pieces whose ends are within `GAP_M` (40 m) are joined;
@@ -176,9 +176,9 @@ trailing letter) and [`leg_path()`](../../backend/src/findhome/geo/store.py#L185
 
 A bus leg the saved line cannot carry (its OSM track has gaps there: lines 501 and 509 around Solna, about one bus
 leg in five) goes along the streets from stop to stop instead
-([`_streets_through()`](../../backend/src/findhome/domain/probe.py#L218), `on_street`; a gap with no street stays
+([`_streets_through()`](../../backend/src/findhome/domain/probe.py#L233), `on_street`; a gap with no street stays
 straight, and with fewer than half the gaps on the streets the leg keeps its stops). It is approximate: the walking
-network, not the bus's own roads. The leg's card on the house map says how each leg was drawn.
+network, not the bus's own roads. An unfolded route in the Routes card says how each ride was drawn.
 
 Walk legs (two points from ResRobot) follow the street network where it is mapped
 ([`street_path()`](../../backend/src/findhome/zone/house.py#L135), up to `STREET_MAX_M`). The drawn geometry is
@@ -560,7 +560,7 @@ flowchart TD
 | cache version: zone inputs, poi.yaml, centroids, coordinates | [`version()`](../../backend/src/findhome/zone/house.py#L185) |
 
 `GET /api/listings/{id}/location` ([`location()`](../../backend/src/findhome/api/routers/house.py#L111)) serves the cached payload
-([`house_payload()`](../../backend/src/findhome/api/routers/house.py#L47); computed in a few seconds when missing) and adds what depends on stored rows:
+([`house_payload()`](../../backend/src/findhome/api/routers/house.py#L48); computed in a few seconds when missing) and adds what depends on stored rows:
 - **station estimate** per point ([`estimates()`](../../backend/src/findhome/zone/house.py#L278)): for each trip window, the cheapest
   `walk(home → station) + centroid_commute(station → point)`; then the window-weighted mean. Without station rows,
   the zone's `zone_commute` value is used; without that, "not computed";
@@ -571,9 +571,17 @@ flowchart TD
 `POST /api/listings/{id}/transit` ([`transit()`](../../backend/src/findhome/api/routers/house.py#L181)) is the only call that uses ResRobot. It is triggered
 by the two buttons of the Routes card (one per tab): `which=points` for your points
 ([`point_destinations()`](../../backend/src/findhome/domain/probe.py#L134)), `which=services` for the nearest target of each service set, reached on a
-weekday at `house.services_depart` (`all`, the default, does both). Itineraries go through [`trips_to()`](../../backend/src/findhome/domain/probe.py#L162) and are cached in `routing_cache` per ~100 m
-cell, like the house page's. With `dry=true` it returns only the number of calls not yet cached
-([`uncached_trips()`](../../backend/src/findhome/domain/probe.py#L156)). `findhome listings location --all` warms the cache for every listing.
+weekday at `house.services_depart` (`all`, the default, does both). Itineraries go through [`trips_to()`](../../backend/src/findhome/domain/probe.py#L174) and are cached in `routing_cache` per ~100 m
+cell, like the house page's. ResRobot answers several departures around the slot's time:
+[`parse_itinerary()`](../../backend/src/findhome/providers/resrobot.py#L225) keeps the one the slot asks for (arrive by:
+the last arriving in time; depart at: the first leaving after) and, with more than one, every departure in time
+order as `options`, `chosen` naming that one; [`dress_itinerary()`](../../backend/src/findhome/domain/probe.py#L251)
+draws them all, and `departures` counts them. The Routes card steps through them; the scores use the chosen one. With `dry=true` it returns only the counts:
+`calls`, not yet cached ([`uncached_trips()`](../../backend/src/findhome/domain/probe.py#L156)), and `single`, cached
+before the departures were kept, with their own only
+([`single_departure()`](../../backend/src/findhome/domain/probe.py#L162)). With `refresh=true` (the Routes card's
+buttons) those single-departure routes are asked again ([`trips_to()`](../../backend/src/findhome/domain/probe.py#L174)
+`refresh_single`), one call each, and count in `calls`; without it they are served as cached. `findhome listings location --all` warms the cache for every listing.
 
 ### Listing statistics per zone
 
@@ -621,7 +629,7 @@ comes from filtering on posting dates.
   that has minutes: a cached house itinerary (`routing_cache` `resrobot-trip|…`, the routes to your points), then the
   Connectivity estimates (walk to a station + `centroid_commute`, else the zone's
   `zone_commute` row). The last two mark the score **estimated**: `breakdown.transport.estimated`, and an orange dot
-  next to the value in the UI. [`house_scores_for()`](../../backend/src/findhome/api/routers/house.py#L91) computes
+  next to the value in the UI. [`house_scores_for()`](../../backend/src/findhome/api/routers/house.py#L92) computes
   them from caches only and stores them in `listing_location.payload.scores`, on `GET .../location`, after
   `POST .../transit` and on every `scores recompute`. `house.reach` is in `NOT_HASHED`
   ([`zone/analysis.py`](../../backend/src/findhome/zone/analysis.py)): editing it needs a recompute, not a new analysis.
@@ -669,7 +677,7 @@ flowchart LR
 | Moment | Code |
 |---|---|
 | Scripted scan (it reads the pages itself) | [`scan_site()`](../../backend/src/findhome/scanning/runner.py#L196) |
-| A details page post, the agent's quoted values | [`raw_detail()`](../../backend/src/findhome/jobs/details.py#L188), [`submit_details()`](../../backend/src/findhome/jobs/details.py#L259) |
+| A details page post, the agent's quoted values | [`raw_detail()`](../../backend/src/findhome/jobs/details.py#L190), [`submit_details()`](../../backend/src/findhome/jobs/details.py#L266) |
 | Exact routes to your points: the button, the step for homes ≥ the threshold | [`transit()`](../../backend/src/findhome/api/routers/house.py#L181), [`compute_routes()`](../../backend/src/findhome/routes_exact.py#L57) |
 | Recompute | [`recompute()`](../../backend/src/findhome/api/routers/scoring.py#L77), [`_recompute_all()`](../../backend/src/findhome/api/routers/scoring.py#L115) |
 

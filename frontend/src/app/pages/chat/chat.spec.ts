@@ -88,7 +88,7 @@ describe('Chat components', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   it('shows [placeholders] as pills', () => {
-    TestBed.configureTestingModule({ imports: [ChatMessage], providers: [provideRouter([]), { provide: ApiService, useValue: {} }] });
+    TestBed.configureTestingModule({ imports: [ChatMessage], providers: [provideRouter([]), { provide: ApiService, useValue: { sites: () => of({ items: [] }) } }] });
     const f = TestBed.createComponent(ChatMessage);
     const v = { id: 'v', turn_id: 't', version: 1, language: 'sv', body: 'Min katt är [age] år.', translation: null, translation_language: null,
       placeholders: ['[age]'], asked: [], note: null, created_at: '' } as MessageVersion;
@@ -96,6 +96,24 @@ describe('Chat components', () => {
     f.detectChanges();
     const pills = [...f.nativeElement.querySelectorAll('.fh-cph')].map((e) => (e as HTMLElement).textContent?.trim());
     expect(pills).toContain('[age]');
+  });
+
+  it('opens each ad of the listing on its site, open ones first', () => {
+    TestBed.configureTestingModule({ imports: [ChatMessage], providers: [provideRouter([]),
+      { provide: ApiService, useValue: { sites: () => of({ items: [{ slug: 'qasa', name: 'Qasa' }, { slug: 'blocket', name: 'Blocket' }] }) } }] });
+    const store = TestBed.inject(ChatStore);
+    store.resources.set({ ...resources, pack: { ...resources.pack, ad_status: [
+      { site: 'blocket', status: 'gone', checked: '2026-12-01', url: 'https://www.blocket.se/annons/1' },
+      { site: 'qasa', status: 'open', checked: '2026-12-13', url: 'https://qasa.com/se/sv/home/1' },
+      { site: 'samtrygg', status: null, checked: null, url: null }] } });
+    const f = TestBed.createComponent(ChatMessage);
+    f.componentRef.setInput('versions', [{ id: 'v', turn_id: 't', version: 1, language: 'sv', body: 'Hej!', translation: null,
+      translation_language: null, placeholders: [], asked: [], note: null, created_at: '' } as MessageVersion]);
+    f.detectChanges();
+    const links = [...f.nativeElement.querySelectorAll('a.fh-copen')] as HTMLAnchorElement[];
+    expect(links.map((a) => a.textContent?.trim())).toEqual(['Open on Qasa ↗', 'Open on Blocket ↗']);
+    expect(links[0].href).toBe('https://qasa.com/se/sv/home/1');
+    expect(links[0].target).toBe('_blank');
   });
 
   it('saves an edited section into contact.yaml, for every listing', () => {
@@ -131,7 +149,7 @@ describe('Chat help', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   it('has an entry for every ⓘ the chat panels render, and for its bubbles and panel', () => {
-    TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: ApiService, useValue: {} }] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: ApiService, useValue: { sites: () => of({ items: [] }) } }] });
     const store = TestBed.inject(ChatStore);
     store.resources.set(resources);
     store.shortId.set('L-TEST');

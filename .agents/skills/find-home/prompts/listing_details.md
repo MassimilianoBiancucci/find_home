@@ -35,7 +35,7 @@ tools (write only under `runs/details/`). Never try to get around a refusal, a C
         Write tool as `runs/details/<short_id>.json`, exactly as returned: keep every `[BLOCKED: …]` entry (the app
         then keeps the photos it already has instead of a shortened list). Then run
         `scripts/findhome jobs post-detail <job_run> --site <site> --url "<url>" --doc-file runs/details/<short_id>.json`.
-   d. If `missing` lists `available_from`, `has_balcony`, `furnished` or `floorplan_urls`, or the page shows contract
+   d. If `missing` lists `available_from`, `has_balcony`, `furnished`, `floorplan_urls` or `build_year`, or the page shows contract
       terms the script cannot read: read the page text (`get_page_text`; `find` for "tillträde", "inflytt", "uppsägning", "deposition",
       "hyresgäster", "balkong", "uteplats", "möblerad" when the text is long). Record only values the page states in words, each with its exact quote (one or two sentences):
       - `available_from` / `contract_start` / `contract_end`: a date YYYY-MM-DD the text gives ("Tillträde 1 mars
@@ -46,6 +46,9 @@ tools (write only under `runs/details/`). Never try to get around a refusal, a C
       - `furnished`: `true` for "möblerad", `false` for "omöblerad"; "delvis möblerad" or "enligt överenskommelse" is
         neither: skip it.
       - `deposit_sek`, `max_tenants`, `other_costs`, `has_sovalkov`, `floor` when stated in words.
+      - `build_year`: the year the building was built, a number, only when the page says so ("Byggår 1954",
+        "Fastigheten är byggd år 1954", "built in 1962"; `find` "byggår", "byggd"). A renovation year
+        ("stambyte 2008", "renoverad 2015") or a decade ("60-talet") is not one: skip it.
       - `pet`: `yes` / `no` / `ask` only when the text says so explicitly (the same rules as the pet check).
       - `floorplan_urls`: a list of the URLs of the page's floor plan images or files, only when a link's text or an
         image's caption or `alt` names it ("planritning", "plan ritning", "planlösning", "floor plan"; `find`

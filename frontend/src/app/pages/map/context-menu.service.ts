@@ -1,13 +1,22 @@
 import { DestroyRef, Injectable, computed, signal } from '@angular/core';
 import { ZoneRef } from '../../models';
 
-/** Where the map was right-clicked: coordinates, screen position inside the map, and the zone under it (when known). */
-export interface MenuContext { lat: number; lon: number; x: number; y: number; zone: ZoneRef | null; }
+/** Where the map was right-clicked: coordinates, screen position inside the map, the zone under it (when known), and
+ *  the home or the service whose marker was under the mouse (if any). */
+export interface MenuContext {
+  lat: number; lon: number; x: number; y: number; zone: ZoneRef | null;
+  listing?: { short_id: string; area?: string | null } | null;
+  /** The service (a place on the map: grocery, gym, …) under the mouse, with its own position. */
+  place?: MenuPlace | null;
+}
+export interface MenuPlace { name: string | null; kind: string | null; lat: number; lon: number; }
 export interface MenuEntry {
   id: string;
   label: (ctx: MenuContext) => string;
   run: (ctx: MenuContext) => void;
   enabled?: (ctx: MenuContext) => boolean;
+  /** Shown only when this holds (default: always), e.g. only over a home. */
+  visible?: (ctx: MenuContext) => boolean;
   order?: number;            // lower first; shell entries use 10, 20, ...
 }
 

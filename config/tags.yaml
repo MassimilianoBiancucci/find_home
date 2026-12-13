@@ -37,6 +37,7 @@ tags:
     suspicious: {label: Suspicious / scam risk}
     bad_area: {label: Area not for me}
     old_building: {label: Old building}           # pre-war or post-war (built before 1976)
+    ground_floor: {label: Ground floor}           # floor 0 or below (bottenvåning, souterrain)
 # Tags the listing's facts decide. When the fact a rule reads is known, the rule decides its tag: the Feedback card
 # ticks it when the rule holds (marked A; untick any before Save), and when it does not, the tag is ruled out and the
 # guess never offers it (a furnished home is never guessed "unfurnished"). An unknown fact (empty, or a pet status of
@@ -57,5 +58,6 @@ auto_tags:
   - {tag: short_contract, field: max_duration_months, below: 12}
   - {tag: new_build, field: building_age, equals: new_build}
   - {tag: old_building, field: building_age, one_of: [pre_war, post_war]}
+  - {tag: ground_floor, field: floor, below: 1}                           # floor 0 is the ground floor
   # - {tag: good_commute, score: transport, at_least: 0.8}
   # - {tag: bad_commute, score: transport, below: 0.4}

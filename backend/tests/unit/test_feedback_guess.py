@@ -99,3 +99,13 @@ def test_the_guess_never_offers_a_tag_the_homes_facts_decide():
     assert tags == ["too_small"]                                                  # furnished, pets allowed: ruled out
     no_pets = {**target, "pet_status": "no"}
     assert "no_pets" not in [t["key"] for t in guess(no_pets, examples, decided(RULES, no_pets, None))["tags"]]
+
+
+def test_all_tags_gives_the_chance_of_every_open_tag_for_ordering_the_chips():
+    target = {"id": 99, "rent_sek": 14200, "size_m2": 31, "rooms_rok": 2, "lat": 59.50, "lon": 18.06,
+              "breakdown": {"transport": {"score": 0.22}}}
+    assert "tag_p" not in guess(target, EXAMPLES)                                    # the lists stay light
+    p = guess(target, EXAMPLES, all_tags=True)["tag_p"]
+    assert set(p) == {"too_small", "bad_commute", "bright"}
+    assert p["too_small"] > p["bad_commute"] > p["bright"] > 0                       # beyond the top 4 and the threshold
+    assert "too_small" not in guess(target, EXAMPLES, {"too_small": False}, all_tags=True)["tag_p"]

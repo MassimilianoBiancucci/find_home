@@ -8,7 +8,7 @@ from findhome.jobs.service import JobError
 
 ROW = {"available_from": "2027-01-01", "photo_urls": ["https://img.invalid/a.jpg"],
        "floorplan_urls": ["https://img.invalid/p.png"], "description_excerpt": "Påhittad.", "has_balcony": True,
-       "furnished": False, "attributes": {"address_parts": {"street": "Exempelgatan", "number": "12"}}}
+       "furnished": False, "build_year": 1954, "attributes": {"address_parts": {"street": "Exempelgatan", "number": "12"}}}
 
 
 def test_a_complete_row_misses_nothing():
@@ -62,3 +62,12 @@ async def test_a_submitted_floor_plan_is_stored_with_its_kind(monkeypatch):
     assert seen["attrs"]["details_evidence"] == {"floorplan_urls": "Visa planritning"}
     with pytest.raises(JobError, match="quote"):
         await details.submit_details(None, "run", "l-test", {"floorplan_urls": urls}, {})
+
+
+def test_a_missing_build_year_is_looked_for_and_recorded_only_as_a_year():
+    assert details.missing_in({**ROW, "build_year": None}) == ["build_year"]
+    assert details.AGENT_FIELDS["build_year"] == "year"
+    assert details._coerce("build_year", "year", "1954") == 1954
+    for bad in (1700, 9999):
+        with pytest.raises(JobError):
+            details._coerce("build_year", "year", bad)

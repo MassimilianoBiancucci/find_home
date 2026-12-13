@@ -16,7 +16,7 @@ const home = (id: string, x: Partial<Listing>) => ({ short_id: id, pet_status: '
 
 describe('candidate columns', () => {
   it('starts on today\'s layout, and every column has a unique key and a sort', () => {
-    expect(DEFAULT_COLUMNS).toEqual(['score', 'transport', 'services', 'status', 'area', 'move_in', 'issues', 'rooms', 'size', 'rent', 'per_m2', 'pets', 'contract']);
+    expect(DEFAULT_COLUMNS).toEqual(['score', 'transport', 'services', 'status', 'area', 'move_in', 'issues', 'feedback', 'rooms', 'size', 'rent', 'per_m2', 'pets', 'contract']);
     expect(new Set(COLUMNS.map((c) => c.key)).size).toBe(COLUMNS.length);
     expect(store().s.visible()).toEqual(DEFAULT_COLUMNS);
   });

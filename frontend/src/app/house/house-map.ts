@@ -3,6 +3,9 @@ import { Component, DestroyRef, ElementRef, afterNextRender, computed, effect, i
 import { Router } from '@angular/router';
 import type { GeoJSONSource, Map as MlMap, Popup, StyleSpecification } from 'maplibre-gl';
 import { InfoButton } from '../components/info';
+import { openInGoogleMaps } from '../components/google-maps';
+import { ContextMenuService } from '../pages/map/context-menu.service';
+import { MapContextMenu } from '../pages/map/map-context-menu';
 import { blipExpr, blipId, installBlip, installObject, installPin } from '../components/map-icons';
 import { toneColor, walkTone } from '../format';
 import { HouseLocation, TransitMeta } from '../models';
@@ -14,7 +17,7 @@ import { setColour } from '../set-colours';
 import { TARGET_ICONS, targetIconId } from '../pages/map/zone.service';
 import { routeHighlightLayers, setRouteHighlight, transitFeatures } from '../pages/map/house-layer.service';
 import { HouseTravelStore } from './house-travel.store';
-import { routePopup, walkPopup } from './route-popup';
+import { walkPopup } from './route-popup';
 
 const ACCENT = '#b45cf0';
 const BLANK: StyleSpecification = { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#2a2a30' } }] };
@@ -53,7 +56,7 @@ export function houseMapFeatures(loc: HouseLocation): { pois: FC; walks: FC; lab
  */
 @Component({
   selector: 'fh-house-map',
-  imports: [InfoButton],
+  imports: [InfoButton, MapContextMenu],
   template: `
   <section class="fh-hcard">
     <header><h2>On the map</h2>
@@ -62,6 +65,7 @@ export function houseMapFeatures(loc: HouseLocation): { pois: FC; walks: FC; lab
     <div class="fh-hmap-wrap">
       <div #mapEl class="fh-hmap"></div>
       @if (error()) { <div class="fh-hmap-note">{{ error() }}</div> }
+      <fh-map-context-menu />
     </div>
     @if (loc(); as l) {
       <div class="fh-hmap-legend">
@@ -137,7 +141,7 @@ export class HouseMap {
   private region = signal<{ outline: any; mask: any } | null>(null);
   private zoneLines = signal<any | null>(null);
   /** The computed itineraries of this home (Compute transit routes), drawn on the map. */
-  protected routes = computed(() => this.travel.results()[this.shortId()] ?? null);
+  protected routes = computed(() => this.travel.shown(this.shortId()));
   private settings: { style_url: string; style_url_dark?: string } | null = null;
   private dark = false;
   protected error = signal('');
@@ -160,9 +164,15 @@ export class HouseMap {
     });
   });
 
+  private menu = inject(ContextMenuService);
+
   constructor() {
     const destroy = inject(DestroyRef);
     afterNextRender(() => void this.init(destroy));
+    // a right-click on a service: open it in Google Maps (a new tab)
+    this.menu.register(destroy, [{ id: 'hm-gmaps', visible: (c) => !!c.place, label: () => 'Open in Google Maps ↗',
+      run: (c) => openInGoogleMaps(c.place!.lat, c.place!.lon, c.place!.name) }]);
+    destroy.onDestroy(() => this.menu.close());
     // theme switch: the dark or light style, then the layers again (style.load → draw)
     effect(() => {
       const dark = this.theme.theme() === 'dark';
@@ -263,6 +273,18 @@ export class HouseMap {
         };
         const hide = () => { map.getCanvas().style.cursor = ''; this.popup?.remove(); this.popup = null; };
         for (const id of ['hm-poi', 'hm-points']) { map.on('mousemove', id, show); map.on('mouseleave', id, hide); }
+        // a right-click on a service: the menu (Open in Google Maps), kept inside the map's box
+        map.on('contextmenu', 'hm-poi', (e: any) => {
+          e.preventDefault();
+          const f = e.features?.[0], p = f?.properties ?? {};
+          const [lon, lat] = f?.geometry?.coordinates ?? [e.lngLat.lng, e.lngLat.lat];
+          hide();
+          const box = map.getCanvas();
+          this.menu.open({ lat: e.lngLat.lat, lon: e.lngLat.lng, zone: null,
+            x: Math.min(e.point.x, box.clientWidth - 230), y: Math.min(e.point.y, box.clientHeight - 90),
+            place: { name: p['name'] || null, kind: p['label'] || null, lat, lon } });
+        });
+        map.on('movestart', () => this.menu.close());
         // a walk to a service under the mouse: on top, animated, and its card; a click frames it
         const showWalk = (e: any) => {
           const p = e.features?.[0]?.properties;
@@ -277,7 +299,7 @@ export class HouseMap {
           map.on('mouseleave', id, hideWalk);
           map.on('click', id, (e: any) => { const s = e.features?.[0]?.properties?.['set']; if (s) this.travel.focusWalk(s); });
         }
-        // a route leg under the mouse: its trip on top, the leg itself edged in white, and a card saying what it is
+        // a route leg under the mouse: its trip on top and the leg itself edged in white (what it is: the Routes card)
         const showLeg = (e: any) => {
           const p = e.features?.[0]?.properties;
           if (!p) return;
@@ -285,13 +307,12 @@ export class HouseMap {
           if (p['trip'] !== this.travel.hover()) this.travel.hover.set(p['trip']);
           const cur = this.travel.hoverLeg();
           if (!cur || cur.trip !== p['trip'] || cur.leg !== p['leg']) this.travel.hoverLeg.set({ trip: p['trip'], leg: p['leg'] });
-          this.showCard(routePopup(p), e.point);
         };
         const hideLeg = () => { hide(); this.travel.hover.set(null); this.travel.hoverLeg.set(null); };
         for (const id of ['hm-transit', 'hm-route-hi', 'hm-leg']) {
           map.on('mousemove', id, showLeg);
           map.on('mouseleave', id, hideLeg);
-          // a click frames the whole trip
+          // a click frames the whole trip and unfolds its row in the Routes card
           map.on('click', id, (e: any) => {
             const p = e.features?.[0]?.properties;
             if (p?.['trip']) this.travel.focusOn(p['trip'], undefined, p['leg']);
@@ -406,7 +427,7 @@ export class HouseMap {
   }
 
   private card: HTMLDivElement | null = null;
-  /** The hovered leg's card, in the map corner away from the mouse, so it never covers the route it describes. */
+  /** The hovered walk's card, in the map corner away from the mouse, so it never covers the walk it describes. */
   private showCard(content: HTMLElement, at?: { x: number; y: number }): void {
     const box = this.el().nativeElement;
     if (!this.card) { this.card = document.createElement('div'); this.card.className = 'fh-route-card'; box.appendChild(this.card); }
@@ -417,18 +438,11 @@ export class HouseMap {
     this.card.classList.add('on');
   }
   private hideCard(): void { this.card?.classList.remove('on'); }
-  /** The card of the pinned leg or walk (a trip pinned without a leg: its first vehicle leg), or none. */
+  /** The card of the pinned walk, or none. A pinned route has no card on the map: its row in the Routes card unfolds. */
   private pinnedCard(pin: { trip?: string; leg?: number; walk?: string } | null): void {
-    let props: Record<string, any> | undefined, walk = false;
-    if (pin?.walk) {
-      const l = this.loc();
-      props = l ? houseMapFeatures(l).walks.features.find((f) => f.properties.set === pin.walk)?.properties : undefined;
-      walk = true;
-    } else if (pin?.trip) {
-      const legs = transitFeatures(this.routes(), this.travel.draw()).features.filter((f) => f.properties['trip'] === pin.trip);
-      props = (legs.find((f) => f.properties['leg'] === pin.leg) ?? legs.find((f) => !f.properties['walk']) ?? legs[0])?.properties;
-    }
-    if (props) this.showCard(walk ? walkPopup(props) : routePopup(props)); else this.hideCard();
+    const l = this.loc();
+    const props = pin?.walk && l ? houseMapFeatures(l).walks.features.find((f) => f.properties.set === pin.walk)?.properties : undefined;
+    if (props) this.showCard(walkPopup(props)); else this.hideCard();
   }
 
   private ants = 0;

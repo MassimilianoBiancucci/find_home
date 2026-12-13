@@ -40,7 +40,7 @@ export const HELP: Record<string, HelpEntry> = {
   // ── Left-box bubbles ──────────────────────────────────────────────────────────────────
   'bubble.nav': { title: 'Pages', short: 'The app\'s pages and the light / dark switch.' },
   'bubble.candidate-filters': {
-    title: 'Filters', short: 'One two-ended slider per value: the list keeps the homes inside every range. Hover a slider to see how the homes spread over its values; the bright part of each bar is inside the range, given the other filters. Homes without a value stay unless you untick "without a value". Filters and sort stay while you open homes and come back.',
+    title: 'Filters', short: 'One two-ended slider per value: the list keeps the homes inside every range. Hover a slider to see how the homes spread over its values; the bright part of each bar is inside the range, given the other filters. Homes without a value stay unless you untick "without a value". Filters, left-out chips (⊘) and sort are kept in this browser, also after a reload; ✕ Clear at the top clears the filters.',
     engineer: ['pages/candidate-filters.ts: FILTER_FIELDS, applyFilters(), histogram() (the bars of a field apply every other range), sortRows(); CandidateFiltersStore holds filters, sort and hide rejected.'],
   },
   'bubble.candidate-columns': {
@@ -241,7 +241,7 @@ export const HELP: Record<string, HelpEntry> = {
     config: ['config/locations.yaml (points, trips, windows)', 'config/zone.yaml → centroids'],
   },
   'house.transit': {
-    title: 'Transit routes', short: 'Two buttons ask ResRobot (Trafiklab) for public-transport itineraries from this home: one to your points, one to the nearest grocery, pharmacy, gym, park and vet. Each uses API calls, counted before you click; results are cached (about 100 m around the home) and reused. ResRobot gives each ride as its stops: the map draws it along the saved line through those stops, and the walks along the streets. The services\' routes are drawn only with the switch on (it turns on when you compute them); a service too near for transit shows its walk. Hover a route, here or on the map, to bring it to the front.',
+    title: 'Transit routes', short: 'Two buttons ask ResRobot (Trafiklab) for public-transport itineraries from this home: one to your points, one to the nearest grocery, pharmacy, gym, park and vet. Each uses API calls, counted before you click; results are cached (about 100 m around the home) and reused. ResRobot gives each ride as its stops: the map draws it along the saved line through those stops, and the walks along the streets. The services\' routes are drawn only with the switch on (it turns on when you compute them); a service too near for transit shows its walk. Hover a route, here or on the map, to bring it to the front. Click a route\'s row (or the route on the map) to unfold it: each ride with its stops, times and direction, and the other departures around the same time, which you can step through; the map draws the one you pick, and the one marked scored is the one the scores use.',
     config: ['config/providers.yaml → cache.routing_ttl_days', 'config/providers.yaml → routing.resrobot.walk_only_m',
       'config/zone.yaml → house.services_depart', 'data/geo/transit (findhome geo fetch transit)'],
   },
@@ -309,7 +309,7 @@ export const HELP: Record<string, HelpEntry> = {
     engineer: ['PATCH /api/chat/alerts/{id} {selected, question_edit}; settled facts: chat/context.py settled_facts().'],
   },
   'chat.message': {
-    title: 'Message', short: 'The newest version; ◂ ▸ steps through the versions, with the words each one added and removed. [Placeholders] are facts the model did not have: fill them, or add them to your details. Copy, send it yourself, then Mark as sent: the listing\'s status becomes contacted.',
+    title: 'Message', short: 'The newest version; ◂ ▸ steps through the versions, with the words each one added and removed. [Placeholders] are facts the model did not have: fill them, or add them to your details. Copy, Open on <site> (the ad in a new tab, open ads first), send it yourself, then Mark as sent: the listing\'s status becomes contacted.',
     engineer: ['POST /api/chat/conversations/{id}/sent → chat_conversations.sent_at, sent_version; status event "message v<n> sent (chat)".'],
   },
   'chat.thread': {

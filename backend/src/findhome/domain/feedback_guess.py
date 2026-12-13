@@ -77,16 +77,18 @@ def similarity(a: dict, fa: dict[str, float], b: dict, fb: dict[str, float]) -> 
     return math.exp(-(math.sqrt(sum(diffs) / len(diffs)) / SIGMA) ** 2)
 
 
-def guess(target: dict, examples: list[dict], decided_tags: dict[str, bool] | None = None) -> dict | None:
+def guess(target: dict, examples: list[dict], decided_tags: dict[str, bool] | None = None,
+          all_tags: bool = False) -> dict | None:
     """`examples`: labelled homes (`label`, `tags` from explicit feedback or [], plus the feature columns).
     `decided_tags`: the tags this home's facts decide (`decided()`); the guess never offers them.
-    None when there are fewer than MIN_EXAMPLES."""
+    `all_tags`: also `tag_p`, the chance of every open tag the similar homes carry (the Feedback card orders its
+    chips by it). None when there are fewer than MIN_EXAMPLES."""
     decided_tags = decided_tags or {}
     ex = [e for e in examples if e.get("label") in ("like", "dislike") and e.get("id") != target.get("id")]
     if len(ex) < MIN_EXAMPLES:
         return None
     ft = features(target)
-    scored = [(similarity(target, ft, e, features(e)), e) for e in ex]
+    scored = [(similarity(target, ft, e, e.get("features") or features(e)), e) for e in ex]
     prior = sum(e["label"] == "like" for e in ex) / len(ex)
     w_all = sum(w for w, _ in scored)
     w_like = sum(w for w, e in scored if e["label"] == "like")
@@ -103,9 +105,12 @@ def guess(target: dict, examples: list[dict], decided_tags: dict[str, bool] | No
     tags = sorted(({"key": t, "p": round(v / w_tagged, 2)} for t, v in tag_w.items()
                    if w_tagged > 0 and v / w_tagged >= TAG_MIN_P and t not in decided_tags), key=lambda x: -x["p"])[:4]
     near = sorted(scored, key=lambda x: -x[0])[:3]
-    return {"polarity": polarity, "p_like": round(p_like, 2), "n": len(ex), "weight": round(w_all, 2),
-            "tags": tags,
-            "neighbours": [{"short_id": e["short_id"], "label": e["label"], "similarity": round(w, 2)} for w, e in near]}
+    out = {"polarity": polarity, "p_like": round(p_like, 2), "n": len(ex), "weight": round(w_all, 2),
+           "tags": tags,
+           "neighbours": [{"short_id": e["short_id"], "label": e["label"], "similarity": round(w, 2)} for w, e in near]}
+    if all_tags:
+        out["tag_p"] = {t: round(v / w_tagged, 3) for t, v in tag_w.items() if w_tagged > 0 and t not in decided_tags}
+    return out
 
 
 # ── tags the listing's facts decide (tags.yaml auto_tags) ─────────────

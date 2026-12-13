@@ -25,3 +25,13 @@ def test_the_build_year_decides_the_new_and_old_building_tags():
     assert decided(RULES, {"build_year": 1995}, None) == {"new_build": False, "old_building": False}
     assert decided(RULES, {"build_year": None}, None) == {}               # no year: the guess decides
     assert "build_year" in features({"build_year": 1962}) and "build_year" not in features({})
+
+
+def test_the_floor_decides_the_ground_floor_tag(shared_repo):
+    from findhome.config.loader import load_all
+
+    rules = load_all(shared_repo / "config", shared_repo / "sites").tags.auto_tags
+    assert "ground_floor" in auto_tags(rules, {"floor": 0}, None)
+    assert "ground_floor" in auto_tags(rules, {"floor": -1}, None)                  # souterrain
+    assert decided(rules, {"floor": 2}, None).get("ground_floor") is False           # never guessed above the ground
+    assert "ground_floor" not in decided(rules, {"floor": None}, None)               # unknown: left to the guess

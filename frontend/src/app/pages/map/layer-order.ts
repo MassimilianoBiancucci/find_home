@@ -1,10 +1,10 @@
 /**
  * The layers that stay above every other one on the map, bottom to top: the homes (rejected dots, the houses' light,
- * the houses), then the focused home of the zone view (its light, routes, walk labels and house; its walking paths lie
+ * the houses, their status badges), then the focused home of the zone view (its light, routes, walk labels and house; its walking paths lie
  * under the buildings, see UNDER_BUILDINGS). Every mode's own layers (zone
  * heatmap and fill, 3D buildings, service pins, area shapes, transit lines, places) stay under them.
  */
-export const LISTING_LAYERS = ['listings-rejected', 'listings-halo', 'listings'];
+export const LISTING_LAYERS = ['listings-rejected', 'listings-halo', 'listings', 'listings-badge'];
 /** The focused home's layers, bottom to top (house-layer.service.ts). */
 export const HOUSE_LAYERS = ['house-building-3d', 'house-glow', 'house-glow-core', 'house-transit-line',
   'house-walk-label', 'house-transit-shade', 'house-transit-glow', 'house-transit-hi', 'house-transit-core', 'house-pin'];

@@ -11,6 +11,7 @@ from findhome.db import repo
 from findhome.domain import value_scale as vs
 from findhome.domain.building import building_age
 from findhome.domain.feedback_guess import auto_tags as feedback_auto_tags
+from findhome.domain.feedback_guess import decided as feedback_decided
 from findhome.domain.models import FeedbackIn, PetIn, StatusChange
 from findhome.geo.store import load_zones, zone_at
 from findhome.rescore import score_quietly
@@ -38,8 +39,17 @@ async def list_listings(status: str | None = None, kind: str | None = None, q: s
     the homes rejected only by the move-in window (move_in_to, move_in_from_slack)."""
     from findhome.jobs.subset import stale_days
 
-    rows = await repo.list_listings(conn, bundle().config_hash, status, kind, q, include_rejected, limit, since,
+    b = bundle()
+    rows = await repo.list_listings(conn, b.config_hash, status, kind, q, include_rejected, limit, since,
                                     origin, site, scan_run, closed, stale_days(), move_in_misses)
+    # your latest feedback (feedback_last) or, without one, the guess of it and the auto tags (the Feedback column)
+    examples = await repo.feedback_examples(conn, b.config_hash) if any(not r["feedback_last"] for r in rows) else []
+    for r in rows:
+        sc = {"total": r.get("score"), "breakdown": r.get("breakdown")}
+        r["feedback_guess"] = None if r["feedback_last"] else await repo.feedback_guess(
+            conn, r, sc, b.config_hash, b.tags.auto_tags, examples)
+        # the tags the home's own facts tick (tags.yaml auto_tags), shown apart from the guessed ones
+        r["feedback_auto_tags"] = [] if r["feedback_last"] else feedback_auto_tags(b.tags.auto_tags, r, sc)
     # stale_after_days: how long a confirmed ad status is trusted (the clock on a row: agent.yaml ad_status)
     return {"config_hash": bundle().config_hash, "stale_after_days": stale_days(), "items": _with_zone(rows)}
 
@@ -81,8 +91,10 @@ async def detail(short_id: str, conn=Depends(get_conn)):
         "events": await repo.status_events(conn, L["id"]),
         "ad_status_events": await repo.source_status_events(conn, L["id"]),
         "suspected_duplicates": await repo.suspected_duplicates(conn, L),
-        "feedback_guess": await repo.feedback_guess(conn, L, score, b.config_hash, b.tags.auto_tags),
+        "feedback_guess": await repo.feedback_guess(conn, L, score, b.config_hash, b.tags.auto_tags, all_tags=True),
         "feedback_auto_tags": feedback_auto_tags(b.tags.auto_tags, L, score),
+        # what the home's facts decide (True: ticked, False: ruled out): the Feedback card orders its chips by it
+        "feedback_decided": feedback_decided(b.tags.auto_tags, L, score),
     }
 
 

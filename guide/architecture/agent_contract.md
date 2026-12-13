@@ -69,7 +69,13 @@ next to it, for example:
 
 An update merges `attributes` key by key ([`_update_listing()`](../../backend/src/findhome/db/repo.py#L82)): a key
 sent again replaces its old value whole, and keys not sent are kept. So a scan that reads only a site's list keeps
-what an earlier read of the listing page stored. Descriptions are kept up to 10 000 characters (`DESCRIPTION_MAX`);
+what an earlier read of the listing page stored. A fact the ad states only in words, when the site gave no field, is
+read at ingest ([`_text_facts()`](../../backend/src/findhome/db/repo.py#L162)): the build year ("Fastigheten är byggd
+år 1954", "Byggår: 2013", "built in 1962"; never a renovation year such as "stambyttes 2008",
+[`build_year_from_text()`](../../backend/src/findhome/domain/normalize.py#L69)), with the sentence in
+`attributes.build_year_quote` (shown on hover of the listing page's Built fact). It runs after the content hash, so it
+never makes an ad look changed; [`028_build_year_from_text.sql`](../../backend/migrations/028_build_year_from_text.sql)
+filled the listings stored before, with the same pattern. Descriptions are kept up to 10 000 characters (`DESCRIPTION_MAX`);
 digests cut them shorter.
 When `FINDHOME_AGENT_RUN_ID` is set, `ingest evaluations` links the evaluations to that run.
 

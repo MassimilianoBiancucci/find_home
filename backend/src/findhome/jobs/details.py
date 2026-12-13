@@ -36,7 +36,7 @@ JSON_COLUMNS = ("photo_urls", "floorplan_urls")
 AGENT_FIELDS = {"available_from": "date", "contract_start": "date", "contract_end": "date", "floor": "int",
                 "furnished": "bool", "has_balcony": "bool", "has_sovalkov": "bool", "deposit_sek": "int", "move_in_raw": "attr",
                 "contract_terms": "attr", "max_tenants": "attr", "other_costs": "attr", "pet": "pet",
-                "floorplan_urls": "urls"}
+                "floorplan_urls": "urls", "build_year": "year"}
 MAX_AGENT_PLANS = 10
 _modules: dict[str, Any] = {}
 
@@ -61,7 +61,7 @@ def _plain(v: Any) -> Any:
 
 async def missing_of(conn, listing_id) -> list[str]:
     L = await _one(conn, """SELECT available_from, photo_urls, floorplan_urls, description_excerpt, has_balcony,
-                                   furnished, attributes FROM listings WHERE id = %s""", (listing_id,))
+                                   furnished, build_year, attributes FROM listings WHERE id = %s""", (listing_id,))
     return missing_in(L)
 
 
@@ -84,6 +84,8 @@ def missing_in(L: dict[str, Any]) -> list[str]:
         out.append("has_balcony")
     if L["furnished"] is None and not (L["attributes"] or {}).get("furnishing_raw"):
         out.append("furnished")
+    if L.get("build_year") is None:                    # the page may state it in words ("Byggår 1954")
+        out.append("build_year")
     parts = (L["attributes"] or {}).get("address_parts") or {}
     if parts.get("street") and not parts.get("number"):
         out.append("address_number")
@@ -243,6 +245,11 @@ def _coerce(field: str, kind: str, value: Any) -> Any:
         return str(value)
     if kind == "int":
         return int(value)
+    if kind == "year":
+        y = int(value)
+        if not 1800 <= y <= date.today().year + 3:
+            raise JobError(f"{field} must be a year between 1800 and {date.today().year + 3}")
+        return y
     if kind == "bool":
         if not isinstance(value, bool):
             raise JobError(f"{field} must be true or false")

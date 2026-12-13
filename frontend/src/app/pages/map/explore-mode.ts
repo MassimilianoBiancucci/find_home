@@ -6,6 +6,8 @@ import { GalleryComponent } from '../../components/gallery';
 import { ApiService } from '../../services/api.service';
 import { LayoutService } from '../../services/layout.service';
 import { blipUrl, houseUrl } from '../../components/map-icons';
+import { STATUS_TONE, StatusBadge, statusTone } from '../../components/status-badge';
+import { STATUS_MARK } from './map-shell';
 import { MapStateService } from './map-state.service';
 import { TransitLayersService } from './transit-layers.service';
 import { ListingCard as ListingCardView } from '../../components/listing-card';
@@ -23,7 +25,7 @@ type ListingCard = Pick<Listing, 'photo_urls' | 'floorplan_urls' | 'canonical_ur
  *  card on hover, pinned in the Inspector on click. */
 @Component({
   selector: 'fh-explore-mode',
-  imports: [GalleryComponent, ScoreTip, ExploreColour, ExploreFilters, ExploreSettings, ListingCardView, CandidateFilters],
+  imports: [GalleryComponent, ScoreTip, ExploreColour, ExploreFilters, ExploreSettings, ListingCardView, CandidateFilters, StatusBadge],
   template: `
   <ng-template #legendTpl>
     <div class="fh-row"><img [src]="house('#1f9d55')" width="22" alt="" /> listing, score ≥ .75</div>
@@ -31,6 +33,14 @@ type ListingCard = Pick<Listing, 'photo_urls' | 'floorplan_urls' | 'canonical_ur
     <div class="fh-row"><img [src]="house('#e53e3e')" width="22" alt="" /> lower</div>
     <div class="fh-row"><img [src]="house('#888888')" width="22" alt="" /> unscored</div>
     <div class="small text-body-secondary mt-1">Glowing: still <b>new</b> (until you change its status) with the ad open; the others have no light.</div>
+    <div class="small mt-1">A badge: you already dealt with it (any status but <b>new</b>), in the status colour, with its symbol:</div>
+    <div class="fh-lg-sts">
+      @for (st of seen; track st) {
+        <span class="fh-lg-st"><img [src]="house('#1f9d55', tone(st), mark(st))" width="26" alt="" /><fh-status-badge [status]="st" [soft]="true" /></span>
+      }
+    </div>
+    <div class="fh-row"><img [src]="house('#888888', tone('rejected'), 'x')" width="26" alt="" style="opacity:.35" /><span>faded with a cross: you set
+      it to <b>rejected</b> (hidden unless you turn off "Your rejects hidden"); a cross alone: it went to someone else</span></div>
     <div class="small text-body-secondary mt-1">Hover a house for its card; click it to pin the card in the Inspector.</div>
     <div class="small text-body-secondary mt-1">Your points use their category icon and colour (Locations). Dashed lines: straight line to the nearest place you care about.</div>
   </ng-template>
@@ -40,9 +50,13 @@ type ListingCard = Pick<Listing, 'photo_urls' | 'floorplan_urls' | 'canonical_ur
       <button type="button" class="fh-rej-toggle fh-closed-toggle" [class.on]="fs.hideClosed()" (click)="fs.hideClosed.update((v) => !v); loadRows()"
         [title]="fs.hideClosed() ? 'Homes whose ad is closed on every site are hidden: click to show them' : 'Closed ads are shown: click to hide them'">
         <span class="fh-rej-dot"></span>{{ fs.hideClosed() ? 'Closed hidden' : 'Hide closed' }}</button>
+      <button type="button" class="fh-rej-toggle fh-status-rej-toggle" [class.on]="fs.hideStatusRejected()" [attr.aria-pressed]="fs.hideStatusRejected()"
+        (click)="fs.toggle('hideStatusRejected')"
+        [title]="fs.hideStatusRejected() ? 'Homes you set to rejected are hidden: click to show them, faded' : 'Homes you set to rejected are shown faded: click to hide them'">
+        <span class="fh-rej-dot"></span>{{ fs.hideStatusRejected() ? 'Your rejects hidden' : 'Hide your rejects' }}</button>
     </div>
     <fh-candidate-filters [count]="shown()" />
-    <div class="small text-body-secondary mt-1">The same filters as the Candidates list: set them here or there. Rejected homes are a layer (Layers, under the map).</div>
+    <div class="small text-body-secondary mt-1">The same filters as the Candidates list: set them here or there. Homes your hard filters reject are a layer (Layers, under the map); homes you set to rejected are hidden by "Your rejects hidden", or shown faded.</div>
   </ng-template>
   <ng-template #colourTpl><fh-explore-colour /></ng-template>
   <ng-template #filtersTpl><fh-explore-filters /></ng-template>
@@ -103,6 +117,8 @@ type ListingCard = Pick<Listing, 'photo_urls' | 'floorplan_urls' | 'canonical_ur
     .fh-ref { display: inline-block; min-width: 22px; padding: 0 5px; border-radius: 4px; color: #fff; font-weight: 700; font-size: .78rem;
       text-align: center; text-shadow: 0 1px 1px #0008; }
     .fh-stops { font-size: .82rem; padding-left: 1.4rem; margin: 0; columns: 2; }
+    .fh-lg-sts { display: grid; grid-template-columns: repeat(2, max-content); gap: 2px 12px; margin: 4px 0 6px; }
+    .fh-lg-st { display: inline-flex; align-items: center; gap: 4px; }
   `],
 })
 export class ExploreMode {
@@ -118,7 +134,8 @@ export class ExploreMode {
   private rows = signal<Listing[]>([]);
   private byId = computed(() => new Map(this.rows().map((r) => [r.short_id, r])));
   /** The homes the shared filters keep: the markers. */
-  private kept = computed(() => applyAll(this.rows(), this.fs.filters(), this.fs.cats(), this.fs.excl()));
+  private kept = computed(() => applyAll(this.rows(), this.fs.filters(), this.fs.cats(), this.fs.excl())
+    .filter((r) => !(this.fs.hideStatusRejected() && r.status === 'rejected')));
   protected shown = computed(() => this.kept().filter((r) => !r.rejected_by?.length).length);
   protected hover = signal<{ row: Listing; top: number; left: number } | null>(null);
   private hoverTimer: ReturnType<typeof setTimeout> | null = null;
@@ -175,6 +192,10 @@ export class ExploreMode {
 
   protected icon(glyph: string | null | undefined, color: string | null | undefined): string { return blipUrl(glyph, color); }
   protected house = houseUrl;
+  protected tone = statusTone;
+  protected mark = (st: string) => STATUS_MARK[st] ?? 'check';
+  /** The statuses a badge stands for, in the legend. */
+  protected seen = Object.keys(STATUS_TONE).filter((st) => st !== 'new' && st !== 'archived');
   private loadPhotos(id: string): void {
     const hit = this.photoCache.get(id);
     if (hit) { this.photos.set(hit); return; }
@@ -218,7 +239,7 @@ export class ExploreMode {
       }, 120);
     };
     const leave = () => { if (this.hoverTimer) clearTimeout(this.hoverTimer); this.hoverTimer = null; this.hover.set(null); };
-    const layers = ['listings', 'listings-halo', 'listings-rejected'];
+    const layers = ['listings', 'listings-halo', 'listings-rejected', 'listings-badge'];
     for (const l of layers) { map.on('mousemove', l, move); map.on('mouseleave', l, leave); }
     map.on('click', leave);
     this.unbind = () => { for (const l of layers) { map.off('mousemove', l, move); map.off('mouseleave', l, leave); } map.off('click', leave); leave(); };

@@ -52,6 +52,30 @@ describe('CandidatesPage keyboard triage', () => {
     expect(api['setStatus']).toHaveBeenCalledWith('L-BBBB', 'shortlisted');
   });
 
+  it('a right click on a status badge opens the status menu; a click on a status sets it, Esc closes', () => {
+    const fixture = TestBed.createComponent(CandidatesPage);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const badge = el.querySelectorAll<HTMLElement>('.fh-st-ctx')[1];
+    badge.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 60 }));
+    fixture.detectChanges();
+    const items = [...el.querySelectorAll<HTMLButtonElement>('.fh-smenu-item')];
+    expect(items.map((b) => b.textContent?.replace(/\s+/g, ''))).toEqual(['newcurrent', 'shortlisted', 'rejected']);
+    expect(items[0].classList).toContain('cur');
+    expect(el.querySelector('.fh-smenu-id')!.textContent).toBe('L-BBBB');
+    key('s');                                        // the page's shortcuts wait while the menu is open
+    expect(api['setStatus']).not.toHaveBeenCalled();
+    items[2].click();
+    fixture.detectChanges();
+    expect(api['setStatus']).toHaveBeenCalledWith('L-BBBB', 'rejected');
+    expect(el.querySelector('.fh-smenu')).toBeNull();
+    badge.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    key('Escape');
+    fixture.detectChanges();
+    expect(el.querySelector('.fh-smenu')).toBeNull();
+  });
+
   it('r opens the tag picker and Enter rejects with tags', () => {
     const fixture = TestBed.createComponent(CandidatesPage);
     fixture.detectChanges();
