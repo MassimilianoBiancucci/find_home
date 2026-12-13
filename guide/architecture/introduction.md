@@ -168,7 +168,7 @@ Settings edits whole YAML files in CodeMirror; Locations edits points through JS
 `floorplan_missing`, `description_missing`, `address_partial`, `coords_missing` / `coords_approximate`,
 `rent_missing` / `size_missing` / `rooms_missing`, `page_translated` (the last page read stopped on a translated
 page) and `contract_fixed_term` (the contract ends on a set date, `contract_end`). Each has a class: `not_in_source`
-(the ad does not give it: its page was read, `details_checked_at`, or it gives words like "Nu"), `check_extraction`
+(the ad does not give it: its page was read, `details_checked_at`, or it gives words like "Nu" or says it has no floor plan, "Planritning saknas"), `check_extraction`
 (its page was never read, or every ad has it) or `attention` (nothing is missing, but it matters: the fixed term,
 an orange tag), with a hint and, for some, a short `detail` shown apart from the label as a badge that never breaks (the fixed term's "ends 31 May 2027"). In the ⚠ tooltip each issue is a row with its class tag on the right. List rows carry `issue_codes`, the listing its full `issues`. The ad status, pets and
 the other contract terms are not issues: they have their own badges ([jobs.md](jobs.md#ad-status), [pets.md](pets.md)).

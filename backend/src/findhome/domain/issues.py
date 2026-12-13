@@ -29,6 +29,16 @@ class Issue:
 
 READ = "Its page was read and does not give it: ask the landlord if it matters."
 UNREAD = "Its page was never read: run Complete details (the details job) for this listing."
+# the ad's own words that it has no floor plan ("Planritning saknas" is the common one); "planlösning" alone is the
+# layout ("öppen planlösning"), and "hyrs ut på ritning" (let off the plan) says nothing about an attached plan
+NO_FLOORPLAN = re.compile(r"\b(?:plan\s?ritning\s+saknas|(?:saknar|ingen)\s+plan\s?ritning|no\s+floor\s?plan)",
+                          re.IGNORECASE)
+
+
+def says_no_floorplan(text: str | None) -> str | None:
+    """The words in an ad's text that say it has no floor plan, as written; None when it says nothing of the kind."""
+    m = NO_FLOORPLAN.search(text or "")
+    return m.group(0) if m else None
 
 
 def _attrs(L: dict[str, Any]) -> dict[str, Any]:
@@ -51,7 +61,11 @@ def listing_issues(L: dict[str, Any]) -> list[Issue]:
     if not L.get("photo_urls"):
         out.append(Issue("photos_missing", "No photos", page, hint))
     if not L.get("floorplan_urls") and not a.get("floorplans"):
-        out.append(Issue("floorplan_missing", "No floor plan", page, hint))
+        if none := says_no_floorplan(L.get("description_excerpt")):
+            out.append(Issue("floorplan_missing", f"No floor plan (the ad says “{none}”)", "not_in_source",
+                             "The ad has none: ask the landlord for one if it matters."))
+        else:
+            out.append(Issue("floorplan_missing", "No floor plan", page, hint))
     if not L.get("description_excerpt"):
         out.append(Issue("description_missing", "No description", page, hint))
     parts = a.get("address_parts") or {}

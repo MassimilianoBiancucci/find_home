@@ -669,7 +669,7 @@ flowchart LR
 | Moment | Code |
 |---|---|
 | Scripted scan (it reads the pages itself) | [`scan_site()`](../../backend/src/findhome/scanning/runner.py#L196) |
-| A details page post, the agent's quoted values | [`raw_detail()`](../../backend/src/findhome/jobs/details.py#L174), [`submit_details()`](../../backend/src/findhome/jobs/details.py#L239) |
+| A details page post, the agent's quoted values | [`raw_detail()`](../../backend/src/findhome/jobs/details.py#L188), [`submit_details()`](../../backend/src/findhome/jobs/details.py#L259) |
 | Exact routes to your points: the button, the step for homes ≥ the threshold | [`transit()`](../../backend/src/findhome/api/routers/house.py#L181), [`compute_routes()`](../../backend/src/findhome/routes_exact.py#L57) |
 | Recompute | [`recompute()`](../../backend/src/findhome/api/routers/scoring.py#L77), [`_recompute_all()`](../../backend/src/findhome/api/routers/scoring.py#L115) |
 

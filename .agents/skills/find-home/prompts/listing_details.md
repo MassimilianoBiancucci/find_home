@@ -35,8 +35,8 @@ tools (write only under `runs/details/`). Never try to get around a refusal, a C
         Write tool as `runs/details/<short_id>.json`, exactly as returned: keep every `[BLOCKED: …]` entry (the app
         then keeps the photos it already has instead of a shortened list). Then run
         `scripts/findhome jobs post-detail <job_run> --site <site> --url "<url>" --doc-file runs/details/<short_id>.json`.
-   d. If `missing` lists `available_from`, `has_balcony` or `furnished`, or the page shows contract terms the script
-      cannot read: read the page text (`get_page_text`; `find` for "tillträde", "inflytt", "uppsägning", "deposition",
+   d. If `missing` lists `available_from`, `has_balcony`, `furnished` or `floorplan_urls`, or the page shows contract
+      terms the script cannot read: read the page text (`get_page_text`; `find` for "tillträde", "inflytt", "uppsägning", "deposition",
       "hyresgäster", "balkong", "uteplats", "möblerad" when the text is long). Record only values the page states in words, each with its exact quote (one or two sentences):
       - `available_from` / `contract_start` / `contract_end`: a date YYYY-MM-DD the text gives ("Tillträde 1 mars
         2027"). "Enligt överenskommelse" or "snarast" is not a date: record it as `move_in_raw`.
@@ -47,6 +47,10 @@ tools (write only under `runs/details/`). Never try to get around a refusal, a C
         neither: skip it.
       - `deposit_sek`, `max_tenants`, `other_costs`, `has_sovalkov`, `floor` when stated in words.
       - `pet`: `yes` / `no` / `ask` only when the text says so explicitly (the same rules as the pet check).
+      - `floorplan_urls`: a list of the URLs of the page's floor plan images or files, only when a link's text or an
+        image's caption or `alt` names it ("planritning", "plan ritning", "planlösning", "floor plan"; `find`
+        "planritning"). The quote is that text. A photo nothing names is not one, and "öppen planlösning" in the
+        description is the layout. When the text says there is none ("Planritning saknas"), record nothing.
       Write `runs/details/<short_id>-fields.json` as
       `{"fields": {...}, "evidence": {"<field>": "<exact quote>", ...}, "page_url": "<url>"}` and run
       `scripts/findhome jobs submit <job_run> <short_id> --fields-file runs/details/<short_id>-fields.json`.

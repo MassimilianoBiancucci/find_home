@@ -115,29 +115,32 @@ A browser site's listing page is read by its `sites/<site>/detail_extract.js`, w
 with `window.FH_POST = {api, site, run, job_run}`. The script posts its result to `POST /api/inbox/raw` (kind
 `detail`; only from the site's own origin and for an open agent run, see
 [agent_contract.md](agent_contract.md#file-inbox-agents-without-api-access)), so the page's data never passes
-through the agent's context. [`raw_detail()`](../../backend/src/findhome/jobs/details.py#L174) maps it with the site's
+through the agent's context. [`raw_detail()`](../../backend/src/findhome/jobs/details.py#L188) maps it with the site's
 `detail_to_listing`, writes only the values the page had (a missing value never overwrites a stored one), merges
 `attributes`, sets `details_checked_at`, and records the item: `changed` / `unchanged` with before and after,
 `gone` (the ad is gone), `unread` (the page state could not be read) or `translated` (the run stops). The answer to
-the agent names the fields still missing ([`missing_of()`](../../backend/src/findhome/jobs/details.py#L59): move-in,
-photos, description, street number, balcony, furnishing). For those, the agent reads the page's free text and sends each value with its
+the agent names the fields still missing ([`missing_in()`](../../backend/src/findhome/jobs/details.py#L68): move-in,
+photos, floor plan, description, street number, balcony, furnishing). A floor plan is not listed when the ad's text
+says it has none ("Planritning saknas", [`says_no_floorplan()`](../../backend/src/findhome/domain/issues.py#L38)).
+For those, the agent reads the page's free text and sends each value with its
 quote (`findhome jobs submit <job_run> <id> --fields-file f.json`,
-[`submit_details()`](../../backend/src/findhome/jobs/details.py#L239)): move-in and contract dates, contract terms,
+[`submit_details()`](../../backend/src/findhome/jobs/details.py#L259)): move-in and contract dates, contract terms,
 deposit, max tenants, other costs, floor, balcony, furnishing, sleeping alcove, pets (through the pet precedence, source
-agent). A value without a quote is refused. `--gone` records a missing ad; `findhome jobs post-detail` posts a page's
+agent), and floor plans (`floorplan_urls`: the URLs of plans a link's text or an image's caption names, the quote being
+that text; each is stored in `attributes.floorplans` with its kind from the URL). A value without a quote is refused. `--gone` records a missing ad; `findhome jobs post-detail` posts a page's
 data from the CLI when the page could not post (Chrome's local network access, the app down). After each page post and each
 set of quoted values the listing is refreshed at once (the passing ones get their house analysis, then every one
 its score: [`refresh_listings()`](../../backend/src/findhome/rescore.py#L182)), so a move-in date read on the page
 rejects or admits the home without a recompute. A Qasa page read also
 sets the source's ad status (`ad_status_of()` in its `scanner.py`: `Home.status`, or no Home object). Undo
-([`undo_details()`](../../backend/src/findhome/jobs/details.py#L285)) puts back the fields an item changed, only while
+([`undo_details()`](../../backend/src/findhome/jobs/details.py#L309)) puts back the fields an item changed, only while
 the listing still holds the values it wrote.
 
 **In an update.** The pipeline's details step starts this job on its site's passing homes that are new or miss data
 ([pipeline.md](pipeline.md)); a manual browser scan chains nothing.
 
 **Scripted sites.** `listing_details_script` runs in the API process in the background
-([`run_details_script()`](../../backend/src/findhome/jobs/details.py#L322)): each item's page is read by the site's
+([`run_details_script()`](../../backend/src/findhome/jobs/details.py#L346)): each item's page is read by the site's
 scanner, the run closes `ok` when every item is done, and the touched listings are refreshed (analysis of the
 passing ones, then the score).
 
@@ -147,9 +150,9 @@ Every source (`listing_sources`) has an `ad_status`: `open` (you can apply), `un
 `applications_closed` (page still there, applications over), `rented`, `removed` or `not_found`, with
 `status_checked_at` and `status_evidence` (`{rule, value, http, url_final, …}`); every change is a row of
 `source_status_events` (`from_status`, `to_status`, `evidence`, `actor` scan / job / user), written only when the
-status changes ([`_bulk_ad_status()`](../../backend/src/findhome/db/repo.py#L231)). Nothing is deleted. A listing is
+status changes ([`_bulk_ad_status()`](../../backend/src/findhome/db/repo.py#L232)). Nothing is deleted. A listing is
 **open** while any of its sources is open or unknown, computed per request
-([`AD_OPEN_SQL`](../../backend/src/findhome/db/repo.py#L227)), so a flat let on one site but open on another stays.
+([`AD_OPEN_SQL`](../../backend/src/findhome/db/repo.py#L228)), so a flat let on one site but open on another stays.
 `GET /api/listings` hides closed listings by default (`closed=exclude | include | only`); Candidates has a "Hide
 closed" toggle, a status pill on closed rows and a clock at the end of a row whose status is stale (`ad_stale`:
 still open, but no open source confirmed in `stale_after_days`), the listing page a pill per source (evidence and check time on

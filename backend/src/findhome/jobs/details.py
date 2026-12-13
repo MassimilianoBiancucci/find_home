@@ -31,10 +31,13 @@ COLUMNS = ("available_from", "contract_start", "contract_end", "floor", "furnish
            "size_m2", "lat", "lon", "description_excerpt", "photo_urls", "floorplan_urls", "has_balcony",
            "has_elevator", "build_year", "has_sovalkov", "deposit_sek")
 JSON_COLUMNS = ("photo_urls", "floorplan_urls")
-# values the agent may record from free text, each with its quote; the rest of a fields file is refused
+# values the agent may record from free text, each with its quote (for floor plans: the link text or caption that
+# names the plan); the rest of a fields file is refused
 AGENT_FIELDS = {"available_from": "date", "contract_start": "date", "contract_end": "date", "floor": "int",
                 "furnished": "bool", "has_balcony": "bool", "has_sovalkov": "bool", "deposit_sek": "int", "move_in_raw": "attr",
-                "contract_terms": "attr", "max_tenants": "attr", "other_costs": "attr", "pet": "pet"}
+                "contract_terms": "attr", "max_tenants": "attr", "other_costs": "attr", "pet": "pet",
+                "floorplan_urls": "urls"}
+MAX_AGENT_PLANS = 10
 _modules: dict[str, Any] = {}
 
 
@@ -57,13 +60,24 @@ def _plain(v: Any) -> Any:
 
 
 async def missing_of(conn, listing_id) -> list[str]:
-    L = await _one(conn, """SELECT available_from, photo_urls, description_excerpt, has_balcony, furnished, attributes
-                            FROM listings WHERE id = %s""", (listing_id,))
+    L = await _one(conn, """SELECT available_from, photo_urls, floorplan_urls, description_excerpt, has_balcony,
+                                   furnished, attributes FROM listings WHERE id = %s""", (listing_id,))
+    return missing_in(L)
+
+
+def missing_in(L: dict[str, Any]) -> list[str]:
+    """What a page read should still fill on this listing row; the agent looks for these in the page."""
+    from findhome.domain.issues import says_no_floorplan
+
     out = []
     if L["available_from"] is None:
         out.append("available_from")
     if not L["photo_urls"]:
         out.append("photo_urls")
+    # a plan may sit among the photos or links; not looked for when the ad's text says it has none
+    if (not L["floorplan_urls"] and not (L["attributes"] or {}).get("floorplans")
+            and not says_no_floorplan(L["description_excerpt"])):
+        out.append("floorplan_urls")
     if not L["description_excerpt"]:
         out.append("description_excerpt")
     if L["has_balcony"] is None:                       # the agent looks for both in the page text
@@ -233,6 +247,12 @@ def _coerce(field: str, kind: str, value: Any) -> Any:
         if not isinstance(value, bool):
             raise JobError(f"{field} must be true or false")
         return value
+    if kind == "urls":
+        urls = [value] if isinstance(value, str) else value
+        if (not isinstance(urls, list) or not 0 < len(urls) <= MAX_AGENT_PLANS
+                or not all(isinstance(u, str) and re.match(r"https?://\S+$", u) for u in urls)):
+            raise JobError(f"{field} must be a list of 1 to {MAX_AGENT_PLANS} http(s) URLs")
+        return list(dict.fromkeys(urls))
     return value
 
 
@@ -269,6 +289,10 @@ async def submit_details(conn, run_id: str, short_id: str, fields: dict[str, Any
             attrs[f] = v
         else:
             cols[f] = _coerce(f, kind, v)
+    if "floorplan_urls" in cols:           # the kind from the URL alone: no request while the agent waits
+        from findhome.scanning.floorplans import kind_from_url
+
+        attrs["floorplans"] = [{"url": u, "kind": kind_from_url(u)} for u in cols["floorplan_urls"]]
     attrs["details_checked_at"] = datetime.now(UTC).isoformat(timespec="seconds")
     attrs["details_evidence"] = {**{f: evidence[f] for f in fields}}
     before, after = await apply_fields(conn, item["listing_id"], cols, attrs, pet)

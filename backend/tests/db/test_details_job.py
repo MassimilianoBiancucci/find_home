@@ -46,7 +46,7 @@ def test_a_page_post_applies_what_the_page_had(client, db_url):
     sid, run, jr = _setup(client, db_url)
     res = client.post("/api/inbox/raw", json={"kind": "detail", "site": "samtrygg", "run": run, "job_run": jr,
                                               "url": URL, "doc": DOC}).json()
-    assert res["short_id"] == sid and res["outcome"] == "changed" and res["missing"] == []
+    assert res["short_id"] == sid and res["outcome"] == "changed" and res["missing"] == ["floorplan_urls"]
     L = client.get(f"/api/listings/{sid}").json()["listing"]
     assert L["available_from"] == "2027-01-04" and L["floor"] == 3 and L["furnished"] is False
     assert L["has_balcony"] is True and L["has_elevator"] is False          # ticked / "Hiss — saknas"

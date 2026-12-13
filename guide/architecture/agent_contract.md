@@ -67,7 +67,7 @@ next to it, for example:
  "move_in_raw": "enligt överenskommelse", "address_parts": {"street": "Exempelgatan", "number": null}}
 ```
 
-An update merges `attributes` key by key ([`_update_listing()`](../../backend/src/findhome/db/repo.py#L81)): a key
+An update merges `attributes` key by key ([`_update_listing()`](../../backend/src/findhome/db/repo.py#L82)): a key
 sent again replaces its old value whole, and keys not sent are kept. So a scan that reads only a site's list keeps
 what an earlier read of the listing page stored. Descriptions are kept up to 10 000 characters (`DESCRIPTION_MAX`);
 digests cut them shorter.

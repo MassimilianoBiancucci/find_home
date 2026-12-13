@@ -58,7 +58,7 @@ Other parameters seen in the site code: `maxRoomCount`, `maxSquareMeters`, `minR
 per page. Each `HomeDocument` has: `id`, `monthlyCost` (rent + `tenantBaseFee`), `rent`, `roomCount`,
 `bedroomCount`, `squareMeters`, `petsAllowed`, `firstHand`, `shared`, `furnished`, `homeType`, `startDate`,
 `endDate`, `description`, `location {route, streetNumber (often null), locality, point {lat, lon}}`,
-`uploads [{type: home_picture | home_layout_picture, order, url}]`, `platform` (qasa | blocket), `publishedAt`.
+`uploads [{type: home_picture | home_layout_picture, order, url}]`, `platform` (qasa, dotcom, blocket, homeq), `publishedAt`.
 `sites/qasa/scanner.py` maps them to `ListingIn`; nothing is read from the visible HTML.
 `uploads` holds the **whole gallery** (up to ~20 photos, plus floor plans): `extract.js` and the scanner keep every
 `home_picture` as `photo_urls` and every `home_layout_picture` as `floorplan_urls`, in `order`, split by type before
@@ -74,7 +74,10 @@ tags: Next.js empties `self.__next_f` once the page has hydrated), cuts out the 
 (`normal`, `archived`), `floor`, `buildingFloors`, `buildYear`, `bedroomCount`, `furnished`, `rent` +
 `tenantBaseFee`, `duration` (`startOptimal`, `endOptimal`, `endUfn`, `possibilityOfExtension`), `traits`,
 `landlord.professional`, `location` (a point: the map draws no area; the street number may be hidden),
-`description` and `uploads` (a floor plan can also be an ordinary `home_picture` labelled "Planritning"). A page
+`description` and `uploads`. An upload carries no caption or title: `{id, url, type, metadata {primary, order}}` on
+the listing page, `{id, order, type, url}` in search results. Only `home_layout_picture` marks a floor plan (HomeQ
+cross-posts, `platform: homeq`, use it); a private landlord's plan uploaded as an ordinary `home_picture` cannot be told from a photo in
+the data, and the ad's text may say "Planritning saknas" (no plan). A page
 without a `Home` object is a missing ad only with positive evidence (`"home":null`, or the title "Bostaden kunde inte
 hittas"; the server still answers 200); a page whose state cannot be read is `unknown`. On the listing page,
 furnishing is the trait `furniture` (`detail` `partially_furnished` …; no trait = unfurnished) and pets the trait

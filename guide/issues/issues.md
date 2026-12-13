@@ -41,6 +41,17 @@ Candidates, with the differences between the ads shown), then apply it at ingest
 was read ([`domain/issues.py`](../../backend/src/findhome/domain/issues.py)); no fix on our side.
 **Fix direction:** none; recheck if the site starts serving them.
 
+### A floor plan uploaded as a photo is not found
+**Impact: low.** On Qasa only HomeQ cross-posts upload the plan as a `home_layout_picture`; a private landlord's
+plan is an ordinary `home_picture`, and an upload has no caption or title to tell it apart
+([`sites/qasa/NAVIGATION.md`](../../sites/qasa/NAVIGATION.md)). The details agent reads pages as text, so it records a
+plan only when a link's text or an image's caption names it. Such a listing keeps its `floorplan_missing` issue
+(`not_in_source` once the page was read) although its gallery shows the plan; an ad that says "På planritningen
+ser du…" is the usual sign. An ad whose text says it has none ("Planritning saknas") gets that issue with the ad's
+words instead ([`domain/issues.py`](../../backend/src/findhome/domain/issues.py)).
+**Fix direction:** classify the photos of listings whose text names a plan with an image model, once per photo URL,
+and move the plan from `photo_urls` to `floorplan_urls`.
+
 ### Bostadsförmedlingen ads never say whether the flat is furnished
 **Impact: low.** The feed has no furnishing field and the ad pages do not state it (first-hand flats, let
 unfurnished by convention), so `furnished` stays unknown and the listing shows no furnishing tag. Nothing infers it:
