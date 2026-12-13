@@ -27,7 +27,7 @@ its states to your statuses.
 
 ### The same home on two sites can be two listings
 **Impact: medium.** Ingest merges two ads only when their dedupe key matches exactly
-([`dedupe_key()`](../../backend/src/findhome/domain/normalize.py#L92)). Qasa, and the Blocket Bostad ads it carries,
+([`dedupe_key()`](../../backend/src/findhome/domain/normalize.py#L118)). Qasa, and the Blocket Bostad ads it carries,
 hides the house number, so a flat that is also on Samtrygg or HomeQ gets a second listing, with its own score, status
 and feedback. The listing page only flags these as **Possible duplicates**
 ([`domain/duplicates.py`](../../backend/src/findhome/domain/duplicates.py)): about 50 pairs, three quarters of them
@@ -143,7 +143,7 @@ provider and tests that expect only the example providers fail:
 [`test_breaker_stops_after_three_errors`](../../backend/tests/unit/test_commute_breaker.py#L51) and
 [`test_dry_run_counts_unique_calls`](../../backend/tests/unit/test_commute_breaker.py#L59) pass only with
 `GOOGLE_MAPS_SERVER_KEY= ORS_API_KEY= TRAFIKLAB_RESROBOT_KEY=` set empty.
-[`test_commute_dry_run_and_estimates`](../../backend/tests/db/test_api.py#L60) fails on the keys too, and without them
+[`test_commute_dry_run_and_estimates`](../../backend/tests/db/test_api.py#L77) fails on the keys too, and without them
 on its last assertion: it expects the listing digest to show minutes to a point, while the digest says "not computed
 (no house analysis yet)" until the house analysis has run.
 **Fix direction:** an autouse fixture in `conftest.py` that clears the provider key variables and skips
@@ -151,7 +151,7 @@ on its last assertion: it expects the listing digest to show minutes to a point,
 asserts the "not computed" line.
 
 ### A DB test scans the live Bostadsförmedlingen feed
-**Impact: low.** `test_sites_and_scan_guards` ([`test_api.py`](../../backend/tests/db/test_api.py#L88)) posts
+**Impact: low.** `test_sites_and_scan_guards` ([`test_api.py`](../../backend/tests/db/test_api.py#L107)) posts
 `/api/scans {"site": "all"}`, which fetches bostad.stockholm.se for real: the test needs the network and hangs as
 long as the site answers slowly.
 **Fix direction:** mock the scanner's HTTP client in that test (as `test_scan_qasa_with_mocked_http` does) or scan

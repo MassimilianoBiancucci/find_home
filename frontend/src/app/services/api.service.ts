@@ -202,8 +202,11 @@ export class ApiService {
   }
   zoneCentroids(id: string) { return this.http.get<ZoneCentroids>(`/api/zone/${encodeURIComponent(id)}/centroids`); }
   listingLocation(id: string) { return this.http.get<HouseLocation>(`/api/listings/${id}/location`); }
-  listingTransit(id: string, dry: boolean, which: 'points' | 'services' | 'all' = 'all') {
-    return this.http.post<TransitResult>(`/api/listings/${id}/transit`, {}, { params: new HttpParams().set('dry', String(dry)).set('which', which) });
+  /** `refresh`: routes cached with their own departure only are asked again, to get the other departures. */
+  listingTransit(id: string, dry: boolean, which: 'points' | 'services' | 'all' = 'all', refresh = false) {
+    let params = new HttpParams().set('dry', String(dry)).set('which', which);
+    if (refresh) params = params.set('refresh', 'true');
+    return this.http.post<TransitResult>(`/api/listings/${id}/transit`, {}, { params });
   }
   listingScale() { return this.http.get<import('../value-scale').ValueScale>('/api/listings/scale'); }
   /** The boundary the house maps draw: the saved search area, or the analysed zones while none is defined. */

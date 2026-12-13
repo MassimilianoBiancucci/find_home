@@ -25,6 +25,7 @@ from findhome.domain.probe import (
     Destination,
     _cache_get,
     point_destinations,
+    single_departure_trips,
     trip_key,
     trips_to,
     uncached_trips,
@@ -178,10 +179,12 @@ WHICH = ("points", "services", "all")
 
 
 @router.post("/{short_id}/transit")
-async def transit(short_id: str, dry: bool = False, which: str = "all", conn=Depends(get_conn)):
+async def transit(short_id: str, dry: bool = False, which: str = "all", refresh: bool = False, conn=Depends(get_conn)):
     """Itineraries from the house (ResRobot, cached per ~100 m cell for routing_ttl_days) to your points, to the
-    nearest target of each service set, or both (`which`). With dry=true: the call count only. Service rows say
-    whether transit beats walking to the same target."""
+    nearest target of each service set, or both (`which`). With dry=true: the call count only (`calls`: not cached;
+    `single`: cached with their own departure only). With refresh=true those single-departure ones are asked again,
+    to get the other departures (they count in `calls`). Service rows say whether transit beats walking to the same
+    target."""
     if which not in WHICH:
         raise HTTPException(422, f"which: one of {', '.join(WHICH)}")
     b, reg = bundle(), registry()
@@ -194,12 +197,14 @@ async def transit(short_id: str, dry: bool = False, which: str = "all", conn=Dep
     if which in ("services", "all"):
         dests += _service_destinations(b, house)
     origin = LatLon(float(L["lat"]), float(L["lon"]))
-    calls = await uncached_trips(conn, origin, dests)
-    summary = {"which": which, "destinations": len(dests), "calls": calls, "cached": len(dests) - calls,
+    missing = await uncached_trips(conn, origin, dests)
+    single = await single_departure_trips(conn, origin, dests)
+    calls = missing + (single if refresh else 0)
+    summary = {"which": which, "destinations": len(dests), "calls": calls, "cached": len(dests) - calls, "single": single,
                "ttl_days": int(b.providers.cache.get("routing_ttl_days", 30)), "provider": "resrobot"}
     if dry:
         return summary
-    trips = await trips_to(conn, reg, b, origin, dests)
+    trips = await trips_to(conn, reg, b, origin, dests, refresh_single=refresh)
     if which in ("points", "all"):                           # exact minutes replace the estimates: score again
         from findhome.rescore import score_listings
 

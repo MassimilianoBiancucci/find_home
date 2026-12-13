@@ -115,14 +115,30 @@ export function blipUrl(glyph: string | null | undefined, color: string | null |
 // ── House markers ───────────────────────────────────────────
 /**
  * A listing on the map as a house, not a badge: a pitched roof over a body, filled in the score colour (lighter roof,
- * darker base), a white outline that reads on any base map, a dark rim, a door, and a soft shadow under it.
- * Image id: `house:<hex>`. Drawn on a 64 × 64 canvas (32 css px at pixelRatio 2).
+ * darker base), a white outline that reads on any base map, a dark rim, a door, and a soft shadow under it. A home
+ * you have already dealt with (any status but new) wears a round badge on its top right corner in the status colour,
+ * with the status's symbol (HOUSE_MARKS).
+ * Image id: `house:<hex>`, or `house:<hex>:<badge hex>:<mark>`. Drawn on a 64 × 64 canvas (32 css px at pixelRatio 2).
  */
 export const HOUSE_PREFIX = 'house:';
 const HOUSE = 64;
-export function houseId(color: string): string { return `${HOUSE_PREFIX}${color.replace('#', '').toLowerCase()}`; }
+/** The symbol in a house's status badge: a tick, a cross, a letter (contacted), an eye (viewing), a filled-in form
+ *  (applied), a pause (on hold), an arrow up (bidding). */
+export const HOUSE_MARKS = ['check', 'x', 'mail', 'eye', 'form', 'pause', 'up'] as const;
+export type HouseMark = typeof HOUSE_MARKS[number];
+const hex = (c: string) => c.replace('#', '').toLowerCase();
+export function houseId(color: string, badge?: string | null, mark: HouseMark = 'check'): string {
+  return `${HOUSE_PREFIX}${hex(color)}${badge ? `:${hex(badge)}:${mark}` : ''}`;
+}
+/** The parts of a house image id, or null when it is not one. */
+export function parseHouseId(id: string): { color: string; badge: string | null; mark: HouseMark } | null {
+  if (!id.startsWith(HOUSE_PREFIX)) return null;
+  const [c, b, m] = id.slice(HOUSE_PREFIX.length).split(':');
+  if (!/^[0-9a-f]{6}$/.test(c) || (b && !/^[0-9a-f]{6}$/.test(b))) return null;
+  return { color: `#${c}`, badge: b ? `#${b}` : null, mark: (HOUSE_MARKS as readonly string[]).includes(m) ? m as HouseMark : 'check' };
+}
 
-function drawHouse(color: string): HTMLCanvasElement | null {
+function drawHouse(color: string, badge: string | null = null, mark: HouseMark = 'check'): HTMLCanvasElement | null {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
   c.width = c.height = HOUSE;
@@ -147,22 +163,96 @@ function drawHouse(color: string): HTMLCanvasElement | null {
   g.beginPath(); g.roundRect(27, 39, 10, 16, 2); g.fill();
   g.beginPath(); g.roundRect(18, 34, 6, 6, 1.5); g.fill();
   g.beginPath(); g.roundRect(40, 34, 6, 6, 1.5); g.fill();
+  if (badge) paintBadge(g, 50, 14, badge, mark);    // legends: the badge on the house's corner
   return c;
 }
 
+/** The status badge, radius 12 around (x, y): a glossy disc in the status colour, a dark rim, a white ring, its symbol. */
+function paintBadge(g: CanvasRenderingContext2D, x: number, y: number, badge: string, mark: HouseMark): void {
+  const r = 12;
+  g.save();
+  g.shadowColor = badge; g.shadowBlur = 7;
+  g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
+  const bg = g.createRadialGradient(x - 4, y - 4, 1, x, y, r);
+  bg.addColorStop(0, shade(badge, 0.45)); bg.addColorStop(0.6, badge); bg.addColorStop(1, shade(badge, -0.3));
+  g.fillStyle = bg; g.fill();
+  g.restore();
+  g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
+  g.lineWidth = 4.5; g.strokeStyle = 'rgba(10,10,16,.55)'; g.stroke();
+  g.lineWidth = 2.5; g.strokeStyle = '#ffffff'; g.stroke();
+  drawMark(g, mark, x, y);
+}
+
+/**
+ * The status badge as an image of its own, for the map's badge layer (map-shell.ts `listings-badge`): drawn over the
+ * house's top right corner at a size set by the zoom only, whatever the house's size. Image id `badge:<hex>:<mark>`;
+ * a 60 × 60 canvas at pixelRatio 2 (30 css px at icon-size 1).
+ */
+export const BADGE_PREFIX = 'badge:';
+export function badgeId(color: string, mark: HouseMark): string { return `${BADGE_PREFIX}${hex(color)}:${mark}`; }
+export function parseBadgeId(id: string): { color: string; mark: HouseMark } | null {
+  if (!id.startsWith(BADGE_PREFIX)) return null;
+  const [c, m] = id.slice(BADGE_PREFIX.length).split(':');
+  if (!/^[0-9a-f]{6}$/.test(c ?? '')) return null;
+  return { color: `#${c}`, mark: (HOUSE_MARKS as readonly string[]).includes(m) ? m as HouseMark : 'check' };
+}
+export function installBadge(map: MlMap, id: string): void {
+  const b = parseBadgeId(id);
+  if (!b || map.hasImage(id) || typeof document === 'undefined') return;
+  const c = document.createElement('canvas');
+  c.width = c.height = 60;
+  const g = c.getContext('2d');
+  if (!g) return;
+  g.scale(2, 2);
+  paintBadge(g, 15, 15, b.color, b.mark);
+  map.addImage(id, g.getImageData(0, 0, 60, 60), { pixelRatio: 2 });
+}
+
+/** A status symbol in white, centred on (x, y), about 14 px across. */
+function drawMark(g: CanvasRenderingContext2D, mark: HouseMark, x: number, y: number): void {
+  g.save();
+  g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#ffffff'; g.fillStyle = '#ffffff'; g.lineWidth = 3;
+  g.beginPath();
+  switch (mark) {
+    case 'x':
+      g.moveTo(x - 4.5, y - 4.5); g.lineTo(x + 4.5, y + 4.5); g.moveTo(x + 4.5, y - 4.5); g.lineTo(x - 4.5, y + 4.5); g.stroke(); break;
+    case 'mail':                                     // an envelope: its body and the flap's V
+      g.lineWidth = 2; g.roundRect(x - 6.5, y - 4.5, 13, 9.5, 1.5); g.stroke();
+      g.beginPath(); g.moveTo(x - 6, y - 3.8); g.lineTo(x, y + 0.8); g.lineTo(x + 6, y - 3.8); g.stroke(); break;
+    case 'eye':                                      // an almond and its pupil
+      g.lineWidth = 2; g.moveTo(x - 7, y); g.quadraticCurveTo(x, y - 7.5, x + 7, y); g.quadraticCurveTo(x, y + 7.5, x - 7, y);
+      g.closePath(); g.stroke();
+      g.beginPath(); g.arc(x, y, 2.4, 0, Math.PI * 2); g.fill(); break;
+    case 'form':                                     // a page with a folded corner and its lines filled in
+      g.lineWidth = 2; g.moveTo(x - 4.5, y - 6); g.lineTo(x + 1.5, y - 6); g.lineTo(x + 4.5, y - 3); g.lineTo(x + 4.5, y + 6);
+      g.lineTo(x - 4.5, y + 6); g.closePath(); g.stroke();
+      g.lineWidth = 1.6; g.beginPath();
+      for (const dy of [-1.5, 1.2, 3.8]) { g.moveTo(x - 2.3, y + dy); g.lineTo(x + 2.3, y + dy); }
+      g.stroke(); break;
+    case 'pause':
+      g.roundRect(x - 4.5, y - 5, 3.2, 10, 1); g.roundRect(x + 1.3, y - 5, 3.2, 10, 1); g.fill(); break;
+    case 'up':                                       // an arrow up: the bid goes up
+      g.moveTo(x, y + 5.5); g.lineTo(x, y - 5); g.moveTo(x - 4.5, y - 0.5); g.lineTo(x, y - 5); g.lineTo(x + 4.5, y - 0.5); g.stroke(); break;
+    default:                                         // a tick
+      g.moveTo(x - 5, y + 0.5); g.lineTo(x - 1.5, y + 4); g.lineTo(x + 5.5, y - 4); g.stroke();
+  }
+  g.restore();
+}
+
 export function installHouse(map: MlMap, id: string): void {
-  if (!id.startsWith(HOUSE_PREFIX) || map.hasImage(id)) return;
-  const canvas = drawHouse(`#${id.slice(HOUSE_PREFIX.length)}`);
+  const h = parseHouseId(id);
+  if (!h || map.hasImage(id)) return;
+  const canvas = drawHouse(h.color, h.badge, h.mark);
   const ctx = canvas?.getContext('2d');
   if (!canvas || !ctx) return;
   map.addImage(id, ctx.getImageData(0, 0, canvas.width, canvas.height), { pixelRatio: 2 });
 }
 
 const houseUrls = new Map<string, string>();
-/** Data URL of a house marker for legends ('' without canvas). */
-export function houseUrl(color: string): string {
-  const id = houseId(color);
-  if (!houseUrls.has(id)) houseUrls.set(id, drawHouse(`#${id.slice(HOUSE_PREFIX.length)}`)?.toDataURL() ?? '');
+/** Data URL of a house marker for legends ('' without canvas); with a badge, as a home in that status. */
+export function houseUrl(color: string, badge?: string | null, mark: HouseMark = 'check'): string {
+  const id = houseId(color, badge, mark);
+  if (!houseUrls.has(id)) houseUrls.set(id, drawHouse(`#${hex(color)}`, badge ? `#${hex(badge)}` : null, mark)?.toDataURL() ?? '');
   return houseUrls.get(id)!;
 }
 

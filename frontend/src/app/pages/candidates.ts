@@ -6,6 +6,8 @@ import { fmtKr, fmtNum, fmtScore, petClass, scoreColor } from '../format';
 import { PetBadge } from '../components/pet-badge';
 import { AdStatusBadge } from '../components/ad-status-badge';
 import { IssueTip } from '../components/issue-tip';
+import { FeedbackTip } from '../components/feedback-tip';
+import { StatusMenu } from '../components/status-menu';
 import { StaleTip } from '../components/stale-tip';
 import { ContractCell } from '../components/contract-cell';
 import { StatusBadge } from '../components/status-badge';
@@ -37,7 +39,7 @@ type Picker = { mode: 'like' | 'dislike'; tags: Set<string>; note: string } | nu
  */
 @Component({
   selector: 'fh-candidates',
-  imports: [FormsModule, RouterLink, CandidateFilters, ScoreTip, DecimalPipe, DatePipe, PetBadge, SiteLogo, NgTemplateOutlet, AdStatusBadge, IssueTip, StaleTip, ContractCell, CandidateColumns, ListingCard, StatusBadge, StatusFilter, CandidateBoard, RecomputeButton],
+  imports: [FormsModule, RouterLink, CandidateFilters, ScoreTip, FeedbackTip, StatusMenu, DecimalPipe, DatePipe, PetBadge, SiteLogo, NgTemplateOutlet, AdStatusBadge, IssueTip, StaleTip, ContractCell, CandidateColumns, ListingCard, StatusBadge, StatusFilter, CandidateBoard, RecomputeButton],
   template: `
   <div class="fh-page-head">
     <h1>Candidates</h1>
@@ -61,11 +63,6 @@ type Picker = { mode: 'like' | 'dislike'; tags: Set<string>; note: string } | nu
       [title]="fs.hideClosed() ? 'Homes whose ad is closed on every site (applications over, let, removed, gone) are hidden: click to show them' : 'Closed ads are shown: click to hide them'">
       <span class="fh-rej-dot"></span>{{ fs.hideClosed() ? 'Closed hidden' : 'Hide closed' }}</button>
     <fh-recompute-button [running]="recomputing()" (started)="follow($event)" />
-    <span class="small text-body-secondary ms-auto">
-      <span class="fh-kbd">j</span>/<span class="fh-kbd">k</span> move · <span class="fh-kbd">←</span>/<span class="fh-kbd">→</span> page · <span class="fh-kbd">⏎</span> open ·
-      <span class="fh-kbd">s</span> shortlist · <span class="fh-kbd">l</span> like · <span class="fh-kbd">r</span> reject · <span class="fh-kbd">a</span> archive ·
-      <span class="fh-kbd">w</span> write to landlord
-    </span>
   </div>
   @if (scope().length) {
     <div class="d-flex flex-wrap gap-2 mb-2">
@@ -148,10 +145,12 @@ type Picker = { mode: 'like' | 'dislike'; tags: Set<string>; note: string } | nu
                 </td> }
                 @case ('transport') { <td class="fh-idx" [style.color]="idx(r.house_transport)" [title]="houseTitle(r, 'transport')">{{ int(r.house_transport) }}@if (r.house_estimated) { <i class="fh-est-dot inline"></i> }</td> }
                 @case ('services') { <td class="fh-idx" [style.color]="idx(r.house_services)" [title]="houseTitle(r, 'services')">{{ int(r.house_services) }}</td> }
-                @case ('status') { <td><fh-status-badge [status]="r.status" [soft]="true" /></td> }
+                @case ('status') { <td><span class="fh-st-ctx" (contextmenu)="openStatusMenu($event, r)"
+                  title="Right-click to change the status"><fh-status-badge [status]="r.status" [soft]="true" /></span></td> }
                 @case ('area') { <td>@if (r.origin_site) { <fh-site-logo class="me-1" [slug]="r.origin_site" [title]="originTip(r)" /> }{{ r.area }} <span class="text-body-secondary small">{{ r.address_raw }}</span></td> }
                 @case ('move_in') { <td class="text-nowrap" [style.color]="mv?.colour" [title]="mv?.title ?? (r.available_from ? '' : 'The ad gives no move-in date')">
                   {{ r.available_from ? (r.available_from | date: 'd MMM y') : '–' }}</td> }
+                @case ('feedback') { <td class="text-center"><fh-feedback-tip [last]="r.feedback_last ?? null" [guess]="r.feedback_guess ?? null" [auto]="r.feedback_auto_tags ?? []" /></td> }
                 @case ('issues') { <td class="text-center">@if (r.issue_codes?.length) { <fh-issue-tip [issues]="issuesOf(r)" /> }</td> }
                 @case ('rooms') { <td [style.color]="ro?.colour" [title]="ro?.title ?? ''">{{ num(r.rooms_rok) }}{{ r.has_sovalkov ? '+alkov' : '' }}</td> }
                 @case ('size') { <td [style.color]="rs?.colour" [title]="rs?.title ?? ''">{{ num(r.size_m2) }}</td> }
@@ -181,6 +180,10 @@ type Picker = { mode: 'like' | 'dislike'; tags: Set<string>; note: string } | nu
         (scored, not rejected) and your targets in config/profile.yaml: green good, amber middling, red poor or past your limit. Hover a value for why.</div>
     }
   }
+  @if (statusMenu(); as m) {
+    <fh-status-menu [statuses]="tags.statuses()" [status]="m.row.status" [title]="m.row.short_id" [x]="m.x" [y]="m.y"
+      (picked)="setStatus(m.row, $event)" (closed)="statusMenu.set(null)" />
+  }
   <!-- one hover card, reused: its minimap stays alive between rows -->
   <div class="fh-ltip" [class.off]="!tip()" [style.top.px]="tip()?.top ?? -1000" [style.left.px]="tip()?.left ?? -1000">
     <fh-listing-card [listing]="tip()?.row" />
@@ -208,6 +211,8 @@ export class CandidatesPage implements OnInit, OnDestroy {
   protected error = signal('');
   protected message = signal('');
   protected picker = signal<Picker>(null);
+  /** The status menu of a row, opened by a right click on its status badge, at the pointer. */
+  protected statusMenu = signal<{ row: Listing; x: number; y: number } | null>(null);
   protected selected = computed(() => this.rows()[this.cursor()]);
   /** The homes from the server (status, search, scope and "hide rejected" applied); `rows` adds the ranges and the sort. */
   protected all = signal<Listing[]>([]);
@@ -448,6 +453,10 @@ export class CandidatesPage implements OnInit, OnDestroy {
     });
   }
 
+  protected openStatusMenu(ev: MouseEvent, r: Listing): void {
+    ev.preventDefault();
+    this.statusMenu.set({ row: r, x: ev.clientX, y: ev.clientY });
+  }
   protected setStatus(r: Listing, status: string): void {
     const prev = r.status;
     this.all.update((rows) => rows.map((x) => (x.short_id === r.short_id ? { ...x, status } : x)));
@@ -460,6 +469,7 @@ export class CandidatesPage implements OnInit, OnDestroy {
   @HostListener('document:keydown', ['$event'])
   onKey(ev: KeyboardEvent): void {
     const target = ev.target as HTMLElement;
+    if (this.statusMenu()) return;               // the menu has the keys (↑ ↓, Esc)
     if (this.picker()) {
       if (ev.key === 'Escape') this.picker.set(null);
       else if (ev.key === 'Enter' && target.tagName !== 'INPUT') this.savePicker();

@@ -6,7 +6,7 @@ import { walkTone } from '../format';
 import { HouseLocation, TransitResult } from '../models';
 import { ApiService } from '../services/api.service';
 import { HouseHome, HouseRoutes, HouseZone } from './house-bubbles';
-import { HouseTravelStore, mergeTrips } from './house-travel.store';
+import { HouseTravelStore, mergeTrips, withPicks } from './house-travel.store';
 
 const walk = (set: string, minutes: number | null, n = 1) =>
   ({ set, minutes, metres: minutes == null ? null : minutes * 78, target: minutes == null ? null : `Some ${set}`,
@@ -82,7 +82,7 @@ describe('house bubbles', () => {
     expect(store.showServices()).toBe(false);
     compute().click();
     f.detectChanges();
-    expect(api.listingTransit).toHaveBeenCalledWith('L-TEST', false, 'points');
+    expect(api.listingTransit).toHaveBeenCalledWith('L-TEST', false, 'points', true);
     expect(el.textContent).toContain('27 min');
     expect(el.querySelectorAll('.fh-leg').length).toBe(2);
     expect(store.showServices()).toBe(false);                                        // the points' routes are drawn
@@ -96,7 +96,7 @@ describe('house bubbles', () => {
     expect(compute().textContent?.replace(/\s+/g, ' ').trim()).toBe('Compute routes to nearby services 2 API calls');
     compute().click();
     f.detectChanges();
-    expect(api.listingTransit).toHaveBeenCalledWith('L-TEST', false, 'services');
+    expect(api.listingTransit).toHaveBeenCalledWith('L-TEST', false, 'services', true);
     expect(store.tab()).toBe('services');
     store.tab.set('points');
   });
@@ -117,6 +117,78 @@ describe('house bubbles', () => {
     expect(store.isDone('L-TEST', 'points')).toBe(true);
     expect(store.tab()).toBe('points');
     expect((f.nativeElement as HTMLElement).textContent).toContain('27 min');
+  });
+
+  it('folds each computed route, unfolds it into its departures and rides, and draws the departure picked', () => {
+    const leg = (line: string, t0: string, t1: string, minutes: number) => ({ mode: 'bus', line, color: '#d6232f', direction: 'Solna', minutes,
+      from: { name: 'Duvkullavägen', lat: 0, lon: 0, time: t0 }, to: { name: 'Solnahallen', lat: 0, lon: 0, time: t1 }, path: [], on_track: true });
+    const opts = [
+      { minutes: 20, depart: '07:50', arrive: '08:10', transfers: 0, legs: [leg('512', '07:50', '08:10', 20)] },
+      { minutes: 25, depart: '08:05', arrive: '08:30', transfers: 0, legs: [leg('513', '08:05', '08:30', 25)] },
+    ];
+    const office = { ...TRANSIT.trips[0], ...opts[1], options: opts, chosen: 1 };
+    const api = { listingTransit: vi.fn((_id: string, dry: boolean) => of(dry
+      ? { destinations: 1, calls: 0, cached: 1, ttl_days: 30, provider: 'resrobot' } : { ...TRANSIT, trips: [office] })) };
+    TestBed.configureTestingModule({ imports: [HouseRoutes], providers: [provideRouter([]), { provide: ApiService, useValue: api }] });
+    const store = TestBed.inject(HouseTravelStore);
+    store.compute('L-TEST', 'points');
+    const f = TestBed.createComponent(HouseRoutes);
+    f.componentRef.setInput('loc', LOC);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    const row = () => el.querySelector('.fh-trow') as HTMLElement;
+    expect(el.querySelector('.fh-rd')).toBeNull();                                   // folded at first
+    expect(row().textContent).toContain('2 departures');
+    row().click();
+    f.detectChanges();
+    expect(store.pinned()).toEqual({ trip: 'office', leg: undefined });              // unfolding frames the route
+    const rd = el.querySelector('.fh-rd') as HTMLElement;
+    expect([...rd.querySelectorAll('.fh-rd-dep')].map((b) => b.textContent?.trim())).toEqual(['07:50', '08:05']);
+    expect(rd.querySelector('.fh-rd-dep.on')?.textContent?.trim()).toBe('08:05');    // the one the slot asks for
+    expect(rd.textContent).toContain('scored');
+    expect(rd.textContent).toContain('Bus 513 towards Solna');
+    expect(rd.textContent).toContain('Duvkullavägen');
+    (rd.querySelector('.fh-rd-arrow') as HTMLButtonElement).click();                // ‹ the earlier departure
+    f.detectChanges();
+    expect(store.picks()).toEqual({ 'L-TEST|office': 0 });
+    expect(store.shown('L-TEST')?.trips[0].legs[0].line).toBe('512');                // what the maps draw
+    expect(row().textContent).toContain('20 min');
+    expect(el.querySelector('.fh-rd')?.textContent).not.toContain('scored');
+    (el.querySelector('.fh-tchev') as HTMLButtonElement).click();                   // fold again
+    f.detectChanges();
+    expect(el.querySelector('.fh-rd')).toBeNull();
+    store.focusOn('office', 0);                                                      // a click on the route on the map
+    f.detectChanges();
+    expect(el.querySelector('.fh-rd')).not.toBeNull();
+    store.unpin();
+  });
+
+  it('replaces a trip by its picked departure only when it has one', () => {
+    const r = { ...TRANSIT, trips: [{ ...TRANSIT.trips[0], options: [{ minutes: 9, legs: [] }, { minutes: 27, legs: [] }], chosen: 1 }] };
+    expect(withPicks(r, 'L-TEST', {})).toBe(r);
+    expect(withPicks(r, 'L-TEST', { 'L-TEST|office': 1 })).toBe(r);
+    expect(withPicks(r, 'L-TEST', { 'L-TEST|office': 0 })?.trips[0].minutes).toBe(9);
+    expect(withPicks(r, 'L-X', { 'L-TEST|office': 0 })).toBe(r);
+  });
+
+  it('offers to get the other departures of routes cached with one only, counting their calls', async () => {
+    const api = { listingTransit: vi.fn((_id: string, dry: boolean) => of(dry
+      ? { destinations: 4, calls: 0, cached: 4, single: 3, ttl_days: 30, provider: 'resrobot' }
+      : { ...TRANSIT, trips: TRANSIT.trips.filter((x) => x.kind === 'point') })) };
+    TestBed.configureTestingModule({ imports: [HouseRoutes], providers: [provideRouter([]), { provide: ApiService, useValue: api }] });
+    const f = TestBed.createComponent(HouseRoutes);
+    f.componentRef.setInput('loc', LOC);
+    f.detectChanges();
+    await Promise.resolve();
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    expect(api.listingTransit).toHaveBeenCalledWith('L-TEST', false, 'points');       // cached ones load at once, as they are
+    const btn = el.querySelector<HTMLButtonElement>('.fh-tbtns button')!;
+    expect(btn.textContent?.replace(/\s+/g, ' ').trim()).toBe('Get the other departures 3 API calls');
+    btn.click();
+    f.detectChanges();
+    expect(api.listingTransit).toHaveBeenLastCalledWith('L-TEST', false, 'points', true);
+    expect(btn.textContent?.replace(/\s+/g, ' ').trim()).toBe('Compute again cached');
   });
 
   it('shows transport with reach, marked estimate with an orange dot when some minutes are estimated', () => {

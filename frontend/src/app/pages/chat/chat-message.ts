@@ -2,12 +2,14 @@ import { Component, computed, effect, inject, input, signal, untracked } from '@
 import { DatePipe } from '@angular/common';
 import { InfoButton } from '../../components/info';
 import { MessageVersion } from '../../models';
+import { SitesStore } from '../../services/sites.store';
 import { ChatPromptDialog } from './chat-prompt';
 import { ChatStore } from './chat.store';
 import { placeholderParts, wordDiff } from './word-diff';
 
 /** The message bubble: one version at a time (◂ ▸), the words it changed, [placeholders] as pills, the copy in
- *  another language, and Copy / Mark as sent / Open prompt. */
+ *  another language, and Copy / Open on the site (each ad of the listing, open ones first, in a new tab) / Mark as
+ *  sent / Open prompt. */
 @Component({
   selector: 'fh-chat-message',
   imports: [DatePipe, InfoButton, ChatPromptDialog],
@@ -47,7 +49,11 @@ import { placeholderParts, wordDiff } from './word-diff';
       <div class="d-flex flex-wrap gap-2 mt-2 align-items-center">
         <button type="button" class="fh-btn-glow" (click)="copy(v)">{{ copied() ? 'Copied ✓' : (v.translation ? 'Copy message' : 'Copy') }}</button>
         @if (v.translation) { <button type="button" class="fh-btn-ghost" (click)="copy(v, true)">Copy with the translation</button> }
-        @if (confirming()) {
+        @for (a of ads(); track a.url) {
+          <a class="fh-btn-ghost fh-copen" [href]="a.url" target="_blank" rel="noopener noreferrer"
+            [title]="a.open ? 'Open the ad to send the message there' : 'This ad looks ' + (a.status ?? 'unchecked') + ': open it to check'">Open on {{ a.name }} ↗</a>
+        }
+                @if (confirming()) {
           <span class="small">You sent v{{ v.version }} yourself? The listing becomes <b>contacted</b>.</span>
           <button type="button" class="fh-btn-glow t-warn" (click)="markSent(v)">Yes, mark as sent</button>
           <button type="button" class="fh-btn-ghost" (click)="confirming.set(false)">Cancel</button>
@@ -74,6 +80,13 @@ export class ChatMessage {
   protected showDiff = signal(false);
   protected confirming = signal(false);
   protected copied = signal(false);
+  private sites = inject(SitesStore);
+  /** The listing's ads to send the message on: open ones first, each with its site's name. */
+  protected ads = computed(() => (this.store.resources()?.pack.ad_status ?? [])
+    .filter((a): a is typeof a & { url: string } => !!a.url)
+    .map((a) => ({ url: a.url, status: a.status, open: a.status === 'open' || a.status == null || a.status === 'unknown',
+                   name: this.sites.name(a.site) }))
+    .sort((a, b) => Number(b.open) - Number(a.open)));
   protected promptOf = signal<string | null>(null);
   protected version = computed(() => this.versions()[this.idx()] ?? null);
   protected bodyParts = computed(() => placeholderParts(this.version()?.body ?? ''));
@@ -83,6 +96,7 @@ export class ChatMessage {
   });
 
   constructor() {
+    this.sites.load();
     // a new version arrives: show it
     effect(() => { const n = this.versions().length; untracked(() => this.idx.set(Math.max(0, n - 1))); });
   }

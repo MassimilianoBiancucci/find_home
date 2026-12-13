@@ -57,6 +57,32 @@ def pet_status_from_text(text: str | None) -> tuple[str, str | None]:
     return found.status, found.evidence
 
 
+# The build year an ad states in words: "byggd år 1954", "Byggår: 1954", "uppförd 1930", "built in 1962". Only these
+# verbs and nouns count: a renovation ("stambyttes 2008", "kök från 2008") is never a build year. The same pattern,
+# in Postgres syntax, backfills the stored listings (migrations/028_build_year_from_text.sql).
+BUILD_YEAR = re.compile(
+    r"\b(?:(?:byggd|byggda|byggt|byggdes|uppförd|uppfört|uppfördes|färdigställd|färdigställt|färdigställdes|nybyggd|nybyggt)"
+    r"\s+(?:år\s+|under\s+|i\s+)?|(?:byggår|byggåret|byggnadsår|byggnadsåret)\s*:?\s*|(?:built|constructed|completed)"
+    r"\s+(?:in\s+)?)(1[89]\d{2}|20\d{2})\b", re.IGNORECASE)
+
+
+def build_year_from_text(text: str | None, this_year: int | None = None) -> tuple[int | None, str | None]:
+    """(year, the sentence that states it) from an ad's text; (None, None) when it states none, or a year that
+    cannot be one (before 1800, or more than 3 years ahead)."""
+    from datetime import date
+
+    m = BUILD_YEAR.search(text or "")
+    if not m:
+        return None, None
+    year = int(m.group(1))
+    if not 1800 <= year <= (this_year or date.today().year) + 3:
+        return None, None
+    start = max((text or "").rfind(".", 0, m.start()) + 1, m.start() - 120)
+    end = (text or "").find(".", m.end())
+    quote = (text or "")[start:end + 1 if end != -1 and end - m.end() < 120 else m.end()].strip()
+    return year, quote
+
+
 CONTRACT_WORDS = {
     "förstahand": "first_hand", "first-hand": "first_hand", "first hand": "first_hand", "hyresrätt": "first_hand",
     "andrahand": "second_hand", "second-hand": "second_hand", "second hand": "second_hand",

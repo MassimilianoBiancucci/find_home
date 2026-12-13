@@ -31,6 +31,17 @@ def test_ingest_idempotent_and_cross_site_dedupe(client, sample_listings):
     assert detail["listing"]["pet_status"] == "ask"        # not downgraded by blocket's "unknown"
 
 
+def test_ingest_reads_the_build_year_from_the_ads_words(client, sample_listings):
+    words = dict(sample_listings[0], description_excerpt="Ljus tvåa. Fastigheten är byggd år 1954. Stambyte 2008.")
+    words.pop("build_year", None)
+    sid = client.post("/api/ingest/listings", json={"listings": [words]}).json()["items"][0]["short_id"]
+    L = client.get(f"/api/listings/{sid}").json()["listing"]
+    assert L["build_year"] == 1954 and L["attributes"]["build_year_quote"] == "Fastigheten är byggd år 1954."
+    assert L["building_age"] == "post_war"
+    again = client.post("/api/ingest/listings", json={"listings": [words]}).json()
+    assert again["unchanged"] == 1                             # the rule is not a change of the ad
+
+
 def test_change_detected_per_source(client, sample_listings):
     client.post("/api/ingest/listings", json={"listings": sample_listings})
     changed = dict(sample_listings[3], rent_sek=18500)
@@ -55,6 +66,12 @@ def test_status_feedback_and_scores(client, sample_listings):
     rejected = next(r for r in rows if r["short_id"] == ids["s-9"])
     assert rejected["score"] is None and "pet_status_exclude" in rejected["rejected_by"]
     assert rows[0]["score"] is not None
+    # the Feedback column: your latest feedback, else the guess (none below 3 judged homes)
+    liked = next(r for r in rows if r["short_id"] == ids["q-1002"])
+    assert liked["feedback_last"]["polarity"] == "like" and liked["feedback_last"]["tags"] == ["bright", "balcony"]
+    assert liked["feedback_guess"] is None
+    assert rejected["feedback_last"] is None and rejected["feedback_guess"] is None
+    assert liked["feedback_auto_tags"] == [] and isinstance(rejected["feedback_auto_tags"], list)
 
 
 def test_commute_dry_run_and_estimates(client, sample_listings):

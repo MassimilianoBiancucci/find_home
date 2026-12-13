@@ -7,7 +7,8 @@ The Chat page helps you write to a landlord about **one listing**, on request. I
 - **Write message**: a first message built from the alerts you ticked, your usual questions, your pets and your
   presentation. You then tune it in a chat box; each change is a new version.
 
-The app never sends anything. You copy the message, send it on the site, and **Mark as sent** sets the listing's
+The app never sends anything. You copy the message, **Open on <site>** opens the ad in a new tab (one link per ad of
+the listing, open ones first, from the context pack's ad status), you send it there, and **Mark as sent** sets the listing's
 status to `contacted`. Batch generation over many listings does not exist yet ([issues](../issues/issues.md#chat)).
 
 The app still contains no LLM code. A turn is an agent run of kind `chat`: the launcher spawns `claude -p` with no
@@ -243,7 +244,7 @@ Router [`api/routers/chat.py`](../../backend/src/findhome/api/routers/chat.py), 
 | Box | Content | Component |
 |---|---|---|
 | left (bubbles) | Listing picker, Functions, Conversations | [`chat-side.ts`](../../frontend/src/app/pages/chat/chat-side.ts) |
-| centre | the turns, the alerts bubble, the message bubble, the chat box | [`ChatPage`](../../frontend/src/app/pages/chat/chat.ts#L110), [`ChatAlerts`](../../frontend/src/app/pages/chat/chat-alerts.ts#L62), [`ChatMessage`](../../frontend/src/app/pages/chat/chat-message.ts#L68) |
+| centre | the turns, the alerts bubble, the message bubble, the chat box | [`ChatPage`](../../frontend/src/app/pages/chat/chat.ts#L110), [`ChatAlerts`](../../frontend/src/app/pages/chat/chat-alerts.ts#L62), [`ChatMessage`](../../frontend/src/app/pages/chat/chat-message.ts#L74) |
 | right panel | Controls; your details (cards saved into contact.yaml), usual questions, listing context (read-only), prompts | [`ChatControlsPanel`](../../frontend/src/app/pages/chat/chat-panel.ts#L63), [`ChatResourcesPanel`](../../frontend/src/app/pages/chat/chat-panel.ts#L135) |
 
 ```mermaid
@@ -276,8 +277,8 @@ stateDiagram-v2
 
 ## Entry points and help
 
-- The listing page's **✉ Write to landlord** ([`detail.ts`](../../frontend/src/app/pages/detail.ts#L56)) and the
-  **w** key in Candidates ([`onKey()`](../../frontend/src/app/pages/candidates.ts#L476)) open
+- The listing page's **✉ Write to landlord** ([`detail.ts`](../../frontend/src/app/pages/detail.ts#L57)) and the
+  **w** key in Candidates ([`onKey()`](../../frontend/src/app/pages/candidates.ts#L470)) open
   `/chat/<id>?start=alerts`: Find what to ask starts only when the listing has no conversation, else the newest one
   opens ([`load()`](../../frontend/src/app/pages/chat/chat.store.ts#L46)). The button shows the newest
   conversation's version and whether it was sent.

@@ -133,7 +133,7 @@ export function sortRows(rows: Listing[], s: Sort): Listing[] {
 const STATUSES_KEY = 'fh.candidates.statuses';
 /** The list toggles kept in this browser, each under its own key. */
 const TOGGLE_KEYS = { hideRejected: 'fh.candidates.hideRejected', hideClosed: 'fh.candidates.hideClosed',
-  moveInMisses: 'fh.candidates.moveInMisses' } as const;
+  moveInMisses: 'fh.candidates.moveInMisses', hideStatusRejected: 'fh.explore.hideStatusRejected' } as const;
 export type ListToggle = keyof typeof TOGGLE_KEYS;
 function readBool(key: string, fallback: boolean): boolean {
   try { const v = localStorage.getItem(key); return v === 'true' ? true : v === 'false' ? false : fallback; }
@@ -145,18 +145,52 @@ function readList(key: string): string[] {
   catch { return []; }
 }
 
-/** Filters, sort and the list toggles of the candidates list: kept while you open homes and come back; the toggles
- *  and the status filter are also kept in this browser. */
+/** The ranges, chosen and left-out values and the sort, kept in this browser under one key. */
+const FILTERS_KEY = 'fh.candidates.filters';
+interface Saved { filters: Filters; cats: Cats; excl: Cats; sort: Sort }
+
+/** What was saved, keeping only well-formed entries (an unknown field or a bad value is dropped, never an error). */
+export function readSaved(raw: string | null): Saved {
+  const out: Saved = { filters: {}, cats: {}, excl: {}, sort: { key: 'score', dir: -1 } };
+  let v: Record<string, unknown>;
+  try { v = JSON.parse(raw ?? '{}'); } catch { return out; }
+  if (!v || typeof v !== 'object') return out;
+  const num = (x: unknown) => (x === null || typeof x === 'number' ? x : undefined);
+  const known = new Set<string>(FILTER_FIELDS.map((f) => f.key));
+  for (const [k, f] of Object.entries((v['filters'] ?? {}) as Record<string, Partial<RangeFilter>>)) {
+    const lo = num(f?.lo), hi = num(f?.hi);
+    if (known.has(k) && lo !== undefined && hi !== undefined) out.filters[k as FilterKey] = { lo, hi, dropUnknown: f.dropUnknown === true };
+  }
+  const cats = new Set<string>(CAT_FIELDS.map((c) => c.key));
+  for (const part of ['cats', 'excl'] as const) {
+    for (const [k, l] of Object.entries((v[part] ?? {}) as Record<string, unknown>)) {
+      const vals = Array.isArray(l) ? l.filter((x): x is string => typeof x === 'string') : [];
+      if (cats.has(k) && vals.length) out[part][k as CatKey] = vals;
+    }
+  }
+  const so = v['sort'] as Partial<Sort> | undefined;
+  if (so && typeof so.key === 'string' && (so.dir === 1 || so.dir === -1)) out.sort = { key: so.key, dir: so.dir };
+  return out;
+}
+function loadSaved(): Saved {
+  try { return readSaved(localStorage.getItem(FILTERS_KEY)); } catch { return readSaved(null); }
+}
+
+/** Filters, sort and the list toggles of the candidates list, all kept in this browser: the ranges, the chosen and
+ *  left-out values (⊘) and the sort under one key, the toggles and the status filter each under their own. */
 @Injectable({ providedIn: 'root' })
 export class CandidateFiltersStore {
-  readonly filters = signal<Filters>({});
-  readonly cats = signal<Cats>({});
-  readonly sort = signal<Sort>({ key: 'score', dir: -1 });
+  private saved = loadSaved();
+  readonly filters = signal<Filters>(this.saved.filters);
+  readonly cats = signal<Cats>(this.saved.cats);
+  readonly sort = signal<Sort>(this.saved.sort);
   readonly hideRejected = signal(readBool(TOGGLE_KEYS.hideRejected, false));
   /** Listings whose ad is closed on every site (applications over, let, removed, gone): hidden unless you ask. */
   readonly hideClosed = signal(readBool(TOGGLE_KEYS.hideClosed, true));
   /** With rejected homes hidden: also show those rejected only by the move-in window (too early or too late). */
   readonly moveInMisses = signal(readBool(TOGGLE_KEYS.moveInMisses, false));
+  /** Explore: the homes whose status you set to rejected are left off the map (shown faded when you bring them back). */
+  readonly hideStatusRejected = signal(readBool(TOGGLE_KEYS.hideStatusRejected, true));
   /** Flips one list toggle and keeps it in this browser. */
   toggle(key: ListToggle): void {
     const s = this[key]; s.update((v) => !v);
@@ -173,30 +207,41 @@ export class CandidateFiltersStore {
   /** Set for a moment when the list reloads after "hide rejected": the charts open and animate to the new data. */
   readonly pulse = signal(false);
   /** Values left out per category (the ⊘ next to a chip); a group with a chosen value has none. */
-  readonly excl = signal<Cats>({});
+  readonly excl = signal<Cats>(this.saved.excl);
   readonly active = computed(() => (Object.values(this.filters()) as RangeFilter[]).filter(isActive).length
     + Object.values(this.cats()).filter((v) => v?.length).length + Object.values(this.excl()).filter((v) => v?.length).length);
 
   set(key: FilterKey, f: RangeFilter | null): void {
     this.filters.update((all) => { const next = { ...all }; if (f && isActive(f)) next[key] = f; else delete next[key]; return next; });
+    this.save();
   }
-  clear(): void { this.filters.set({}); this.cats.set({}); this.excl.set({}); }
+  /** Keeps the ranges, the chosen and left-out values and the sort in this browser (after every change). */
+  private save(): void {
+    const v: Saved = { filters: this.filters(), cats: this.cats(), excl: this.excl(), sort: this.sort() };
+    try { localStorage.setItem(FILTERS_KEY, JSON.stringify(v)); } catch { /* storage unavailable */ }
+  }
+  /** Clears the ranges and the chosen and left-out values (the sort and the list toggles stay). */
+  clear(): void { this.filters.set({}); this.cats.set({}); this.excl.set({}); this.save(); }
   /** Adds or removes one value of a category; choosing one drops the group's exclusions (only the chosen ones show). */
   toggleCat(key: CatKey, value: string): void {
     this.cats.update((all) => flip(all, key, value));
     if (this.cats()[key]?.length) this.excl.update((all) => { const out = { ...all }; delete out[key]; return out; });
+    this.save();
   }
   /** Leaves out (or back in) the homes with one value of a category; only while no value of the group is chosen. */
   toggleExcl(key: CatKey, value: string): void {
     if (this.cats()[key]?.length) return;
     this.excl.update((all) => flip(all, key, value));
+    this.save();
   }
   clearCat(key: CatKey): void {
     for (const sig of [this.cats, this.excl]) sig.update((all) => { const out = { ...all }; delete out[key]; return out; });
+    this.save();
   }
   sortBy(key: SortKey): void {
     const s = this.sort();
     this.sort.set(s.key === key ? { key, dir: (s.dir * -1) as 1 | -1 } : { key, dir: SORTS[key]?.first ?? -1 });
+    this.save();
   }
   private pulseTimer: ReturnType<typeof setTimeout> | null = null;
   flash(ms = 1800): void {
@@ -230,7 +275,9 @@ interface Tip { key: FilterKey; x: number; y: number; edge: 'l' | 'r' | null; he
   template: `
   <div class="fh-cf-top">
     <span><b>{{ count() }}</b> of {{ store.base().length }} homes</span>
-    @if (store.active()) { <button type="button" class="btn btn-link btn-sm p-0 ms-auto" (click)="store.clear()">reset {{ store.active() }} filter{{ store.active() === 1 ? '' : 's' }}</button> }
+    <button type="button" class="fh-btn-ghost fh-cf-clear ms-auto" [disabled]="!store.active()" (click)="store.clear()"
+      [title]="store.active() ? 'Clear the ' + store.active() + ' filter' + (store.active() === 1 ? '' : 's') + ' (they are kept in this browser until you do)' : 'No filter on'">
+      ✕ Clear@if (store.active()) { <span class="fh-cf-n">{{ store.active() }}</span> }</button>
   </div>
   @for (g of cats(); track g.c.key) {
     <div class="fh-cg" [class.on]="g.on">
@@ -294,6 +341,11 @@ interface Tip { key: FilterKey; x: number; y: number; edge: 'l' | 'r' | null; he
     :host { display: block; --rf-hot: linear-gradient(180deg, #ff6ad5 0%, #c43dff 45%, #6a5cff 100%); }
     .fh-cf-top { display: flex; align-items: baseline; gap: 6px; font-size: .8rem; color: var(--bs-secondary-color); margin-bottom: 6px; }
     .fh-cf-top b { color: var(--bs-body-color); }
+    .fh-cf-top { align-items: center; }
+    .fh-cf-clear { padding: 2px 10px; font-size: .74rem; }
+    .fh-cf-clear:disabled { opacity: .45; }
+    .fh-cf-n { display: inline-block; min-width: 16px; padding: 0 5px; border-radius: 999px; font-size: .64rem; font-weight: 700;
+      line-height: 1.5; text-align: center; color: #fff; background: var(--fh-violet); box-shadow: 0 0 6px var(--fh-violet-soft); }
     .fh-rf { padding: 6px 8px 4px; margin: 0 -8px 2px; border-radius: 8px; transition: background .2s; }
     .fh-rf:hover, .fh-rf:focus-within { background: var(--fh-hover); }
     .fh-rf-head { display: flex; align-items: baseline; gap: 6px; font-size: .8rem; }

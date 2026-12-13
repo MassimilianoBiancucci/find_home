@@ -4,13 +4,15 @@ import { forkJoin } from 'rxjs';
 import type { Map as MlMap, StyleSpecification } from 'maplibre-gl';
 import { ApiService, apiError } from '../../services/api.service';
 import { ThemeService } from '../../services/theme.service';
-import { blipExpr, installBlip, installHouse, installObject, installPin } from '../../components/map-icons';
+import { HouseMark, blipExpr, installBadge, installBlip, installHouse, installObject, installPin } from '../../components/map-icons';
+import { STATUS_TONE } from '../../components/status-badge';
 import { applyDarkWater } from './dark-style';
 import { MapLib, MapStateService } from './map-state.service';
 import { PoiLayersService } from './poi-layers.service';
 import { TransitLayersService } from './transit-layers.service';
 import { ConnectivityService } from './connectivity.service';
-import { ContextMenuService } from './context-menu.service';
+import { ContextMenuService, MenuPlace } from './context-menu.service';
+import { openInGoogleMaps } from '../../components/google-maps';
 import { MapContextMenu } from './map-context-menu';
 import { LayersDrawer } from './layers-drawer';
 
@@ -62,12 +64,53 @@ const GLOWS = ['all', ['==', ['get', 'status'], 'new'], ['!=', ['get', 'ad_open'
 export function listingFilters(focus: string | null): Record<string, unknown> {
   const notFocus = focus ? [['!=', ['get', 'short_id'], focus]] : [];
   const all = (...f: unknown[]) => (f.length + notFocus.length > 1 ? ['all', ...f, ...notFocus] : f[0]);
-  return { 'listings-halo': all(SCORED, GLOWS), listings: all(SCORED), 'listings-rejected': all(['!', SCORED]) };
+  return { 'listings-halo': all(SCORED, GLOWS), listings: all(SCORED), 'listings-badge': all(SCORED, HAS_BADGE),
+    'listings-rejected': all(['!', SCORED]) };
 }
 
 /** A listing's score colour on the map (the same steps as its house icon). */
 const SCORE_COLOUR = ['case', ['==', ['get', 'score'], null], '#888888',
   ['step', ['to-number', ['get', 'score'], 0], '#e53e3e', 0.5, '#d69e2e', 0.75, '#1f9d55']];
+
+/** The symbol in each status's badge (a status not listed: a tick). */
+export const STATUS_MARK: Record<string, HouseMark> = {
+  shortlisted: 'check', contacted: 'mail', viewing: 'eye', applied: 'form', on_hold: 'pause', bidding: 'up',
+  assigned_elsewhere: 'x', rejected: 'x', archived: 'x',
+};
+/** The badge image key of a status (`<hex>:<mark>`): the status colour and its symbol; '' while new (no badge). */
+export function statusBadgeKey(status: string): string {
+  if (status === 'new') return '';
+  return `${(STATUS_TONE[status] ?? '#8a8aa0').replace('#', '').toLowerCase()}:${STATUS_MARK[status] ?? 'check'}`;
+}
+/** A listing's house image: its score colour (as SCORE_COLOUR). */
+export const HOUSE_IMAGE = ['case', ['==', ['get', 'score'], null], 'house:888888',
+  ['step', ['to-number', ['get', 'score'], 0], 'house:e53e3e', 0.5, 'house:d69e2e', 0.75, 'house:1f9d55']];
+/** A home you have dealt with (any status but new) wears a status badge. */
+const HAS_BADGE = ['!=', ['coalesce', ['get', 'status'], 'new'], 'new'];
+/** A listing's badge image (installBadge in map-icons.ts). */
+export const BADGE_IMAGE = ['concat', 'badge:', ['match', ['coalesce', ['get', 'status'], 'new'],
+  ...Object.keys(STATUS_TONE).flatMap((st) => [st, statusBadgeKey(st)]), statusBadgeKey('other')]];
+/** The house's size factor by zoom (its icon-size is this times SCORE_SIZE) and the badge's own size by zoom. */
+const HOUSE_ZOOM: [number, number][] = [[9, 0.85], [13, 1.1], [16, 1.4]];
+const BADGE_ZOOM: Record<number, number> = { 9: 0.75, 13: 0.9, 16: 1.05 };   // 22.5, 27, 31.5 css px
+export const BADGE_SIZE = ['interpolate', ['linear'], ['zoom'], ...HOUSE_ZOOM.flatMap(([z]) => [z, BADGE_ZOOM[z]])];
+/** SCORE_SIZE's stops (score → size factor) and its value for an unscored home. */
+const SIZE_STOPS: [number, number][] = [[0.3, 0.2], [0.5, 0.45], [0.7, 0.95], [0.9, 1.6]];
+const SIZE_UNSCORED = 0.6;
+/**
+ * Where the badge sits: on the house's top right corner, 9 css px right and up per unit of the house's icon-size (the
+ * badge's spot on the house canvas), and at least 1.3 badge radii off the centre (the disc's radius is 12 badge pixels),
+ * so a house smaller than its badge still shows beside it. icon-offset counts in the badge's own pixels: each offset is
+ * divided by the badge's size. Exact at the stops, linear between.
+ */
+export function badgeOffset(zoomFactor: number, badgeSize: number, sizeFactor: number): [number, number] {
+  const px = Math.max(9 * zoomFactor * sizeFactor / badgeSize, 1.3 * 12);
+  return [Math.round(px * 100) / 100, -Math.round(px * 100) / 100];
+}
+export const BADGE_OFFSET = ['interpolate', ['linear'], ['zoom'], ...HOUSE_ZOOM.flatMap(([z, k]) => [z,
+  ['case', ['==', ['get', 'score'], null], ['literal', badgeOffset(k, BADGE_ZOOM[z], SIZE_UNSCORED)],
+    ['interpolate', ['linear'], ['to-number', ['get', 'score'], 0],
+      ...SIZE_STOPS.flatMap(([sc, f]) => [sc, ['literal', badgeOffset(k, BADGE_ZOOM[z], f)]])]]])];
 
 @Component({
   selector: 'fh-map-shell',
@@ -135,6 +178,11 @@ export class MapShell {
     const destroy = inject(DestroyRef);
     afterNextRender(() => void this.init(destroy));
     this.menu.register(destroy, [
+      { id: 'gmaps', order: 4, visible: (c) => !!c.place, label: () => 'Open in Google Maps ↗',
+        run: (c) => openInGoogleMaps(c.place!.lat, c.place!.lon, c.place!.name) },
+      { id: 'candidate', order: 5, visible: (c) => !!c.listing,
+        label: (c) => `Open candidate page: ${c.listing!.short_id}${c.listing!.area ? ' · ' + c.listing!.area : ''}`,
+        run: (c) => void this.router.navigate(['/candidates', c.listing!.short_id]) },
       { id: 'zone-view', order: 20, label: (c) => (c.zone ? `Open zone view: ${c.zone.name}` : 'Open zone view'),
         enabled: (c) => !!c.zone, run: (c) => void this.router.navigate(['/map/zone', c.zone!.id]) },
     ]);
@@ -208,11 +256,11 @@ export class MapShell {
           if (this.theme.theme() === 'dark') applyDarkWater(map);
           this.state.reapply();
         });
-        map.on('styleimagemissing', (e) => { installBlip(map, e.id); installPin(map, e.id); installObject(map, e.id); installHouse(map, e.id); });
+        map.on('styleimagemissing', (e) => { installBlip(map, e.id); installPin(map, e.id); installObject(map, e.id); installHouse(map, e.id); installBadge(map, e.id); });
         map.on('contextmenu', (e) => {
           e.preventDefault();
           const { lat, lng } = e.lngLat;
-          this.menu.open({ lat, lon: lng, x: e.point.x, y: e.point.y, zone: null });
+          this.menu.open({ lat, lon: lng, x: e.point.x, y: e.point.y, zone: null, listing: listingAt(map, e.point), place: placeAt(map, e.point) });
           this.api.zoneAt(lat, lng).subscribe({ next: (r) => this.menu.setZone(r.zone), error: () => undefined });
         });
         map.on('movestart', () => this.menu.close());
@@ -255,8 +303,16 @@ export class MapShell {
             'icon-size': ['interpolate', ['linear'], ['zoom'], 9, ['*', 0.85, SCORE_SIZE], 13, ['*', 1.1, SCORE_SIZE],
               16, ['*', 1.4, SCORE_SIZE]],
             'symbol-sort-key': ['coalesce', ['to-number', ['get', 'score']], 0],     // the best homes drawn on top
-            'icon-image': ['case', ['==', ['get', 'score'], null], 'house:888888',
-              ['step', ['to-number', ['get', 'score'], 0], 'house:e53e3e', 0.5, 'house:d69e2e', 0.75, 'house:1f9d55']] },
+            'icon-image': HOUSE_IMAGE },      // the score colour
+          // a home you set to rejected is faded: still there, clearly put away (Explore hides them by default)
+          paint: { 'icon-opacity': ['case', ['==', ['get', 'status'], 'rejected'], 0.35, 1] },
+        } as any,
+        // a home you dealt with: its status badge on the house's top right corner, sized by the zoom only
+        { id: 'listings-badge', type: 'symbol', source: 'listings', filter: listingFilters(null)['listings-badge'] as any,
+          layout: { 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-anchor': 'center',
+            'icon-image': BADGE_IMAGE, 'icon-size': BADGE_SIZE, 'icon-offset': BADGE_OFFSET,
+            'symbol-sort-key': ['coalesce', ['to-number', ['get', 'score']], 0] },
+          paint: { 'icon-opacity': ['case', ['==', ['get', 'status'], 'rejected'], 0.35, 1] },
         } as any,
       ],
     });
@@ -287,8 +343,9 @@ export class MapShell {
     map.on('click', 'listings', select('listing'));
     map.on('click', 'listings-halo', select('listing'));
     map.on('click', 'listings-rejected', select('listing'));
+    map.on('click', 'listings-badge', select('listing'));
     map.on('click', 'points-mark', select('point'));
-    for (const id of ['listings', 'listings-halo', 'listings-rejected', 'points-mark']) {
+    for (const id of ['listings', 'listings-halo', 'listings-rejected', 'listings-badge', 'points-mark']) {
       map.on('mouseenter', id, () => (map.getCanvas().style.cursor = 'pointer'));
       map.on('mouseleave', id, () => (map.getCanvas().style.cursor = ''));
     }
@@ -301,4 +358,23 @@ export class MapShell {
     map?.easeTo({ pitch: on ? 60 : 0, bearing: on ? -17 : 0 });
     if (map?.getLayer('fh-3d-buildings')) map.setLayoutProperty('fh-3d-buildings', 'visibility', on ? 'visible' : 'none');
   }
+}
+
+/** The home whose marker is under a point of the map (the house, its badge, its halo or a rejected dot), or null. */
+export function listingAt(map: Pick<MlMap, 'getLayer' | 'queryRenderedFeatures'>, point: { x: number; y: number }): { short_id: string; area?: string | null } | null {
+  const layers = ['listings-badge', 'listings', 'listings-halo', 'listings-rejected'].filter((id) => map.getLayer(id));
+  if (!layers.length) return null;
+  const p = map.queryRenderedFeatures([point.x, point.y], { layers })[0]?.properties;
+  return p?.['short_id'] ? { short_id: String(p['short_id']), area: p['area'] ?? null } : null;
+}
+
+/** The service under a point of the map: a feature of a POI layer (`poi-<category>`, not its labels), or null. */
+export function placeAt(map: Pick<MlMap, 'getStyle' | 'queryRenderedFeatures'>, point: { x: number; y: number }): MenuPlace | null {
+  const layers = (map.getStyle()?.layers ?? []).map((l) => l.id).filter((id) => id.startsWith('poi-') && !id.endsWith('-label'));
+  if (!layers.length) return null;
+  const f = map.queryRenderedFeatures([point.x, point.y], { layers })[0];
+  const [lon, lat] = (f?.geometry as { coordinates?: number[] } | undefined)?.coordinates ?? [];
+  if (!f || lon == null || lat == null) return null;
+  const p = f.properties ?? {};
+  return { name: p['name'] || p['brand'] || null, kind: p['category_label'] || p['category'] || String(f.layer?.id ?? '').slice(4) || null, lat, lon };
 }

@@ -69,6 +69,29 @@ def test_parse_itinerary_mode_from_text_when_no_catcode():
     assert parse_itinerary(data, "depart_at")["legs"][0]["mode"] == "bus"
 
 
+def test_parse_itinerary_keeps_every_departure_as_an_option():
+    def trip(t0, t1, line):
+        return {"duration": "PT10M", "LegList": {"Leg": {"type": "JNY", "Product": {"catCode": "7", "num": line},
+                "Origin": {"name": "A", "lat": 1, "lon": 2, "time": t0}, "Destination": {"name": "B", "lat": 1, "lon": 3, "time": t1}}}}
+    data = {"Trip": [trip("07:50", "08:00", "1"), trip("08:00", "08:10", "2"), trip("08:10", "08:20", "3")]}
+    first = parse_itinerary(data, "depart_at")
+    assert first["chosen"] == 0 and first["depart"] == "07:50" and [o["depart"] for o in first["options"]] == ["07:50", "08:00", "08:10"]
+    last = parse_itinerary(data, "arrive_by")
+    assert last["chosen"] == 2 and last["legs"][0]["line"] == "3" and last["options"][2]["legs"] is last["legs"]
+    one = parse_itinerary({"Trip": [trip("07:50", "08:00", "1")]}, "depart_at")
+    assert "options" not in one and one["departures"] == 1 and first["departures"] == 3
+
+
+def test_single_departure_marks_routes_cached_before_the_departures_were_kept():
+    from findhome.domain.probe import single_departure
+
+    assert single_departure({"minutes": 20, "legs": [{"mode": "bus"}]})                 # old format
+    assert not single_departure({"minutes": 20, "legs": [{"mode": "bus"}], "departures": 1})
+    assert not single_departure({"minutes": 20, "legs": [{"mode": "bus"}], "options": [{}, {}], "chosen": 0})
+    assert not single_departure({"minutes": 5, "legs": [{"mode": "walk"}], "walk_only": True})
+    assert not single_departure({"minutes": None, "legs": []})
+
+
 class _Rows:
     def __init__(self, rows):
         self.rows = rows
@@ -115,3 +138,37 @@ async def test_walk_minutes_caches_and_falls_back(with_ors):
         assert ors.calls == 1 and [x["minutes"] for x in again] == [5.0, 5.0]      # second call from the cache
     else:
         assert "ORS_API_KEY" in err and all(x["est"] for x in out) and out[0]["minutes"] > 0
+
+
+class FakeResRobot:
+    def __init__(self):
+        self.calls = 0
+
+    async def itinerary(self, a, b, when, when_is):
+        self.calls += 1
+        leg = {"mode": "bus", "line": "4", "from": {"name": "A"}, "to": {"name": "B"}, "minutes": 20, "path": []}
+        return {"minutes": 20.0, "legs": [leg], "departures": 2, "chosen": 0,
+                "options": [{"minutes": 20.0, "legs": [leg]}, {"minutes": 22.0, "legs": [leg]}]}
+
+
+async def test_a_refresh_asks_again_only_for_routes_cached_with_one_departure(shared_repo, monkeypatch):
+    from findhome.config.loader import load_all
+    from findhome.config.timegrid import Slot
+
+    b = load_all(shared_repo / "config", shared_repo / "sites")
+    monkeypatch.setattr(pr, "dress_itinerary", lambda it, bundle: None)
+    conn, rr = FakeConn(), FakeResRobot()
+    reg = FakeRegistry(None)
+    reg.resrobot = rr
+    o = LatLon(59.3, 18.0)
+    old, new = (pr.Destination(i, i, "point", LatLon(59.33, 18.06 + n / 100), "to_point", "weekday",
+                               Slot(510, 1.0, "arrive_by", "08:00–09:00")) for n, i in enumerate(("old", "new")))
+    conn.cache[pr.trip_key(o, old)] = {"minutes": 30.0, "legs": [{"mode": "bus"}], "dressed": pr.DRESSED}
+    conn.cache[pr.trip_key(o, new)] = {"minutes": 25.0, "legs": [{"mode": "bus"}], "departures": 1, "dressed": pr.DRESSED}
+    assert await pr.uncached_trips(conn, o, [old, new]) == 0
+    assert await pr.single_departure_trips(conn, o, [old, new]) == 1
+    plain = await pr.trips_to(conn, reg, b, o, [old, new])
+    assert rr.calls == 0 and [t["minutes"] for t in plain] == [30.0, 25.0]           # served from the cache
+    fresh = await pr.trips_to(conn, reg, b, o, [old, new], refresh_single=True)
+    assert rr.calls == 1 and len(fresh[0]["options"]) == 2 and fresh[1]["minutes"] == 25.0
+    assert await pr.single_departure_trips(conn, o, [old, new]) == 0                # stored with its departures

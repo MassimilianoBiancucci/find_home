@@ -203,11 +203,8 @@ def _stop(s: dict) -> dict:
             "time": _hhmm(s.get("rtTime") or s.get("time"))}
 
 
-def parse_itinerary(data: dict, when_is: WhenIs) -> dict | None:
-    trips = data.get("Trip") or []
-    if not trips:
-        return None
-    trip = trips[-1] if when_is == "arrive_by" else trips[0]
+def _itinerary_of(trip: dict) -> dict:
+    """One ResRobot trip: its legs (walk / transit, stops with coordinates), minutes, times and changes."""
     out_legs = []
     for leg in _as_list((trip.get("LegList") or {}).get("Leg")):
         prod = (_as_list(leg.get("Product")) or [{}])[0]
@@ -223,6 +220,21 @@ def parse_itinerary(data: dict, when_is: WhenIs) -> dict | None:
     return {"minutes": total.minutes if total else None, "depart": total.depart if total else None,
             "arrive": total.arrive if total else None, "transfers": total.transfers if total else None,
             "legs": out_legs}
+
+
+def parse_itinerary(data: dict, when_is: WhenIs) -> dict | None:
+    """The trip the slot asks for (arrive_by: the last one arriving in time; depart_at: the first one leaving after),
+    and with more than one answer, every trip of the answer in time order as `options`, `chosen` naming that trip.
+    `departures` counts them: an itinerary cached without it kept only its own trip (see probe.single_departure)."""
+    trips = data.get("Trip") or []
+    if not trips:
+        return None
+    chosen = len(trips) - 1 if when_is == "arrive_by" else 0
+    options = [_itinerary_of(t) for t in trips]
+    it = {**options[chosen], "departures": len(options)}
+    if len(options) > 1:
+        it["options"], it["chosen"] = options, chosen
+    return it
 
 
 def parse_trip_response(data: dict, when_is: WhenIs) -> TravelResult | None:

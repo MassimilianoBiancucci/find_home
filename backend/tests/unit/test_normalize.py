@@ -38,3 +38,19 @@ def test_dedupe_key_ignores_site_and_small_differences():
                   size_m2=54.4, rent_sek=14600)
     assert normalize_address("Hornsgatan 12 B, 2 tr") == "hornsgatan 12b"
     assert dedupe_key(a) == dedupe_key(b)
+
+
+def test_build_year_from_the_ads_words_never_a_renovation_year():
+    from findhome.domain.normalize import build_year_from_text
+
+    text = "Två rum och kök. Fastigheten är byggd år 1954. Fastigheten stambyttes 2008 och köket är från samma år."
+    assert build_year_from_text(text) == (1954, "Fastigheten är byggd år 1954.")
+    for words, year in (("Byggår: 2013", 2013), ("Husen byggda 2015 ligger nära sjön.", 2015),
+                        ("Built in 1962 by the sea.", 1962), ("Uppförd 1930 i funkisstil.", 1930),
+                        ("Fastigheten är byggd 1950 och byggdes om 2003.", 1950)):
+        assert build_year_from_text(words)[0] == year, words
+    for words in ("Stambyte 2008, renoverat kök från 2015.", "Huset byggdes om år 1980.", "Byggt på 1960-talet.",
+                  "Byggår: 1700", "", None):
+        assert build_year_from_text(words) == (None, None), words
+    assert build_year_from_text("Byggår: 2029", this_year=2026) == (2029, "Byggår: 2029")      # being built
+    assert build_year_from_text("Byggår: 2031", this_year=2026) == (None, None)

@@ -86,7 +86,7 @@ Those are never merged, only **suspected**: [`domain/duplicates.py`](../../backe
 [`compare()`](../../backend/src/findhome/domain/duplicates.py#L88) flags another listing when one ad's text links to
 the other (its id in a URL, [`link_tokens()`](../../backend/src/findhome/domain/duplicates.py#L38)) or when, on
 different sites, the street (and the number when both give one), size (±1 m²), rent (±3 %), rooms and floor (when
-both are known) match within 300 m; [`suspected_duplicates()`](../../backend/src/findhome/db/repo.py#L275) runs it
+both are known) match within 300 m; [`suspected_duplicates()`](../../backend/src/findhome/db/repo.py#L286) runs it
 for the listing page. Change detection uses the source's own content
 hash, so two sites listing the same flat do not overwrite each other on every scan. Each listing records its
 `origin_site`, the site it was first published on: an aggregator's `platforms` map turns `attributes.platform`
@@ -176,12 +176,16 @@ The Candidates **Contract** column shows only the type, with an orange dot on a 
 [`fh-contract-cell`](../../frontend/src/app/components/contract-cell.ts)'s tooltip: from → to and the length, and the
 terms the ad states (extension yes or no, guaranteed, notice) with its wording.
 
-**Candidates list.** [`candidates.ts`](../../frontend/src/app/pages/candidates.ts) is the triage table (keys in
-its header; **w** opens the Chat for the cursor row, starting Find what to ask when the listing has no conversation), or a board (**Table / Board**, kept in the browser). Workflow statuses are coloured badges
+**Candidates list.** [`candidates.ts`](../../frontend/src/app/pages/candidates.ts) is the triage table (keys,
+not shown on the page: **j** / **k** move, **←** / **→** page, **Enter** opens, **s** shortlist, **l** like, **r**
+reject, **a** archive, **/** search; **w** opens the Chat for the cursor row, starting Find what to ask when the listing has no conversation), or a board (**Table / Board**, kept in the browser). Workflow statuses are coloured badges
 ([`fh-status-badge`](../../frontend/src/app/components/status-badge.ts): a hue per status, its meaning on hover), and
 the status filter is a dropdown of checkboxes ([`fh-status-filter`](../../frontend/src/app/components/status-filter.ts):
 a count per status, **All**, **Active** = every status but the terminal ones, **only** one; kept in the browser,
-applied in the page). The **board** ([`candidate-board.ts`](../../frontend/src/app/pages/candidate-board.ts)) shows
+applied in the page). A right click on a row's status badge opens the status menu at the pointer
+([`fh-status-menu`](../../frontend/src/app/components/status-menu.ts#L48): every status as its own badge in its colour,
+the current one filled and marked, in a rounded glowing panel; a click sets the status, the same call as the keys;
+↑ ↓ move, Esc or a click outside closes it, and the page's keys wait while it is open). The **board** ([`candidate-board.ts`](../../frontend/src/app/pages/candidate-board.ts)) shows
 the homes that pass your hard filters as cards in one column per status, in `tags.yaml` order (each card: the first
 photo with the id, the glowing score, the origin site and the photo count on it; area, address and zone; four tiles,
 rent, size, move-in and access, coloured like the table; badges for pets, contract with the fixed-term dot, floor,
@@ -201,14 +205,24 @@ the homes rejected only by the move-in window (`move_in_to`, `move_in_from_slack
 their date in red. The three toggles are kept in the browser. The id is a violet pill (`.fh-id-badge`); hovering or focusing **it** opens the home card, so the
 other cells keep their own tooltips. The **Issues** column shows a yellow "⚠ n" badge; hovering it opens the tape tooltip
 ([`fh-issue-tip`](../../frontend/src/app/components/issue-tip.ts): a yellow panel in an animated yellow-black border,
-still under reduced motion) with each issue, its class and hint. A clock at the end of a row says the ad's status
+still under reduced motion) with each issue, its class and hint. The **Feedback** column shows your latest feedback
+as a glowing badge (like green, neutral grey, dislike red) or, when you gave none, the guess of it: the same badge
+dashed and empty ([`fh-feedback-tip`](../../frontend/src/app/components/feedback-tip.ts#L78)).
+Hovering it opens a card: for yours, the good and the wrong tags as chips, your note and its date; for a guess, a
+dislike-to-like meter with its p(like), the **auto tags** the home's own facts tick (`tags.yaml` `auto_tags`, each
+chip marked with a small glowing A and the line "from the home's facts, not guessed"), the guessed tags with their
+share, and the three judged homes most alike with their similarity as bars. The list sends them with each home (`feedback_last`, and `feedback_guess` and
+`feedback_auto_tags` for a home without feedback, from the judged homes read once per request:
+[`list_listings()`](../../backend/src/findhome/api/routers/listings.py#L32),
+[`feedback_examples()`](../../backend/src/findhome/db/repo.py#L323)); the column sorts liked first, a guess by its
+p(like) ([`feedbackRank()`](../../frontend/src/app/components/feedback-tip.ts#L9)). A clock at the end of a row says the ad's status
 was not confirmed in `agent.yaml` `ad_status.stale_after_days` (sent with the list as `stale_after_days`). Hovering
 it opens [`fh-stale-tip`](../../frontend/src/app/components/stale-tip.ts): the days since the last confirmation (or
 "Never confirmed" and how long ago the home was found) on a bar with the limit in the middle; the ad on each site
 (status pill, when and how it was last checked, first and last seen by a scan: `ad_sources.first_seen` /
 `last_seen`); and the history, newest first (found on each site, ad status changes, your status changes), fetched
 from the listing on the first hover and kept for the session. The page then applies the ranges of the **Filters**
-bubble (ranges and chips) and the sort ([`rows`](../../frontend/src/app/pages/candidates.ts#L217)). Every column header but Id sorts:
+bubble (ranges and chips) and the sort ([`rows`](../../frontend/src/app/pages/candidates.ts#L222)). Every column header but Id sorts:
 the first click puts the better end first (score high, rent low, move-in early), the second reverses, and homes
 without the value stay last. The default is score, high first.
 
@@ -222,7 +236,7 @@ gives each one its sort value). The shown columns are autosaved, and named views
 (`ui_settings`, [`020_ui_settings.sql`](../../backend/migrations/020_ui_settings.sql),
 `GET|PUT /api/ui-settings/{key}`), so they survive clearing the browser; Reset brings back the default layout.
 
-The Filters bubble ([`fh-candidate-filters`](../../frontend/src/app/pages/candidate-filters.ts#L363), registered in
+The Filters bubble ([`fh-candidate-filters`](../../frontend/src/app/pages/candidate-filters.ts#L415), registered in
 box 1) has one two-ended slider per value: score, rent, rent per m², move-in date, rooms, size, transport and
 services. A slider spans the 2nd to 98th percentile of the homes' values
 ([`domainOf()`](../../frontend/src/app/pages/candidate-filters.ts#L83)). An end left at the edge is open, so outliers
@@ -231,19 +245,23 @@ stay in and the label shows ≤ / +. Homes without the value stay in unless you 
 ([`histogram()`](../../frontend/src/app/pages/candidate-filters.ts#L98)): the bars count the homes that pass every
 *other* filter, and their bright part is the share inside this one. A long range gets bars of a whole number of
 steps (rent bars of 1 000 kr); a short one, one bar per value (rooms). Hovering a bar shows its values and how many
-homes it holds ([`showTip()`](../../frontend/src/app/pages/candidate-filters.ts#L415)).
+homes it holds ([`showTip()`](../../frontend/src/app/pages/candidate-filters.ts#L467)).
 
 Above the sliders, chips filter by **Website** (the site a home was first published on or found on), **Pets**,
 **Contract** and **Issues** (one chip per issue, and "No issues") ([`CAT_FIELDS`](../../frontend/src/app/pages/candidate-filters.ts#L57)). Chosen chips of one group are
 alternatives (any of them); groups and sliders combine. The ⊘ inside a chip's right end leaves out the homes with
 that value instead (struck through; a home found on an excluded site is left out); it is off while a chip of the
 same group is chosen, since the others are left out already, and choosing one drops the group's exclusions
-([`toggleExcl()`](../../frontend/src/app/pages/candidate-filters.ts#L190), [`applyAll()`](../../frontend/src/app/pages/candidate-filters.ts#L69)). A chip is outlined until chosen, then filled with its
+([`toggleExcl()`](../../frontend/src/app/pages/candidate-filters.ts#L232), [`applyAll()`](../../frontend/src/app/pages/candidate-filters.ts#L69)). A chip is outlined until chosen, then filled with its
 colour and glowing, like the Hide rejected badge; its count is the homes it would keep with the other filters. After Hide rejected changes, every chart opens
-for a moment ([`flash()`](../../frontend/src/app/pages/candidate-filters.ts#L202)) and animates to the new homes.
-[`CandidateFiltersStore`](../../frontend/src/app/pages/candidate-filters.ts#L151) keeps the ranges and sort while you
-open homes and come back; Hide rejected, Hide closed and Show move-in misses are also kept in the browser
-([`toggle()`](../../frontend/src/app/pages/candidate-filters.ts#L161)), so a reload opens the list as you left it.
+for a moment ([`flash()`](../../frontend/src/app/pages/candidate-filters.ts#L247)) and animates to the new homes.
+[`CandidateFiltersStore`](../../frontend/src/app/pages/candidate-filters.ts#L182) keeps every filter in the browser:
+the ranges, the chosen and left-out chips and the sort under one key, read back keeping only well-formed entries
+([`readSaved()`](../../frontend/src/app/pages/candidate-filters.ts#L153)), and Hide rejected, Hide closed and Show
+move-in misses each under its own ([`toggle()`](../../frontend/src/app/pages/candidate-filters.ts#L195)), so a reload
+opens the list as you left it. **✕ Clear** at the top of the Filters box, with the number of filters on, clears the
+ranges and the chips ([`clear()`](../../frontend/src/app/pages/candidate-filters.ts#L224)); the sort and the toggles
+stay.
 
 ```mermaid
 flowchart LR
@@ -258,7 +276,7 @@ flowchart LR
 |---|---|
 | Ranges and chips | [`applyAll()`](../../frontend/src/app/pages/candidate-filters.ts#L69), [`applyFilters()`](../../frontend/src/app/pages/candidate-filters.ts#L48) |
 | Sort | [`sortRows()`](../../frontend/src/app/pages/candidate-filters.ts#L122) |
-| Hide rejected reload and chart flash | [`toggleRejected()`](../../frontend/src/app/pages/candidates.ts#L272) |
+| Hide rejected reload and chart flash | [`toggleRejected()`](../../frontend/src/app/pages/candidates.ts#L278) |
 
 **Sites, Runs and Jobs.** [`sites.ts`](../../frontend/src/app/pages/sites.ts) has **Update all** and a link to
 **How an update works** (`/help/update`) in its header, and shows one fixed-size
@@ -340,14 +358,17 @@ listing with its origin site, why it is suspected, `linked` or `same facts`, and
 open), then **Where**,
 **Score** (folded to its total, with the transport and services groups beside it as coloured pills, until clicked;
 each group as a bar coloured by its score), **Pets** (folded to the status and who set it, open by itself when the sources disagree; inside, the evidence and your
-answer as chips), **Feedback** (a folded **Guess** line, then
-polarity, the good and the wrong tags as two rows of chips usable with any polarity, then the folded history of
+answer as chips), **Feedback** (open at first, its header folds it and the fold holds while you step between homes; a folded **Guess** line, then
+polarity, the good and the wrong tags as two rows of chips usable with any polarity, each row most likely first
+([`orderByChance()`](../../frontend/src/app/pages/feedback-order.ts): the tags the facts tick, then the open tags by their
+chance among the similar homes you tagged, the guess's `tag_p`, then the rest in tags.yaml order, and last the tags
+the facts rule out, `feedback_decided`; a chip's tooltip gives its chance), then the folded history of
 saved feedback, newest first, each with a ✕ that deletes it (`DELETE /api/listings/{id}/feedback/{feedback_id}`). Each
 Save adds a snapshot and the buttons keep showing the last saved one; tags ticked from the
 listing's facts by `tags.yaml` `auto_tags` are marked with an A; while the home has no feedback the card is prefilled with the
 guess and the auto tags, and only Save stores it. The guess,
 [`feedback_guess.guess()`](../../backend/src/findhome/domain/feedback_guess.py#L80) through
-[`repo.feedback_guess()`](../../backend/src/findhome/db/repo.py#L312), weighs the homes you judged by how alike they
+[`repo.feedback_guess()`](../../backend/src/findhome/db/repo.py#L343), weighs the homes you judged by how alike they
 are (score groups, rent, size, rooms, build year, balcony, lift, furnishing, distance): each is labelled by your latest feedback or
 else its status ([`label()`](../../backend/src/findhome/domain/feedback_guess.py#L27): rejected = dislike, shortlisted
 to applied = like); the tags come from your tagged feedback, never one the home's known facts decide (a furnished home is never guessed unfurnished, see `tags.yaml` below); below 3 judged homes there is no guess), **Routes** (beside the house map), the agent digest (folded, with a copy
@@ -362,7 +383,8 @@ glowing round badge (`.fh-btn-nav`). All of these live in [`styles.scss`](../../
   green / yellow / red by `zone.yaml` `walk_colours`, the metres, and the count within the choice window;
 - **Its zone**: the same rows with the zone's medians, and the zone's indices with their percentile;
 - **On the map** ([`house-map.ts`](../../frontend/src/app/house/house-map.ts)): a MapLibre map of its own
-  (same style and theme as the main map), centred on the home.
+  (same style and theme as the main map), centred on the home. A right-click on a service opens the map's
+  right-click menu inside it (the same `fh-map-context-menu`, see the map pages) with "Open in Google Maps ↗".
   - The boundary (`GET /api/area/region`: the saved search area of Map → Area, or the analysed zones while none is
     defined, with a world-minus-area mask) is outlined; everything outside it is grey. Every zone keeps a thin outline.
   - Inside the mapped zones: every target within reach (`walks[set].nearby`, nearest first, capped per set) as
@@ -391,27 +413,42 @@ glowing round badge (`.fh-btn-nav`). All of these live in [`styles.scss`](../../
   Each leg is a badge ([`fh-leg-badge`](../../frontend/src/app/components/leg-badge.ts)): the vehicle's symbol (the
   map's glyphs: metro, train for pendeltåg and lokaltåg, tram, bus, ferry, a walker), the line and the minutes on
   board, in the line's own colour from the saved SL lines, or the mode's default (`domain/probe.py`); a walk is
-  dashed. Hovering gives the vehicle, line, direction, the boarding and alighting stops with their times, and what the
-  colour means; a short key under the itineraries says the same.
+  dashed; a "N departures" chip says the route has other departures to step through. Hovering a badge gives the
+  vehicle, line, direction, the boarding and alighting stops with their times, and what the colour means; a short key
+  under the itineraries says the same.
+
+  Each computed route's row folds, closed at first
+  ([`HouseRoutes.toggle()`](../../frontend/src/app/house/house-bubbles.ts#L349)): a click on the row unfolds it and
+  frames the route on the map, a second click folds it. Unfolded
+  ([`RouteDetail`](../../frontend/src/app/house/route-detail.ts#L112)), it lists the route ride by ride on a rail in
+  each line's colour (dotted for a walk): every stop with its time, the vehicle, line and direction, the minutes, and
+  how the map draws a ride that is not on its own track. Above, the departures ResRobot gave around the slot's time
+  (`options`): ‹ › step through them, a time picks one, and the one the slot asks for is marked **scored** (its
+  minutes are the ones the scores use). The picked departure is what the house map and the zone view draw
+  ([`HouseTravelStore.shown()`](../../frontend/src/app/house/house-travel.store.ts#L85) through
+  [`withPicks()`](../../frontend/src/app/house/house-travel.store.ts#L11)). A route cached before the departures were
+  kept has only its own: the tab's button then reads **Get the other departures** with its call count (one per such
+  route), and asks ResRobot again for them.
 
   The house map and the list share the hover ([`HouseTravelStore`](../../frontend/src/app/house/house-travel.store.ts)
   `hover`, `hoverLeg`, `focus`, `hoverWalk`, `walkFocus`, `pinned`): hovering a row or a line on the map brings that trip on top and dims the others;
-  hovering a badge or a leg on the map also edges that leg in white, and shows its card
-  ([`routePopup()`](../../frontend/src/app/house/route-popup.ts): the vehicle's symbol and line on the line's colour,
-  the minutes, the stops with their times, the direction, the trip and its changes) in the map corner away from the
-  mouse, so it never covers the route. A click on a row or a line frames the whole trip; on a badge, that leg.
+  hovering a badge, a ride of an unfolded row or a leg on the map also edges that leg in white. The map shows no card
+  for a route: what it is, is in its row. A click on a row or a line frames the whole trip and unfolds its row; on a
+  badge or a ride, that leg.
   The walks to the nearest services behave the same way: hovering one on the map, its legend chip or its row in This
   home draws it on top with a glow and a white dash running from the home to the target, dims the other walks, and
-  shows its card ([`walkPopup()`](../../frontend/src/app/house/route-popup.ts): the set's colour, the minutes in the walk's tone, the target, the distance, the choice nearby); a
-  click on the walk or its row frames it with the home.
-  A click also pins what it framed (`pinned`): the trip, leg or walk stays highlighted, with its card, while the mouse
-  moves elsewhere (a hover shows another one meanwhile), until a click on the map away from the lines, a click outside
-  the map and the route lists, or Escape.
+  shows its card ([`walkPopup()`](../../frontend/src/app/house/route-popup.ts): the set's colour, the minutes in the walk's tone, the target, the distance, the choice nearby)
+  in the map corner away from the mouse; a click on the walk or its row frames it with the home.
+  A click also pins what it framed (`pinned`): the trip, leg or walk stays highlighted (a walk with its card) while
+  the mouse moves elsewhere (a hover shows another one meanwhile), until a click on the map away from the lines, a
+  click outside the map and the route lists, or Escape.
 
-  Each button carries its call count from the dry run (no API call); the rows are hoverable. When a tab's dry run
-  counts 0 calls (every route cached), its routes load by themselves, without switching the tab
-  ([`HouseTravelStore.plan()`](../../frontend/src/app/house/house-travel.store.ts)); the button stays only for what is
-  not cached. A home scoring at or above the routes threshold whose routes are not computed yet says so above the
+  Each button carries its call count from the dry run (no API call): the routes not cached plus those cached with
+  one departure only ([`HouseTravelStore.callsFor()`](../../frontend/src/app/house/house-travel.store.ts)); a
+  Compute asks for both ([`compute()`](../../frontend/src/app/house/house-travel.store.ts#L123), `refresh=true`), and
+  with nothing to ask it serves the cache ("cached"). When a tab's dry run counts 0 routes not cached, its routes
+  load by themselves as cached, without switching the tab
+  ([`HouseTravelStore.plan()`](../../frontend/src/app/house/house-travel.store.ts)). A home scoring at or above the routes threshold whose routes are not computed yet says so above the
   list (`routes.due`).
 
 **Previous and next home.** The bar on top of the detail page steps through the candidates list in the order you
@@ -429,11 +466,11 @@ flowchart LR
 
 | Step | Code |
 |---|---|
-| Candidates records its order | [`constructor()` effect](../../frontend/src/app/pages/candidates.ts#L263) |
+| Candidates records its order | [`constructor()` effect](../../frontend/src/app/pages/candidates.ts#L269) |
 | The store | [`CandidateOrderStore.set()`](../../frontend/src/app/services/candidate-order.store.ts#L17) |
 | Fallback to the unfiltered list | [`ensure()`](../../frontend/src/app/services/candidate-order.store.ts#L23) |
-| Neighbours and position | [`around()`](../../frontend/src/app/services/candidate-order.store.ts#L33), [`nav`](../../frontend/src/app/pages/detail.ts#L396) |
-| `j` / `k` keys | [`onKey()`](../../frontend/src/app/pages/detail.ts#L466) |
+| Neighbours and position | [`around()`](../../frontend/src/app/services/candidate-order.store.ts#L33), [`nav`](../../frontend/src/app/pages/detail.ts#L481) |
+| `j` / `k` keys | [`onKey()`](../../frontend/src/app/pages/detail.ts#L579) |
 
 The results live in [`HouseTravelStore`](../../frontend/src/app/house/house-travel.store.ts), per listing, so
 the 3D house view reuses them. A service row shows "or N min by transit" when transit beats walking to the same
@@ -488,14 +525,27 @@ buttons and an **Icon size** slider (0.6× to 1.8×, kept per browser) that scal
 [`PoiLayersService`](../../frontend/src/app/pages/map/poi-layers.service.ts) adds one layer per POI category, loaded
 the first time it is switched on.
 **Houses on the map** are a house shape in the score colour (lighter roof, white outline, dark rim, a door, a soft
-shadow: `installHouse()` in [`map-icons.ts`](../../frontend/src/app/components/map-icons.ts), image `house:<hex>`)
-centred on its spot, its size by the score (0.2× at 0.3, 0.45× at 0.5, 0.95× at 0.7, 1.6× at 0.9, unscored 0.6×; the best drawn on
+shadow: [`installHouse()`](../../frontend/src/app/components/map-icons.ts#L242), image `house:<hex>`)
+centred on its spot, chosen by [`HOUSE_IMAGE`](../../frontend/src/app/pages/map/map-shell.ts#L86). A home you have
+already dealt with (any status but `new`) wears a round badge on its top right corner, a layer of its own
+(`listings-badge`, image `badge:<status hex>:<mark>`,
+[`installBadge()`](../../frontend/src/app/components/map-icons.ts#L199)): the status colour (`STATUS_TONE` of
+[`status-badge.ts`](../../frontend/src/app/components/status-badge.ts)) and its symbol
+([`STATUS_MARK`](../../frontend/src/app/pages/map/map-shell.ts#L76)): a tick for shortlisted, a letter for contacted, an
+eye for viewing, a filled-in form for applied, a pause for on hold, an arrow up for bidding, and a cross once it is out
+of the running (`rejected`, `assigned_elsewhere`). Its size goes by the zoom only (`BADGE_SIZE`: about 22, 27 and 31 px
+at zoom 9, 13 and 16), whatever the house's size; [`badgeOffset()`](../../frontend/src/app/pages/map/map-shell.ts#L106)
+puts it on the house's corner, and beside a house smaller than itself. The Explore legend shows each status's badge. The
+house's size goes by the score (0.2× at 0.3, 0.45× at 0.5, 0.95× at 0.7, 1.6× at 0.9, unscored 0.6×; the best drawn on
 top); a home still to look at (status `new`, its ad open: `GLOWS` in [`map-shell.ts`](../../frontend/src/app/pages/map/map-shell.ts)) sits inside a soft light of the same colour and scale (`listings-halo`) that reaches all round it and slowly pulses
 ([`pulseHalo()`](../../frontend/src/app/pages/map/map-shell.ts): a 2.8 s breath, about 12 redraws a second, paused while
-the tab is hidden, still under reduced motion); layers that tint zones go below the light; larger as you zoom in; rejected homes are red dots (the Rejected listings layer). In **Explore** the houses are the homes the
+the tab is hidden, still under reduced motion); layers that tint zones go below the light; larger as you zoom in; homes your hard filters reject are red dots (the Rejected listings layer), and a home you set
+to `rejected` is drawn faded (`icon-opacity` 0.35 on the `listings` layer, in every map mode). In **Explore** the houses are the homes the
 **Listing filters** bubble keeps: the Candidates Filters bubble and its store
 ([`CandidateFiltersStore`](../../frontend/src/app/pages/candidate-filters.ts)), so a filter set on one page holds on the
-other, plus Hide closed. Hovering a house shows the Candidates hover card
+other, plus Hide closed and **Your rejects hidden** (on by default, kept in the browser:
+`CandidateFiltersStore.hideStatusRejected`): the homes you set to `rejected` stay off the map until you turn it off,
+then show faded. Hovering a house shows the Candidates hover card
 ([`fh-listing-card`](../../frontend/src/app/components/listing-card.ts): a header with the id, the title on one line, the
 issue count and the score; four figure tiles, rent, size, move-in and Access (transport and services as two equal rows, the
 numbers right-aligned with a fixed slot for the estimate LED), coloured like the table; one row of badges, pets, floor, lift, balcony, furnishing ([`furnishing()`](../../frontend/src/app/format.ts#L5)), the building's age class in its colour and your queue place on Bostadsförmedlingen in the queue colour ([`queue.ts`](../../frontend/src/app/queue.ts)); then a two-column table whose values never wrap, the full text
@@ -632,10 +682,15 @@ line covers a home. Explore's pinned card has **⌖ Zone view**, which opens thi
 shows "This home" and "Routes" (the same components and the same `HouseTravelStore` as the house page) above the zone panel, with a Walk / Transit / Both switch. The Zone bubble's
 ⛶ toggles full screen for the whole app.
 
-The map's **right-click menu** ([`ContextMenuService`](../../frontend/src/app/pages/map/context-menu.service.ts#L16),
+The map's **right-click menu** ([`ContextMenuService`](../../frontend/src/app/pages/map/context-menu.service.ts#L25),
 [`map-context-menu.ts`](../../frontend/src/app/pages/map/map-context-menu.ts)) opens at the click and shows the zone under it
-(`GET /api/zone/at`). The shell registers "Open zone view"; modes can
-[`register()`](../../frontend/src/app/pages/map/context-menu.service.ts#L21) more entries while they are active.
+(`GET /api/zone/at`). The shell registers "Open zone view"; over a home's marker (the house, its halo or a
+rejected dot, found by [`listingAt()`](../../frontend/src/app/pages/map/map-shell.ts#L364)), "Open candidate page" for
+that home; over a service (a POI layer, found by [`placeAt()`](../../frontend/src/app/pages/map/map-shell.ts#L372)),
+"Open in Google Maps ↗", and the header names the service. Google Maps opens in a new tab
+([`googleMapsUrl()`](../../frontend/src/app/components/google-maps.ts): a search for the service's name around its
+spot, or a pin when it has no name). An entry with `visible` shows only when it applies. Modes can
+[`register()`](../../frontend/src/app/pages/map/context-menu.service.ts#L30) more entries while they are active.
 
 ## Main flows
 

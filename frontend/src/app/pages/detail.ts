@@ -21,6 +21,7 @@ import { ApiService, apiError } from '../services/api.service';
 import { CandidateOrderStore } from '../services/candidate-order.store';
 import { SitesStore } from '../services/sites.store';
 import { TagsStore } from '../services/tags.store';
+import { chanceTitle, orderByChance } from './feedback-order';
 import { statusTone } from '../components/status-badge';
 import { queueColour, queueNote, queueOf, queueText, queueTitle } from '../queue';
 
@@ -88,7 +89,8 @@ import { queueColour, queueNote, queueOf, queueText, queueTitle } from '../queue
             <div class="fh-fact"><span class="fh-fact-l">Floor</span>
               <span class="fh-fact-v" [style.--len]="vFloor.length">{{ vFloor }}</span><span class="fh-fact-n">&nbsp;</span></div>
             @let age = buildingAge(L); @let vBuilt = L.build_year ? '' + L.build_year : '?';
-            <div class="fh-fact" [style.--c]="age?.colour" [title]="age?.title ?? 'Build year not given'"><span class="fh-fact-l">Built</span>
+            @let yq = L.attributes?.['build_year_quote'];
+            <div class="fh-fact" [style.--c]="age?.colour" [title]="(age?.title ?? 'Build year not given') + (yq ? ' · from the ad: “' + yq + '”' : '')"><span class="fh-fact-l">Built</span>
               <span class="fh-fact-v" [style.--len]="vBuilt.length">{{ vBuilt }}</span>
               <span class="fh-fact-n">@if (age) { <span class="fh-age-badge">{{ age.label }}</span> } @else { &nbsp; }</span></div>
             <div class="fh-fact" [title]="L.contract_end ? 'Fixed term, until ' + (L.contract_end | date: 'd MMMM y') : ''"><span class="fh-fact-l">Contract</span>
@@ -306,9 +308,10 @@ import { queueColour, queueNote, queueOf, queueText, queueTitle } from '../queue
           }
         </section>
 
-        <section class="fh-hcard fh-hcard-main">
-          <header><h2>Feedback</h2><span class="fh-hsub">{{ guessed ? 'prefilled with the guess: Save to keep it' : x.feedback.length ? 'your last saved feedback' : 'tell the search what you think' }}</span>
+        <section class="fh-hcard fh-hcard-main" [class.collapsed]="!feedbackOpen()">
+          <header><h2><button type="button" class="fh-hcard-tg" [attr.aria-expanded]="feedbackOpen()" (click)="feedbackOpen.set(!feedbackOpen())">Feedback</button></h2><span class="fh-hsub">{{ guessed ? 'prefilled with the guess: Save to keep it' : x.feedback.length ? 'your last saved feedback' : 'tell the search what you think' }}</span>
             <fh-info id="listing.feedback" /></header>
+          @if (feedbackOpen()) {
           @if (x.feedback_guess; as g) {
             <button type="button" class="fh-desc-tg fh-fold-tg" [attr.aria-expanded]="guessOpen()" (click)="guessOpen.set(!guessOpen())"
               title="Your likely feedback, from the homes you judged">
@@ -339,16 +342,16 @@ import { queueColour, queueNote, queueOf, queueText, queueTitle } from '../queue
           </div>
           <div class="fh-hlabel">What is good</div>
           <div class="fh-chips mt-0">
-            @for (t of tags.positive(); track t.key) {
+            @for (t of byChance(tags.positive(), x); track t.key) {
               <button type="button" class="fh-chipf t-violet" [class.sel]="picked.has(t.key)" [attr.aria-pressed]="picked.has(t.key)" (click)="toggle(t.key)"
-                [title]="auto.has(t.key) ? 'Ticked from the listing’s facts (tags.yaml auto_tags)' : ''">{{ t.label }}@if (auto.has(t.key)) { <small class="fh-auto">A</small> }</button>
+                [title]="chanceTitle(t.key, x.feedback_decided, x.feedback_guess?.tag_p)">{{ t.label }}@if (auto.has(t.key)) { <small class="fh-auto">A</small> }</button>
             }
           </div>
           <div class="fh-hlabel">What is wrong</div>
           <div class="fh-chips mt-0">
-            @for (t of tags.negative(); track t.key) {
+            @for (t of byChance(tags.negative(), x); track t.key) {
               <button type="button" class="fh-chipf t-no" [class.sel]="picked.has(t.key)" [attr.aria-pressed]="picked.has(t.key)" (click)="toggle(t.key)"
-                [title]="auto.has(t.key) ? 'Ticked from the listing’s facts (tags.yaml auto_tags)' : ''">{{ t.label }}@if (auto.has(t.key)) { <small class="fh-auto">A</small> }</button>
+                [title]="chanceTitle(t.key, x.feedback_decided, x.feedback_guess?.tag_p)">{{ t.label }}@if (auto.has(t.key)) { <small class="fh-auto">A</small> }</button>
             }
           </div>
           <textarea class="form-control form-control-sm mt-2" rows="2" placeholder="note (optional)" [(ngModel)]="note"></textarea>
@@ -369,6 +372,7 @@ import { queueColour, queueNote, queueOf, queueText, queueTitle } from '../queue
               </div>
             }
             }
+          }
           }
         </section>
 
@@ -477,6 +481,8 @@ export class DetailPage {
   protected nav = computed(() => this.order.around(this.shortId()));
   /** The score card shows only the total until opened. */
   protected scoreOpen = signal(false);
+  /** The feedback card: open at first; its header folds it (kept while moving between homes). */
+  protected feedbackOpen = signal(true);
   /** The agent digest folds to its header (copy still works). */
   protected digestOpen = signal(false);
   /** The ad's description: folded to one line until opened (kept while moving between homes). */
@@ -514,6 +520,11 @@ export class DetailPage {
   /** The Pets card, folded to its status and source (open by itself when the sources disagree). */
   protected petOpen = signal(false);
   protected historyOpen = signal(false);
+  /** The Feedback card's chips, most likely first (feedback-order.ts). */
+  protected byChance<T extends { key: string }>(list: readonly T[], x: ListingDetail): T[] {
+    return orderByChance(list, x.feedback_decided, x.feedback_guess?.tag_p);
+  }
+  protected chanceTitle = chanceTitle;
   /** Tags ticked from the listing's facts (tags.yaml auto_tags), marked "auto" on their chip. */
   protected auto = new Set<string>();
   private prefilledFor: string | null = null;

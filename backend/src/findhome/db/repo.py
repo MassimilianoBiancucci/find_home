@@ -13,7 +13,7 @@ from findhome.db.runs_repo import create_scan_run, finish_scan_run  # noqa: F401
 from findhome.domain.building import building_age
 from findhome.domain.issues import issue_codes
 from findhome.domain.models import EvaluationIn, FeedbackIn, IngestItemResult, IngestRequest, IngestResult, ListingIn
-from findhome.domain.normalize import content_hash, dedupe_key, new_short_id, normalize_address
+from findhome.domain.normalize import build_year_from_text, content_hash, dedupe_key, new_short_id, normalize_address
 from findhome.pets import apply_pet, ingest_candidate
 
 LISTING_FIELDS = (
@@ -159,6 +159,16 @@ async def set_pet(conn, listing_id, status: str, evidence: str | None, source: s
                        "pet_evidence": cur["pet_evidence"]}, "after": upd}
 
 
+def _text_facts(item: ListingIn) -> None:
+    """Facts the ad states only in words, when the site gave no field: the build year ("byggd år 1954"), with its
+    quote in attributes.build_year_quote."""
+    if item.build_year is None and item.description_excerpt:
+        year, quote = build_year_from_text(item.description_excerpt)
+        if year:
+            item.build_year = year
+            item.attributes["build_year_quote"] = quote
+
+
 async def ingest(conn, req: IngestRequest) -> IngestResult:
     result = IngestResult()
     platforms = _site_platforms()
@@ -167,6 +177,7 @@ async def ingest(conn, req: IngestRequest) -> IngestResult:
         # the next scan's un-enriched copy of the same listing "unchanged"
         chash = item.attributes.pop("_list_hash", None) or content_hash(item)
         details = bool(item.attributes.pop("_details", False))    # a listing-page read: store it even if the list is the same
+        _text_facts(item)                                          # after the hash: a rule change is not an ad change
         key = dedupe_key(item)
         src = await _fetchone(
             conn, """SELECT l.id, l.short_id, s.content_hash, l.pet_status, l.pet_source, l.address_norm
@@ -309,10 +320,8 @@ async def suspected_duplicates(conn, listing: dict) -> list[dict]:
             for s in dup.rank(found)]
 
 
-async def feedback_guess(conn, listing: dict, score: dict | None, config_hash: str,
-                         auto_rules: list[dict] | None = None) -> dict | None:
-    """Your likely feedback on this home from the homes you judged (domain/feedback_guess.py); None below 3 of them.
-    `auto_rules` (tags.yaml auto_tags): the tags this home's known facts decide are never guessed."""
+async def feedback_examples(conn, config_hash: str) -> list[dict]:
+    """The homes you judged, labelled (domain/feedback_guess.label()), with their features computed once."""
     from findhome.domain import feedback_guess as fg
 
     rows = await _fetchall(conn, """
@@ -322,12 +331,27 @@ async def feedback_guess(conn, listing: dict, score: dict | None, config_hash: s
         LEFT JOIN scores s ON s.listing_id = l.id AND s.config_hash = %s
         LEFT JOIN LATERAL (SELECT polarity, tags FROM feedback f WHERE f.listing_id = l.id
                            ORDER BY f.at DESC LIMIT 1) fb ON true
-        WHERE l.id <> %s AND (l.status = ANY(%s) OR fb.polarity IS NOT NULL)""",
-        (config_hash, listing["id"], sorted(fg.LIKE_STATUSES | fg.DISLIKE_STATUSES)))
-    examples = [{**r, "label": fg.label(r["status"], r["polarity"]), "explicit": r["polarity"] is not None,
-                 "tags": r["tags"] or []} for r in rows]
+        WHERE l.status = ANY(%s) OR fb.polarity IS NOT NULL""",
+        (config_hash, sorted(fg.LIKE_STATUSES | fg.DISLIKE_STATUSES)))
+    out = [{**r, "label": fg.label(r["status"], r["polarity"]), "explicit": r["polarity"] is not None,
+            "tags": r["tags"] or []} for r in rows]
+    for e in out:
+        e["features"] = fg.features(e)
+    return out
+
+
+async def feedback_guess(conn, listing: dict, score: dict | None, config_hash: str,
+                         auto_rules: list[dict] | None = None, examples: list[dict] | None = None,
+                         all_tags: bool = False) -> dict | None:
+    """Your likely feedback on this home from the homes you judged (domain/feedback_guess.py); None below 3 of them.
+    `auto_rules` (tags.yaml auto_tags): the tags this home's known facts decide are never guessed. `examples`: from
+    feedback_examples(), to read them once for many homes. `all_tags`: with every open tag's chance (`tag_p`)."""
+    from findhome.domain import feedback_guess as fg
+
+    if examples is None:
+        examples = await feedback_examples(conn, config_hash)
     return fg.guess({**listing, "total": (score or {}).get("total"), "breakdown": (score or {}).get("breakdown")},
-                    examples, fg.decided(auto_rules or [], listing, score))
+                    examples, fg.decided(auto_rules or [], listing, score), all_tags=all_tags)
 
 
 async def source_status_events(conn, listing_id, limit: int = 20) -> list[dict]:
@@ -404,6 +428,9 @@ async def list_listings(conn, config_hash: str, status: str | None = None, kind:
                     (SELECT max(ls.status_checked_at) FROM listing_sources ls WHERE ls.listing_id = l.id
                        AND ls.ad_status IN ('open', 'unknown')) AS ad_checked_at,
                     {LAST_READ_TRANSLATED_SQL} AS last_read_translated,
+                    (SELECT jsonb_build_object('polarity', f.polarity, 'tags', f.tags, 'note', f.note, 'at', f.at,
+                                               'actor', f.actor)
+                       FROM feedback f WHERE f.listing_id = l.id ORDER BY f.at DESC LIMIT 1) AS feedback_last,
                     coalesce(ll.payload->'scores'->>'transport', ll.payload->>'transport')::float AS house_transport,
                     (ll.payload->>'services')::float AS house_services,
                     coalesce((ll.payload->'scores'->>'estimated')::boolean, false) AS house_estimated

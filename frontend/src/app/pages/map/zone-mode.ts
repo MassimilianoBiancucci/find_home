@@ -248,9 +248,9 @@ export class ZoneMode {
       });
     });
     effect(() => {                                       // "Compute transit routes" results → transit legs on the map
-      const h = this.house(), r = this.travel.results();
+      const h = this.house(), r = h ? this.travel.shown(h.listing.short_id) : null;   // a picked departure redraws too
       this.travel.showServices();                    // the switch redraws the services' routes
-      if (h) untracked(() => this.houseLayer.setTransit(r[h.listing.short_id] ?? null));
+      if (h) untracked(() => this.houseLayer.setTransit(r));
     });
     const onFs = () => this.fullscreen.set(!!document.fullscreenElement);
     document.addEventListener('fullscreenchange', onFs);
@@ -282,7 +282,7 @@ export class ZoneMode {
       next: (loc) => {
         this.house.set(loc);
         this.zone.select(zoneId, [loc.lon, loc.lat]);
-        this.houseLayer.show(loc, this.travel.result(listing));
+        this.houseLayer.show(loc, this.travel.shown(listing));
         if (!this.yourPoints().length) this.api.mapPoints().subscribe({
           next: (p) => this.yourPoints.set(p.features.filter((f: any) => f.geometry).map((f: any) => f.geometry.coordinates)), error: () => undefined });
         if (this.query()?.get('fs') === '1') this.toggleFullscreen(true);

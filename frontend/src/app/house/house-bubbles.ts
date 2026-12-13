@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, linkedSignal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { ExplainInline } from '../components/explain';
@@ -10,6 +10,7 @@ import { HouseLocation, HouseScores, HouseTrip, IndexKey, TransitResult } from '
 import { setColour } from '../set-colours';
 import { walkOnly } from '../pages/map/house-layer.service';
 import { HouseTravelStore, TransitWhich } from './house-travel.store';
+import { RouteDetail } from './route-detail';
 
 const INDEX_LABELS: Record<IndexKey, string> = { transport: 'Transport', services: 'Services', combined: 'Combined' };
 const STOP_SETS = new Set(['rail', 'bus']);
@@ -175,11 +176,12 @@ export class HouseZone {
  * - **Nearby services**: the itinerary to the nearest target of each set after "Compute routes to nearby services",
  *   with the walk it beats or not.
  * Each button shows its API call count (a dry run, no call); answers are cached. Hovering a row draws its route on
- * top with a glow.
+ * top with a glow. A computed route's row folds (closed by default): a click unfolds it (and frames the route on the
+ * map) into its departures and rides (RouteDetail); a click on the route on the map unfolds its row too.
  */
 @Component({
   selector: 'fh-house-routes',
-  imports: [InfoButton, DecimalPipe, LegBadge],
+  imports: [InfoButton, DecimalPipe, LegBadge, RouteDetail],
   template: `
   @let l = loc();
   <section class="fh-hcard" [class.collapsed]="!open()">
@@ -196,8 +198,9 @@ export class HouseZone {
     <div class="fh-tbtns">
       <button type="button" [class]="store.isDone(id(), w) ? 'fh-btn-ghost' : 'fh-btn-glow'" [disabled]="!!store.busy()"
         (click)="store.compute(id(), w)" (mouseenter)="store.plan(id(), w)" (focus)="store.plan(id(), w)" [title]="title(w)">
-        {{ store.isBusy(id(), w) ? 'Computing…' : (store.isDone(id(), w) ? 'Compute again' : w === 'points' ? 'Compute routes to your points' : 'Compute routes to nearby services') }}
-        @if (store.planFor(id(), w); as p) { <span class="fh-calls">{{ p.calls ? p.calls + ' API call' + (p.calls === 1 ? '' : 's') : 'cached' }}</span> }
+        {{ store.isBusy(id(), w) ? 'Computing…' : (store.isDone(id(), w) ? (store.callsFor(id(), w) ? 'Get the other departures' : 'Compute again') : w === 'points' ? 'Compute routes to your points' : 'Compute routes to nearby services') }}
+        @if (store.callsFor(id(), w); as n) { <span class="fh-calls">{{ n }} API call{{ n === 1 ? '' : 's' }}</span> }
+        @else if (store.planFor(id(), w)) { <span class="fh-calls">cached</span> }
       </button>
     </div>
     @if (store.error()) { <div class="small text-danger mt-1">{{ store.error() }}</div> }
@@ -210,10 +213,14 @@ export class HouseZone {
     @if (w === 'points') {
       @for (e of l.estimates; track e.point_id) {
         @let t = trip(e.point_id);
-        <div class="fh-trow" [class.fh-hot-able]="!!t" [class.hot]="!!t && store.shownTrip() === e.point_id"
+        @let x = !!t && unfoldable(t);
+        <div class="fh-trow" [class.fh-hot-able]="!!t" [class.hot]="!!t && store.shownTrip() === e.point_id" [class.unfolded]="x && isOpen(e.point_id)"
           (mouseenter)="t && store.hover.set(e.point_id)" (mouseleave)="t && store.hover.set(null)"
-          (click)="t && store.focusOn(e.point_id)" [title]="t ? 'Click: zoom the map to this route' : ''">
+          (click)="t && (x ? toggle(e.point_id) : store.focusOn(e.point_id))"
+          [title]="x ? (isOpen(e.point_id) ? 'Click: fold' : 'Click: unfold the route (departures, rides, stops and times) and zoom the map to it') : t ? 'Click: zoom the map to this route' : ''">
           <div class="d-flex align-items-baseline gap-2">
+            @if (x) { <button type="button" class="fh-tchev" [attr.aria-expanded]="isOpen(e.point_id)" [attr.aria-label]="(isOpen(e.point_id) ? 'Fold ' : 'Unfold ') + e.label"
+              (click)="$event.stopPropagation(); toggle(e.point_id)">›</button> }
             <span class="fh-grow">{{ e.label }}</span>
             @if (t && t.minutes != null) {
               <b>{{ t.minutes | number: '1.0-0' }} min</b><span class="fh-badge-ok" title="ResRobot itinerary from this home">exact</span>
@@ -231,21 +238,29 @@ export class HouseZone {
                   (mouseleave)="store.hoverLeg.set(null)" (click)="$event.stopPropagation(); store.focusOn(t.point_id, $index)" />
               }
               @if (t.transfers != null) { <span class="small text-body-secondary">{{ t.transfers }} change{{ t.transfers === 1 ? '' : 's' }}</span> }
+              @if (t.options && t.options.length > 1) { <span class="fh-tdeps" title="Departures around the same time: unfold to step through them">{{ t.options.length }} departures</span> }
               @if (t.error) { <span class="small text-warning">{{ t.error }}</span> }
             </div>
+            @if (x && isOpen(e.point_id)) { <fh-route-detail [id]="id()" [trip]="t" /> }
           }
         </div>
       }
       @if (store.isDone(id(), 'points') && l.estimates.length) { <div class="fh-legs-key">Each badge is one ride: the vehicle's symbol (metro, train, tram, bus, ferry), the line and
-        the minutes on board, in the line's own colour; dashed: walking. Hover a badge (or the line on the map) to see it
-        on the map with its stops, times and direction; click a row or a badge to zoom the map to it.</div> }
+        the minutes on board, in the line's own colour; dashed: walking. Click a row (or its route on the map) to unfold
+        it: the departures around the same time, and each ride with its stops, times and direction. Hover a ride to see it
+        on the map; click it to zoom the map to it.</div> }
       @if (!l.estimates.length) { <div class="fh-hnote">No points with trips in config/locations.yaml.</div> }
       @else if (!store.isDone(id(), 'points')) { <div class="fh-hnote">Estimates until you compute the routes: then each point gets its exact itinerary, drawn on the map.</div> }
     } @else {
       @for (t of services(); track t.point_id) {
-        <div class="fh-trow fh-hot-able" [class.hot]="store.shownTrip() === t.point_id" (mouseenter)="store.hover.set(t.point_id)" (mouseleave)="store.hover.set(null)"
-          (click)="store.focusOn(t.point_id)" title="Click: zoom the map to this route">
+        @let x = unfoldable(t);
+        <div class="fh-trow fh-hot-able" [class.hot]="store.shownTrip() === t.point_id" [class.unfolded]="x && isOpen(t.point_id)"
+          (mouseenter)="store.hover.set(t.point_id)" (mouseleave)="store.hover.set(null)"
+          (click)="x ? toggle(t.point_id) : store.focusOn(t.point_id)"
+          [title]="x ? (isOpen(t.point_id) ? 'Click: fold' : 'Click: unfold the route (departures, rides, stops and times) and zoom the map to it') : 'Click: zoom the map to this route'">
           <div class="d-flex align-items-baseline gap-2">
+            @if (x) { <button type="button" class="fh-tchev" [attr.aria-expanded]="isOpen(t.point_id)" [attr.aria-label]="(isOpen(t.point_id) ? 'Fold ' : 'Unfold ') + t.label"
+              (click)="$event.stopPropagation(); toggle(t.point_id)">›</button> }
             <span class="fh-grow">{{ t.label }}</span>
             @if (walkOnly(t)) { <span class="small text-body-secondary" title="Too near for transit: the walk is drawn on the map">walk {{ t.minutes | number: '1.0-0' }} min</span> }
             @else if (t.minutes != null) { <b>{{ t.minutes | number: '1.0-0' }} min</b> }
@@ -262,13 +277,16 @@ export class HouseZone {
                   (mouseleave)="store.hoverLeg.set(null)" (click)="$event.stopPropagation(); store.focusOn(t.point_id, $index)" />
               }
               @if (t.transfers) { <span class="small text-body-secondary">{{ t.transfers }} change{{ t.transfers === 1 ? '' : 's' }}</span> }
+              @if (t.options && t.options.length > 1) { <span class="fh-tdeps" title="Departures around the same time: unfold to step through them">{{ t.options.length }} departures</span> }
             </div>
+            @if (x && isOpen(t.point_id)) { <fh-route-detail [id]="id()" [trip]="t" /> }
           }
         </div>
       }
       @if (services().length) { <div class="fh-legs-key">Each badge is one ride: the vehicle's symbol (metro, train, tram, bus, ferry), the line and
-        the minutes on board, in the line's own colour; dashed: walking. Hover a badge (or the line on the map) to see it
-        on the map with its stops, times and direction; click a row or a badge to zoom the map to it.</div> }
+        the minutes on board, in the line's own colour; dashed: walking. Click a row (or its route on the map) to unfold
+        it: the departures around the same time, and each ride with its stops, times and direction. Hover a ride to see it
+        on the map; click it to zoom the map to it.</div> }
       @if (!services().length) {
         <div class="fh-hnote">Not computed yet: the walks to the nearest services are on the map; the button asks ResRobot for the transit itinerary to each.</div>
       }
@@ -287,6 +305,12 @@ export class HouseZone {
       background: color-mix(in srgb, currentColor 18%, transparent); }
     .fh-tbtns { margin-bottom: 6px; }
     .fh-routes-due { color: var(--fh-amber, #b7791f); }
+    .fh-tchev { flex: none; align-self: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 999px; line-height: 1;
+      font-size: .95rem; font-weight: 700; color: var(--bs-secondary-color); background: transparent; transition: transform .2s, color .2s, background .2s; }
+    .fh-tchev:hover { color: var(--bs-emphasis-color); background: var(--fh-sub); }
+    .fh-tchev[aria-expanded="true"] { transform: rotate(90deg); color: #c43dff; }
+    .fh-tdeps { font-size: .68rem; padding: 0 7px; border-radius: 999px; color: #c43dff; background: rgba(196, 61, 255, .1);
+      border: 1px solid rgba(196, 61, 255, .35); }
   `],
 })
 export class HouseRoutes {
@@ -297,7 +321,10 @@ export class HouseRoutes {
   protected store = inject(HouseTravelStore);
   protected id = computed(() => this.loc().listing.short_id);
   protected tabs: { which: TransitWhich; label: string }[] = [{ which: 'points', label: 'Your points' }, { which: 'services', label: 'Nearby services' }];
-  private result = computed(() => this.store.results()[this.id()] ?? null);
+  /** The itineraries as the maps draw them: each trip with the departure picked in its unfolded row. */
+  private result = computed(() => this.store.shown(this.id()));
+  /** The rows unfolded (trip ids): all folded at first. */
+  protected unfolded = signal<ReadonlySet<string>>(new Set());
   protected services = computed(() => (this.result()?.trips ?? []).filter((t) => t.kind === 'service'));
   protected walkOnly = walkOnly;
   protected toneCss = toneColor;
@@ -308,6 +335,22 @@ export class HouseRoutes {
       const id = this.id();
       untracked(() => { this.store.plan(id, 'points'); this.store.plan(id, 'services'); });
     });
+    // a route pinned (a click on it on the map, or on its row): its row unfolds, with what the map card used to say
+    effect(() => {
+      const trip = this.store.pinned()?.trip;
+      if (trip) untracked(() => { if (!this.unfolded().has(trip)) this.unfolded.update((s) => new Set(s).add(trip)); });
+    });
+  }
+
+  /** A computed route with rides to show (not a walk too short for transit). */
+  protected unfoldable(t: HouseTrip): boolean { return t.legs.length > 0 && !walkOnly(t); }
+  protected isOpen(trip: string): boolean { return this.unfolded().has(trip); }
+  /** Fold an unfolded row; unfold a folded one and frame its route on the map. */
+  protected toggle(trip: string): void {
+    const s = new Set(this.unfolded());
+    if (s.delete(trip)) { this.unfolded.set(s); return; }
+    this.unfolded.set(s.add(trip));
+    this.store.focusOn(trip);
   }
 
   protected trip(pointId: string): HouseTrip | null { return this.result()?.trips.find((t) => t.kind === 'point' && t.point_id === pointId) ?? null; }
@@ -320,8 +363,9 @@ export class HouseRoutes {
     return e.source === 'zone' ? 'The zone\'s value from the Connectivity matrix (no station data yet)' : '';
   }
   protected title(which: TransitWhich): string {
-    const p = this.store.planFor(this.id(), which);
-    const n = p ? `${p.calls} API call${p.calls === 1 ? '' : 's'} (${p.cached} cached)` : 'some API calls';
+    const p = this.store.planFor(this.id(), which), c = this.store.callsFor(this.id(), which) ?? 0;
+    const n = p ? `${c} API call${c === 1 ? '' : 's'} (${p.cached} cached${p.single ? `, of which ${p.single} with one departure only: asked again for the others` : ''})`
+      : 'some API calls';
     return which === 'points'
       ? `Asks ResRobot for the public-transport itinerary from this home to each of your points (config/locations.yaml): ${n}. Drawn on the map along the real lines.`
       : `Asks ResRobot for the itinerary from this home to the nearest target of each service set (grocery, pharmacy, …): ${n}. Drawn on the map.`;

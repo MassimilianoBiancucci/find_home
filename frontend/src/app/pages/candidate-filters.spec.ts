@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Listing } from '../models';
-import { CandidateFiltersStore, FILTER_FIELDS, applyAll, applyFilters, dayOf, domainOf, histogram, sortRows } from './candidate-filters';
+import { CandidateFiltersStore, FILTER_FIELDS, readSaved, applyAll, applyFilters, dayOf, domainOf, histogram, sortRows } from './candidate-filters';
 
 const home = (id: string, x: Partial<Listing>) => ({ short_id: id, pet_status: 'unknown', status: 'new', photo_urls: [], ...x }) as unknown as Listing;
 const rows = [
@@ -98,5 +98,40 @@ describe('candidate filters', () => {
     expect([back.hideRejected(), back.hideClosed(), back.moveInMisses()]).toEqual([true, false, true]);
     back.toggle('hideClosed');
     expect(new CandidateFiltersStore().hideClosed()).toBe(true);
+  });
+
+  it('keeps the ranges, the chosen and left-out values and the sort in this browser until Clear', () => {
+    localStorage.removeItem('fh.candidates.filters');
+    const s = new CandidateFiltersStore();
+    expect([s.active(), s.sort()]).toEqual([0, { key: 'score', dir: -1 }]);
+    s.toggleExcl('site', 'bostadsformedlingen');
+    s.set('rent_sek', { lo: null, hi: 15000, dropUnknown: true });
+    s.sortBy('rent');
+    const back = new CandidateFiltersStore();
+    expect(back.excl()).toEqual({ site: ['bostadsformedlingen'] });
+    expect(back.filters()).toEqual({ rent_sek: { lo: null, hi: 15000, dropUnknown: true } });
+    expect(back.sort().key).toBe('rent');
+    back.clear();
+    const cleared = new CandidateFiltersStore();
+    expect([cleared.active(), cleared.sort().key]).toEqual([0, 'rent']);     // Clear keeps the sort
+    localStorage.removeItem('fh.candidates.filters');
+  });
+
+  it('reads back only well-formed saved filters', () => {
+    expect(readSaved('not json').filters).toEqual({});
+    const v = readSaved(JSON.stringify({
+      filters: { rent_sek: { lo: 1, hi: null, dropUnknown: true }, nope: { lo: 1, hi: 2 }, size_m2: { lo: 'x', hi: 2 } },
+      cats: { site: ['qasa', 3], bogus: ['x'] }, excl: { pets: [] }, sort: { key: 'rent', dir: 2 } }));
+    expect(v.filters).toEqual({ rent_sek: { lo: 1, hi: null, dropUnknown: true } });
+    expect([v.cats, v.excl, v.sort]).toEqual([{ site: ['qasa'] }, {}, { key: 'score', dir: -1 }]);
+  });
+
+  it('hides the homes you set to rejected from the Explore map by default, and keeps your choice', () => {
+    localStorage.removeItem('fh.explore.hideStatusRejected');
+    const s = new CandidateFiltersStore();
+    expect(s.hideStatusRejected()).toBe(true);
+    s.toggle('hideStatusRejected');
+    expect(new CandidateFiltersStore().hideStatusRejected()).toBe(false);
+    localStorage.removeItem('fh.explore.hideStatusRejected');
   });
 });

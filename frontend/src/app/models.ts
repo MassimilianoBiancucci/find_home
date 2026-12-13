@@ -56,6 +56,12 @@ export interface Listing {
   photo_urls: string[];
   floorplan_urls: string[];
   attributes?: Record<string, unknown> | null;
+  /** Your latest feedback (lists: the Feedback column), or null. */
+  feedback_last?: Feedback | null;
+  /** Lists: the guess of your feedback when you gave none (backend domain/feedback_guess.py); null below 3 judged homes. */
+  feedback_guess?: FeedbackGuess | null;
+  /** Lists, without feedback: the tags the home's facts tick (tags.yaml auto_tags). */
+  feedback_auto_tags?: string[];
   status: string;
   first_seen_at: string;
   last_changed_at: string;
@@ -126,10 +132,14 @@ export interface ListingDetail {
   feedback_guess?: FeedbackGuess | null;
   /** Tags ticked from the listing's facts by tags.yaml auto_tags (balcony from has_balcony, …). */
   feedback_auto_tags?: string[];
+  /** What the listing's facts decide per tag: true ticked, false ruled out (tags.yaml auto_tags). */
+  feedback_decided?: Record<string, boolean>;
 }
 export interface FeedbackGuess {
   polarity: 'like' | 'dislike'; p_like: number; n: number; weight: number;
   tags: { key: string; p: number }[]; neighbours: { short_id: string; label: 'like' | 'dislike'; similarity: number }[];
+  /** The listing page only: the chance of every open tag among the similar homes you tagged (orders the chips). */
+  tag_p?: Record<string, number>;
 }
 
 export type SiteStatus = 'unverified' | 'active' | 'broken' | 'disabled';
@@ -344,10 +354,15 @@ export interface ProbeLeg {
   /** Transit: drawn along the saved line; walk: along the streets. False: only the stops (or the two ends) are known. */
   on_track?: boolean; on_street?: boolean;
 }
+/** One departure of a trip: ResRobot answers several around the slot's time. */
+export interface TripOption { minutes: number | null; depart?: string | null; arrive?: string | null; transfers?: number | null; legs: ProbeLeg[]; }
 export interface ProbeTrip {
   point_id: string; label: string; category: string; direction: 'to_point' | 'from_point'; day_type: string; slot: string; kind: string;
   minutes: number | null; depart?: string | null; arrive?: string | null; transfers?: number | null; legs: ProbeLeg[];
   est: boolean; cached?: boolean; error?: string;
+  /** Every departure of ResRobot's answer in time order (when it gave more than one); `chosen`: the one the slot asks for,
+   *  whose minutes the scores use. Routes cached before the options were kept have none. */
+  options?: TripOption[]; chosen?: number;
 }
 export interface TransitMode { mode: string; label: string; color: string; count: number; }
 export interface TransitMeta { built: boolean; source?: 'gtfs' | 'osm'; built_at?: string; stations?: number; modes: TransitMode[]; }
@@ -477,7 +492,8 @@ export interface HouseLocation {
     & { percentiles: Record<IndexKey, number | null> }) | null;
   insights: { sets: Insight[]; points: Insight[] };
 }
-export interface TransitPlan { which?: string; destinations: number; calls: number; cached: number; ttl_days: number; provider: string; }
+/** A transit dry run: `calls` not cached; `single`: cached with their own departure only (Compute asks them again). */
+export interface TransitPlan { which?: string; destinations: number; calls: number; cached: number; single?: number; ttl_days: number; provider: string; }
 export interface HouseTrip extends Omit<ProbeTrip, 'kind'> {
   kind: 'point' | 'service'; when_is: string; walk_min?: number | null; beats_walk?: boolean;
 }
@@ -540,7 +556,9 @@ export interface ChatResources {
   short_id: string; listing_id: string; contact_file: string; sections: ChatSection[]; defaults: ContactDefaults;
   questions: ChatQuestion[]; templates: { name: string; path: string }[];
   pack: { language: string; origin_site: string | null; details_checked_at: string | null; rendered: string; parts: Record<string, string>;
-          settled: { fact: string; source: string; quote: string }[]; title: string; facts: Record<string, unknown> };
+          settled: { fact: string; source: string; quote: string }[]; title: string; facts: Record<string, unknown>;
+          /** the listing's ads on their sites, with their ad status (null: never checked) */
+          ad_status?: { site: string; status: string | null; checked: string | null; url: string | null }[] };
 }
 export interface TurnPrompt {
   id: string; function: ChatFunctionKey; full_prompt: boolean; prompt: string; system_prompt_file: string; system_prompt: string;

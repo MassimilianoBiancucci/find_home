@@ -159,9 +159,22 @@ async def uncached_trips(conn, origin: LatLon, dests: list[Destination]) -> int:
     return len(keys) - len(await _cache_get(conn, keys))
 
 
+def single_departure(hit: dict) -> bool:
+    """A cached itinerary from before the other departures were kept (neither a `departures` count nor `options`),
+    not a walk."""
+    return "departures" not in hit and "options" not in hit and not hit.get("walk_only") and bool(hit.get("legs"))
+
+
+async def single_departure_trips(conn, origin: LatLon, dests: list[Destination]) -> int:
+    """How many of these itineraries are cached with their own departure only: asking again adds the others."""
+    hits = await _cache_get(conn, [trip_key(origin, d) for d in dests])
+    return sum(1 for h in hits.values() if single_departure(h))
+
+
 async def trips_to(conn, registry, bundle: ConfigBundle, origin: LatLon, dests: list[Destination],
-                   today=None) -> list[dict]:
-    """One ResRobot itinerary per destination (cached in routing_cache), with legs dressed for the map."""
+                   today=None, refresh_single: bool = False) -> list[dict]:
+    """One ResRobot itinerary per destination (cached in routing_cache), with legs dressed for the map.
+    `refresh_single`: a cached itinerary with its own departure only is asked again, to get the others."""
     tz = ZoneInfo(bundle.time_model.timezone)
     today = today or datetime.now(tz).date()
     skip = set(bundle.time_model.skip_dates)
@@ -175,9 +188,11 @@ async def trips_to(conn, registry, bundle: ConfigBundle, origin: LatLon, dests: 
                 "day_type": d.day_type, "slot": d.slot.label, "when_is": d.slot.kind}
         key = trip_key(origin, d)
         hit = (await _cache_get(conn, [key])).get(key)
+        if hit is not None and refresh_single and registry.resrobot is not None and single_departure(hit):
+            hit = None                                     # the old single-departure answer: ask once more
         if hit is not None:
             if hit.get("dressed") != DRESSED:              # cached before the walks were routed: draw it once more
-                dress_legs(hit.get("legs") or [], bundle)
+                dress_itinerary(hit, bundle)
                 hit["dressed"] = DRESSED
                 await _cache_update(conn, key, hit)
             out.append({**base, **hit, "est": False, "cached": True})
@@ -195,7 +210,7 @@ async def trips_to(conn, registry, bundle: ConfigBundle, origin: LatLon, dests: 
         if it is None:
             out.append({**base, "minutes": None, "legs": [], "est": False, "error": "no connection found"})
             continue
-        dress_legs(it.get("legs") or [], bundle)
+        dress_itinerary(it, bundle)
         it["dressed"] = DRESSED
         await _cache_put(conn, key, "resrobot", it["minutes"], it, ttl)
         out.append({**base, **it, "est": False, "cached": False})
@@ -231,6 +246,17 @@ def _streets_through(bundle: ConfigBundle, zones, stops: list[tuple[float, float
         piece = piece or [list(x), list(y)]
         out += piece if not out else piece[1:]
     return out if stops[1:] and routed * 2 >= len(stops) - 1 else None
+
+
+def dress_itinerary(it: dict, bundle: ConfigBundle) -> None:
+    """Dress an itinerary's legs and those of its other departures (`options`); the chosen option shares the
+    itinerary's own legs, so they are dressed once."""
+    dress_legs(it.get("legs") or [], bundle)
+    for i, o in enumerate(it.get("options") or []):
+        if i == it.get("chosen"):
+            o["legs"] = it.get("legs") or []
+        else:
+            dress_legs(o.get("legs") or [], bundle)
 
 
 def dress_legs(legs: list[dict], bundle: ConfigBundle, streets: bool = True) -> None:

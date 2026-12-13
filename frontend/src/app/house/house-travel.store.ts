@@ -6,6 +6,20 @@ import { ApiService, apiError } from '../services/api.service';
 export type TransitWhich = 'points' | 'services';
 const KIND: Record<TransitWhich, HouseTrip['kind']> = { points: 'point', services: 'service' };
 
+/** The itineraries with the departure picked in the Routes card in place of the chosen one (`picks`: `${id}|${trip}`
+ *  → option index); a trip without options, or without a pick, stays as computed. */
+export function withPicks(r: TransitResult | null, id: string, picks: Record<string, number>): TransitResult | null {
+  if (!r) return null;
+  let changed = false;
+  const trips = r.trips.map((t) => {
+    const i = picks[`${id}|${t.point_id}`], o = i != null && i !== t.chosen ? t.options?.[i] : undefined;
+    if (!o) return t;
+    changed = true;
+    return { ...t, ...o };
+  });
+  return changed ? { ...r, trips } : r;
+}
+
 /** The merged itineraries of a listing with the trips of one kind replaced by a new answer. */
 export function mergeTrips(old: TransitResult | undefined, which: TransitWhich, r: TransitResult): TransitResult {
   const keep = (old?.trips ?? []).filter((t) => t.kind !== KIND[which]);
@@ -62,9 +76,22 @@ export class HouseTravelStore {
   readonly walkFocus = signal<{ set: string; n: number } | null>(null);
   focusWalk(set: string): void { this.pinned.set({ walk: set }); this.walkFocus.set({ set, n: (this.walkFocus()?.n ?? 0) + 1 }); }
 
+  /** The departure picked per trip in the Routes card (`${id}|${trip}` → option index): what the maps draw. */
+  readonly picks = signal<Record<string, number>>({});
+  /** The departure shown for a trip: the picked one, else the one the slot asks for. */
+  pickOf(id: string, trip: HouseTrip): number { return this.picks()[`${id}|${trip.point_id}`] ?? trip.chosen ?? 0; }
+  pick(id: string, trip: string, i: number): void { this.picks.update((m) => ({ ...m, [`${id}|${trip}`]: i })); }
+  /** A listing's itineraries as drawn: each trip with its picked departure. */
+  shown(id: string): TransitResult | null { return withPicks(this.results()[id] ?? null, id, this.picks()); }
+
   planFor(id: string, which: TransitWhich): TransitPlan | null { return this.plans()[`${id}|${which}`] ?? null; }
   isBusy(id: string, which: TransitWhich): boolean { return this.busy() === `${id}|${which}`; }
   isDone(id: string, which: TransitWhich): boolean { return (this.done()[id] ?? []).includes(which); }
+  /** The ResRobot calls a Compute would spend: the routes not cached, and those cached with one departure only. */
+  callsFor(id: string, which: TransitWhich): number | null {
+    const p = this.planFor(id, which);
+    return p ? p.calls + (p.single ?? 0) : null;
+  }
 
   /** Count the calls (server dry run); called when the buttons are shown or hovered. When every route of that kind is
    *  already cached (0 calls), they are loaded at once: the same request answers from the cache, no ResRobot call. */
@@ -91,16 +118,17 @@ export class HouseTravelStore {
     });
   }
 
-  /** Ask ResRobot for the itineraries of one kind (explicit user action). */
+  /** Ask ResRobot for the itineraries of one kind (explicit user action): the routes not cached, and those cached
+   *  with their own departure only (`refresh`), so every route gets the departures around its time. */
   compute(id: string, which: TransitWhich): void {
     if (this.busy()) return;
     const k = `${id}|${which}`;
     this.busy.set(k);
     this.error.set('');
-    this.api.listingTransit(id, false, which).subscribe({
+    this.api.listingTransit(id, false, which, true).subscribe({
       next: (r) => {
         this.results.update((m) => ({ ...m, [id]: mergeTrips(m[id], which, r) }));
-        this.plans.update((m) => ({ ...m, [k]: { ...r, calls: 0, cached: r.destinations } }));
+        this.plans.update((m) => ({ ...m, [k]: { ...r, calls: 0, cached: r.destinations, single: 0 } }));
         this.done.update((m) => ({ ...m, [id]: [...new Set([...(m[id] ?? []), which])] }));
         this.tab.set(which);
         this.busy.set(null);
