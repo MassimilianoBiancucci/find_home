@@ -689,6 +689,49 @@
         },
         "note": {
           "type": "string"
+        },
+        "login": {
+          "type": "object",
+          "description": "Optional email-and-password login, used when a read that needs your login (scan.browser.batch_reads.status) finds Chrome logged out. Your email and password live in the gitignored config/site_logins.env under user_env / password_env; the agent never reads them.",
+          "properties": {
+            "start": {
+              "type": "string",
+              "format": "uri",
+              "description": "the page that leads to the login (redirects to the login service)"
+            },
+            "origin": {
+              "type": "string",
+              "pattern": "^https://[^/]+$",
+              "description": "the login page's origin: the only one that may fetch your login from the app"
+            },
+            "method_link": {
+              "type": "string",
+              "description": "CSS selector of the link to the email-and-password form, when the login page offers several methods"
+            },
+            "user_field": {
+              "type": "string",
+              "description": "name of the email input (default user)"
+            },
+            "password_field": {
+              "type": "string",
+              "description": "name of the password input (default password)"
+            },
+            "user_env": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]+$"
+            },
+            "password_env": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]+$"
+            }
+          },
+          "required": [
+            "start",
+            "origin",
+            "user_env",
+            "password_env"
+          ],
+          "additionalProperties": false
         }
       },
       "additionalProperties": false,

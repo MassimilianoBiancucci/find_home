@@ -283,3 +283,50 @@ def test_the_batch_script_of_a_job_run(client, db_url, tmp_path, monkeypatch):
 
 async def _noop():
     return None
+
+
+def test_a_logged_out_status_batch_can_get_one_login_script(client, db_url, test_repo, monkeypatch):
+    """The batch summary says whether the email login is set up; the login script holds a one-time code, one per job
+    run; the code gives the fictional login once, only to the login page's origin (CORS included)."""
+    import uuid
+
+    from findhome.agentrun import launcher
+
+    async def fake_start(_b, profile, params, kind):          # never a real agent from a test
+        return {"id": str(uuid.uuid4()), "status": "running"}
+    monkeypatch.setattr(launcher, "start", fake_start)
+    monkeypatch.setattr("findhome.jobs.service.link_agent_run", lambda *a: _noop())
+    from findhome.jobs import login
+    login._tried.clear()
+    login._codes.clear()
+
+    card = {"source": {"site_slug": "bostadsformedlingen", "external_id": "x1", "method": "api",
+                       "url": "https://bostad.stockholm.se/bostad/999001/"}, "title": "Fiktiv", "rent_sek": 9000}
+    client.post("/api/ingest/listings", json={"listings": [card]})
+    agent = str(uuid.uuid4())
+    _sql(db_url, """INSERT INTO agent_runs (id, profile, command, run_dir, started_by, launcher, kind, status)
+                    VALUES (%s, 'listing_status_batch', 'claude', 'runs/x', 'app', 'cli', 'job', 'running')""", (agent,))
+    res = client.post("/api/jobs/listing_status/run", json={"settings": {"subset": {"sites": ["bostadsformedlingen"]},
+                                                                          "n": 1}, "launcher": "cli"})
+    assert res.status_code == 200, res.text
+    run_id = _sql(db_url, "SELECT id FROM job_runs WHERE job_key = 'listing_status' ORDER BY started_at DESC LIMIT 1")[0]["id"]
+
+    js = client.get(f"/api/job-runs/{run_id}/batch-script?run={agent}").json()["script"]
+    assert '"login": "not_configured"' in js and "site_logins.env" in js                    # the hint for the error
+    assert client.post(f"/api/job-runs/{run_id}/site-login?run={agent}").status_code == 409
+
+    (test_repo / "config" / "site_logins.env").write_text(
+        "BOSTADSFORMEDLINGEN_EMAIL=test@example.invalid\nBOSTADSFORMEDLINGEN_PASSWORD=not-a-real-password\n")
+    assert '"login": "available"' in client.get(f"/api/job-runs/{run_id}/batch-script?run={agent}").json()["script"]
+    got = client.post(f"/api/job-runs/{run_id}/site-login?run={agent}").json()
+    assert got["origin"] == "https://login001.stockholm.se" and "not-a-real-password" not in got["script"]
+    assert client.post(f"/api/job-runs/{run_id}/site-login?run={agent}").status_code == 409            # one per run
+    code = next(iter(login._codes))
+    pre = client.options(f"/api/site-login/{code}", headers={"origin": got["origin"]})
+    assert pre.status_code == 204 and pre.headers["access-control-allow-origin"] == got["origin"]
+    assert client.options(f"/api/site-login/{code}", headers={"origin": "https://bostad.stockholm.se"}).status_code == 403
+    assert client.get(f"/api/site-login/{code}").status_code == 404                                 # no origin
+    ok = client.get(f"/api/site-login/{code}", headers={"origin": got["origin"]})
+    assert ok.json() == {"user": "test@example.invalid", "password": "not-a-real-password"}
+    assert ok.headers["cache-control"] == "no-store"
+    assert client.get(f"/api/site-login/{code}", headers={"origin": got["origin"]}).status_code == 404   # once

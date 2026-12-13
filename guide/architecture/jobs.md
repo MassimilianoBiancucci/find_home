@@ -213,7 +213,7 @@ sequenceDiagram
   CH->>JS: each fetched page (your cookies)
   JS-->>API: {status: open, queue: {place, of, registered, can_apply, reason}}
   API->>API: apply_status → apply_queue: attributes.queue, registered → applied
-  Note over JS: logged out ("För att anmäla intresse"): the batch stops, the run ends partial
+  Note over JS: logged out ("För att anmäla intresse"): the batch stops; the agent may log Chrome in (below)
 ```
 
 [`status_check.js`](../../sites/bostadsformedlingen/status_check.js) reads the ad status (the `site.yaml`
@@ -226,6 +226,49 @@ status ([`APPLIED_FROM`](../../backend/src/findhome/jobs/status.py#L86): new, sh
 never one you set later, never rejected), with actor `system`. The job item records the place and the status in
 before / after, and its undo puts the status back. The listing page shows the place among the key facts (BF only),
 and Candidates has a Queue column.
+
+### Logging Chrome in by email
+
+Logged out, the batch stops at its first page. Its summary carries `login`: `available` when the site has an
+email-and-password login (`site.yaml` `auth.login`) and your email and password are in the gitignored
+`config/site_logins.env`; `not_configured` when the site has one but the file does not hold it; `none` otherwise. It
+also carries a `hint` the run's summary repeats (put your email login in `config/site_logins.env`, or log in to the site
+in Chrome). With `available`, the agent logs Chrome in once per job run
+([`listing_batch.md`](../../.agents/skills/find-home/prompts/listing_batch.md) step 5a), then runs the batch again.
+
+```mermaid
+sequenceDiagram
+  participant AG as status agent
+  participant API as app
+  participant CH as your Chrome tab
+  participant LP as login page (login001.stockholm.se)
+  AG->>API: findhome jobs site-login (one per job run)
+  API-->>AG: login script with a one-time code, the page to open
+  AG->>CH: open /minasidor/ → redirects to the login page
+  AG->>LP: run the login script
+  LP->>LP: no form yet: open "Logga in med e-post och lösenord"
+  AG->>LP: run the login script again
+  LP->>API: GET /api/site-login/<code> (this origin only, once, 5 min)
+  API-->>LP: email and password (read from site_logins.env now)
+  LP->>LP: fill the form, submit (never twice in this tab)
+  LP-->>CH: back on bostad.stockholm.se, logged in
+  AG->>CH: run the batch script again
+```
+
+The password never passes through the agent: the script it runs holds only the code, the app answers the code once,
+within 5 minutes, only to the login page's origin, and the agent's profiles deny `Read(./config/*.env)`. The app reads
+`site_logins.env` only when a login script asks for it and never loads it into its environment (the agents it starts
+inherit that environment). A refused login is not retried: back on the form after a submit, the script answers
+`refused` with the page's message, and the run ends `partial`. A second `site-login` for the same job run is refused.
+
+| Step | Code |
+|---|---|
+| The site's login, your credentials, the hint | [`login_cfg()`](../../backend/src/findhome/jobs/login.py#L36), [`credentials()`](../../backend/src/findhome/jobs/login.py#L41), [`hint()`](../../backend/src/findhome/jobs/login.py#L54) |
+| One code per job run; the password once, to the login origin | [`issue()`](../../backend/src/findhome/jobs/login.py#L76), [`take()`](../../backend/src/findhome/jobs/login.py#L94) |
+| The login script | [`SCRIPT`](../../backend/src/findhome/jobs/login.py#L108), [`script()`](../../backend/src/findhome/jobs/login.py#L149) |
+| API | [`job_site_login()`](../../backend/src/findhome/api/routers/jobs.py#L167) `POST /api/job-runs/{id}/site-login?run=`, [`site_login_credentials()`](../../backend/src/findhome/api/routers/jobs.py#L191) `GET /api/site-login/{code}` |
+| CORS for the login origin | [`login_origins()`](../../backend/src/findhome/api/raw_cors.py#L16) |
+| CLI | [`jobs_site_login()`](../../backend/src/findhome/cli/main.py#L494) `findhome jobs site-login <job_run>` (writes `runs/login/<job_run>.js`) |
 
 ## Exact routes for the best homes
 

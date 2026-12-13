@@ -13,6 +13,7 @@ fresh clone works and your data never reaches git. Rule: [guide/principles/perso
 | `contact.yaml` | `contact.example.yaml` | your details for the Chat page's messages to landlords: presentation, pets, usual questions, default language, tone, length and model, notes per site. Editable on the Chat page. Not part of the config hash |
 | `search_area.yaml` | `search_area.example.yaml` | the area you want to live in. Edited in the app: Map → Area → Save. Starts empty |
 | `providers.env` | `providers.env.example` | API keys (ResRobot, GTFS, OpenRouteService, Google) and a contact email. All optional, see [providers](../guide/documentation/providers.md) |
+| `site_logins.env` | `site_logins.env.example` | your email and password for a site whose pages tell more when you are logged in (Bostadsförmedlingen's queue). Optional: without it you log in to the site in Chrome yourself. Read only when a login script asks for it; never loaded into the environment, never read by the agent |
 | `backend.env` | `backend.env.example` | database URL, API host and port. The defaults work with `docker-compose.yml` |
 
 ## Setup
@@ -27,6 +28,7 @@ cp config/search_area.example.yaml config/search_area.yaml
 cp config/contact.example.yaml     config/contact.yaml
 cp config/providers.env.example    config/providers.env
 cp config/backend.env.example      config/backend.env
+cp config/site_logins.env.example  config/site_logins.env
 ```
 
 Then edit the copies and check them: `scripts/findhome config validate`. If a personal file is missing, validation

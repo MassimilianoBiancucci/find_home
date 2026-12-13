@@ -7,7 +7,7 @@
 #  floor plans, contract terms, description), 3 s apart.
 #  No robots.txt (404), no bot protection, no terms clause on automated access (probe 2026-11-05).
 #  The feed is not documented: if its shape changes the scan fails loudly → site_repair.md.
-#  Applying needs your queue registration and login (BankID): you do it, never the agent.
+#  Applying needs your queue registration and login: you do it, never the agent.
 # ─────────────────────────────────────────────────────────────
 slug: bostadsformedlingen
 name: Bostadsförmedlingen Stockholm
@@ -30,7 +30,8 @@ pipeline:                       # the update (findhome update <site>); unset set
   # status: the scan already closes the ads missing from the feed (ad_status below); this step reads, logged in to
   # bostad.stockholm.se in your Chrome, your place in each passing open ad's queue and whether you registered
   # (attributes.queue; registered → applied). Needs, in that Chrome: logged in, and bostad.stockholm.se allowed
-  # Apps on device (guide/documentation/agent-permissions.md, steps 6-7). Logged out: the step ends partial.
+  # Apps on device (guide/documentation/agent-permissions.md, steps 6-7). Logged out: with your email login in
+  # config/site_logins.env (auth.login below) the agent logs Chrome in once; otherwise the step ends partial.
   status:   {on: true, method: batch, n: 80, every_update: true}
   analysis: {on: true}
   routes:   {on: true, min_score: 0.70}
@@ -68,7 +69,16 @@ ad_status:                      # how an ad closes (seen on 6 pages, 2026-11-15)
     Annonseringen är avslutad: applications_closed
     Annonsen är avregistrerad: removed          # seen 2026-11-19 on an ad that redirected on 11-15
     För att anmäla intresse: open
-auth: {mode: none}              # listings are public; applying needs your login (BankID), never the agent's
+auth:
+  mode: none                    # listings are public; applying needs your login: you do it, never the agent
+  login:                        # optional: when the status step finds Chrome logged out, log in by email and password
+    start: https://bostad.stockholm.se/minasidor/         # redirects to the city's login service (seen 2026-12-13)
+    origin: https://login001.stockholm.se
+    method_link: a[href*="loginEnkel"]                    # "Logga in med e-post och lösenord" among BankID, Freja, SITHS
+    user_field: user
+    password_field: password
+    user_env: BOSTADSFORMEDLINGEN_EMAIL                   # in config/site_logins.env (gitignored); the agent never reads it
+    password_env: BOSTADSFORMEDLINGEN_PASSWORD
 politeness: {min_delay_s: 3, max_pages_per_run: 1, respect_robots: true, user_agent: findhome/0.1 (personal home search)}
 schedule: {interval: 12h}       # suggestion for an external scheduler: one request per run
 notes: >-

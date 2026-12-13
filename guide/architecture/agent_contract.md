@@ -40,6 +40,7 @@ the listing digest but a fuller **context pack** with the whole description ([ch
 | Listings (`ListingIn` list) | `POST /api/ingest/listings` (`run` groups calls into one scan run per site) | `findhome ingest listings -f file.json [--source agent_browser] [--parser <slug>] [--run <id>]` |
 | Evaluations (`EvaluationIn` list) | `POST /api/ingest/evaluations` | `findhome ingest evaluations -f file.json` |
 | Batch read of a job run's pages | `GET /api/job-runs/{id}/batch-script?run=<agent run>` | `findhome jobs batch-script <job_run>` (writes `runs/batch/<job_run>.js`, prints the page to open) |
+| Login script of a job run's site (email login, once per job run) | `POST /api/job-runs/{id}/site-login?run=<agent run>` | `findhome jobs site-login <job_run>` (writes `runs/login/<job_run>.js`, prints the page to open; [jobs.md](jobs.md#logging-chrome-in-by-email)) |
 | Pet check of a job's listing | `POST /api/job-runs/{id}/next` (`?batch=N`: up to N at once, `items`), `POST /api/job-runs/{id}/submit` | `findhome jobs next <job_run> [--batch N]`, `findhome jobs submit <job_run> <short_id> --pet … --evidence "…"` |
 | Status | `POST /api/listings/{id}/status` (statuses from `tags.yaml`) | `findhome listings status` |
 | Feedback | `POST /api/listings/{id}/feedback` (tags must exist in `tags.yaml`) | `findhome listings feedback` |
@@ -78,7 +79,8 @@ When `FINDHOME_AGENT_RUN_ID` is set, `ingest evaluations` links the evaluations 
 (`{kind, site, run, job_run, url, doc}`), so the data goes from your Chrome to the app without passing through the
 agent's context. [`api/raw_cors.py`](../../backend/src/findhome/api/raw_cors.py) allows it only from the origins of
 the browser sites in `sites/` (and answers Chrome's private-network preflight), and the endpoint accepts it only for
-an agent run that is `running`. Kind `detail` (one listing page) feeds the details job, kind `status` (one listing
+an agent run that is `running`. A login script sends one other request, `GET /api/site-login/<code>`, allowed only from
+a login origin in `site.yaml` `auth.login` ([jobs.md](jobs.md#logging-chrome-in-by-email)). Kind `detail` (one listing page) feeds the details job, kind `status` (one listing
 page's ad status) the status job ([jobs.md](jobs.md#ad-status)).
 
 Claude in the desktop app works through the connected folder and its built-in browser and usually cannot reach

@@ -6,7 +6,8 @@ DOMParser, runs the site's own `detail_extract.js` or `status_check.js` on the p
 `POST /api/inbox/raw` exactly as those scripts do on an open page. A page whose read misses a field the site requires
 (site.yaml `scan.browser.batch_reads.<kind>.require`, e.g. Qasa's description, kept in the page as a flight
 reference) is not posted: its item stays queued for the usual one-page read. The script runs in the background (the
-browser tool gives up on a call after 45 s) and leaves a short summary in `window.__fhBatch`.
+browser tool gives up on a call after 45 s) and leaves a short summary in `window.__fhBatch`. A status read that finds
+Chrome logged out stops and says whether the site's email login is set up (`login`, `hint`: jobs/login.py).
 """
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ import json
 from typing import Any
 
 from findhome.core.paths import sites_dir
+from findhome.jobs import login
 from findhome.jobs.service import JobError, _all, _one
 
 KINDS = {"listing_details": "detail", "listing_status": "status"}
@@ -52,7 +54,9 @@ window.__fhBatchWait = async () => {
       doc = await READ(page, new URL(resp.url), { getEntriesByType: () => [{ responseStatus: resp.status }] }, {}, {});
     } catch (e) { out.failed++; out.left++; continue; }
     if (P.kind === 'status' && doc && doc.queue && doc.queue.logged_in === false) {
-      out.logged_out = true; out.left += PAGES.length - i; break;       // the queue needs your login: read nothing more
+      out.logged_out = true; out.left += PAGES.length - i;              // the queue needs your login: read nothing more
+      out.login = P.login; if (P.hint) out.hint = P.hint;               // available: the agent may log in (site.yaml auth.login)
+      break;
     }
     const incomplete = P.kind === 'detail' ? (!doc || !doc.listing ? false : REQUIRE.some((k) => doc[k] == null || doc[k] === ''))
       : (!doc || doc.status === 'unknown');
@@ -115,7 +119,8 @@ async def batch_script(conn, bundle, job_run: str, agent_run: str, api: str) -> 
                        (site, run["id"]))
     js = TEMPLATE % {
         "job_run": job_run, "kind": kind, "site": site, "n": len(items),
-        "post": json.dumps({"api": api, "site": site, "run": agent_run, "job_run": job_run, "kind": kind}),
+        "post": json.dumps({"api": api, "site": site, "run": agent_run, "job_run": job_run, "kind": kind,
+                            "login": login.status(cfg), "hint": login.hint(cfg)}, ensure_ascii=False),
         "pages": json.dumps([{"short_id": r["short_id"], "url": r["url"]} for r in items], ensure_ascii=False),
         "require": json.dumps((batch_reads(cfg)[step] or {}).get("require") or []),
         "reader": _reader(site, kind),

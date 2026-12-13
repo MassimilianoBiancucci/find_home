@@ -4,7 +4,7 @@ Everything the user may want to change lives in YAML, not in code. This page cov
 validated, the locations model (points, trips, windows), the config hash, the commute matrix and scoring. See the
 [introduction](introduction.md) for the other components.
 
-**Personal files.** `locations.yaml`, `profile.yaml`, `search_area.yaml`, `contact.yaml`, `providers.env` and `backend.env` hold the
+**Personal files.** `locations.yaml`, `profile.yaml`, `search_area.yaml`, `contact.yaml`, `providers.env`, `site_logins.env` and `backend.env` hold the
 user's own data. They are gitignored; each has a committed dummy sibling (`*.example.yaml`, `*.env.example`) that is
 complete and valid, and `scripts/ensure-env.sh` creates a missing real file from it without overwriting. A missing
 personal file makes `load_all` report which example to copy. Tests build their config from the examples. Rule and
@@ -29,6 +29,7 @@ checklist: [personal_data.md](../principles/personal_data.md); setup: [`config/R
 | [`area_aliases.yaml`](../../config/area_aliases.yaml) | popular area names → zone ids (seeded from OSM place names) |
 | [`transit_colours.yaml`](../../config/transit_colours.yaml) | line colours and labels per transit mode (GTFS has no colours) |
 | `backend.env`, `providers.env` | process settings and provider keys (personal, gitignored; [`backend.env.example`](../../config/backend.env.example) and [`providers.env.example`](../../config/providers.env.example) committed) |
+| `site_logins.env` | your email login to a site, read only when a login script asks ([jobs.md](jobs.md#logging-chrome-in-by-email); personal, gitignored; [`site_logins.env.example`](../../config/site_logins.env.example) committed) |
 
 [`config/loader.py`](../../backend/src/findhome/config/loader.py) `load_all` parses every file, validates it against
 [`config/schemas/<name>.schema.json`](../../config/schemas/profile.schema.json), validates every

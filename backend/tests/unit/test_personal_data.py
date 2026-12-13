@@ -59,6 +59,8 @@ def test_env_examples_name_every_variable_the_config_reads_and_hold_no_secrets()
         if path.name.split(".")[0] in PERSONAL_YAML and not path.name.endswith(".example.yaml"):
             continue                                              # personal files are not part of the repo
         wanted |= set(re.findall(r"\b\w+_env:\s*([A-Z][A-Z0-9_]+)", path.read_text(encoding="utf-8")))
+    for path in (REPO / "sites").glob("*/site.yaml"):            # a site's email login (auth.login user_env / password_env)
+        wanted |= set(re.findall(r"\b\w+_env:\s*([A-Z][A-Z0-9_]+)", path.read_text(encoding="utf-8")))
     declared: dict[str, str | None] = {}
     for path in CONFIG.glob("*.env.example"):
         declared |= dotenv_values(path)

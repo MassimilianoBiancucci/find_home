@@ -79,8 +79,10 @@ tests. The model is picked per run in the app.
 - After any YAML edit run `scripts/findhome config validate` and fix what it reports.
 - Never change profile weights or hard filters on your own: propose them in
   `$FINDHOME_RUN_DIR/proposed_config.patch.yaml` ([prompts/research_guidance.md](prompts/research_guidance.md)).
-- Never store, ask for or type site credentials. A site that needs a login is used only through the user's own
-  logged-in Chrome (`auth.mode: browser_session`). Never try to get around a site's bot protection (spoofed user
+- Never ask for, read, store or type site credentials. A site that needs a login is used through the user's own
+  logged-in Chrome (`auth.mode: browser_session`), or logged in by the app's own login script when the user put an
+  email login in `config/site_logins.env` (`auth.login`, [prompts/listing_batch.md](prompts/listing_batch.md)
+  step 5a): the script fetches the password itself; you never see it and never open that file. Never try to get around a site's bot protection (spoofed user
   agents, headless browsers, private APIs): browse in the user's own browser session or stop and report.
 - **The address rule.** Copy the address as the site gives it. Never complete a missing street or number. Put the
   parts you have into `address_parts` (the rest null); the app flags partial addresses.

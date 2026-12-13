@@ -32,6 +32,7 @@ a tracked file). Review for everything a test cannot recognise (names, addresses
 | `config/search_area.yaml` | [`search_area.example.yaml`](../../config/search_area.example.yaml) | the area you draw in Map → Area |
 | `config/contact.yaml` | [`contact.example.yaml`](../../config/contact.example.yaml) | your presentation, your pets, the questions you ask landlords (Chat page) |
 | `config/providers.env` | [`providers.env.example`](../../config/providers.env.example) | API keys and your contact email |
+| `config/site_logins.env` | [`site_logins.env.example`](../../config/site_logins.env.example) | your email login to a site (Bostadsförmedlingen's queue), optional |
 | `config/backend.env` | [`backend.env.example`](../../config/backend.env.example) | database URL, ports |
 
 Also never committed (already ignored): `data/` (caches, geodata, raw pages), `runs/` (agent scratchpads and
