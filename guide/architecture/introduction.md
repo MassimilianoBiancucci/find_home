@@ -498,7 +498,7 @@ the tab is hidden, still under reduced motion); layers that tint zones go below 
 other, plus Hide closed. Hovering a house shows the Candidates hover card
 ([`fh-listing-card`](../../frontend/src/app/components/listing-card.ts): a header with the id, the title on one line, the
 issue count and the score; four figure tiles, rent, size, move-in and Access (transport and services as two equal rows, the
-numbers right-aligned with a fixed slot for the estimate LED), coloured like the table; one row of badges, pets, floor, lift, balcony, furnishing ([`furnishing()`](../../frontend/src/app/format.ts#L5)); then a two-column table whose values never wrap, the full text
+numbers right-aligned with a fixed slot for the estimate LED), coloured like the table; one row of badges, pets, floor, lift, balcony, furnishing ([`furnishing()`](../../frontend/src/app/format.ts#L5)) and your queue place on Bostadsförmedlingen in the queue colour ([`queue.ts`](../../frontend/src/app/queue.ts)); then a two-column table whose values never wrap, the full text
 on hover: pets quote, ad status and when it was checked, contract, origin, seen, and best-for or the rejection reasons
 as chips) next to the pointer; clicking it pins the card
 in the Inspector with the photos, the score and Open listing. Leaving Explore puts every home back on the map.

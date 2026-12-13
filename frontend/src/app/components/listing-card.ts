@@ -10,6 +10,7 @@ import { PetBadge } from './pet-badge';
 import { SiteLogo } from './site-logo';
 import { ZoneMinimap } from './zone-minimap';
 import { StatusBadge } from './status-badge';
+import { queueColour, queueNote, queueOf, queueText, queueTitle } from '../queue';
 
 /** Score groups in plain words (profile.yaml preferences). */
 const GROUP_LABEL: Record<string, string> = {
@@ -28,7 +29,7 @@ const REASON: Record<string, string> = {
 /**
  * A home at a glance, built to scan without reading: the zone minimap; a header (id, title on one line, score); four
  * figure tiles (rent, size, move-in, transport and services) coloured like the Candidates table; one row of badges
- * (pets, contract, floor, lift, balcony, ad status, origin); a short two-column table whose values never wrap (the
+ * (pets, floor, lift, balcony, furnishing, your queue place on Bostadsförmedlingen); a short two-column table whose values never wrap (the
  * full text is on hover). The Candidates list shows it on hovering the id, the Explore map on hovering a house and
  * pinned in the Inspector on click.
  */
@@ -83,6 +84,9 @@ const REASON: Record<string, string> = {
         @if (t.has_elevator) { <span class="fh-lc-chip yes">lift</span> }
         @if (t.has_balcony) { <span class="fh-lc-chip yes">balcony</span> }
         @if (furnishing(t); as f) { <span class="fh-lc-chip">{{ f }}</span> }
+        @if (queueOf(t); as q) {
+          <span class="fh-lc-chip fh-lc-queue" [style.--c]="queueColour(q)" [title]="queueTitle(q)">queue {{ queueText(q) }} · {{ queueNote(q) }}</span>
+        }
       </div>
 
       <div class="fh-lc-table">
@@ -122,6 +126,8 @@ export class ListingCard {
   protected furnishing = furnishing;
   protected perM2 = (l: Listing) => valueOf(l, 'rent_per_m2');
   protected label = AD_STATUS_LABEL;
+  protected queueOf = queueOf; protected queueText = queueText; protected queueColour = queueColour;
+  protected queueNote = queueNote; protected queueTitle = queueTitle;
   /** The two score groups that add the most to the total, in plain words with their 0–100 value. */
   protected topGroups(l: Listing): { name: string; label: string; pct: number; score: number }[] {
     return Object.entries(l.breakdown ?? {}).filter(([, p]) => p.score != null)
