@@ -21,6 +21,7 @@ tags:
     balcony: {label: Balcony}
     green_area: {label: Green area nearby}
     good_value: {label: Good value}
+    new_build: {label: New build}                 # built in the last 5 years
   negative:
     too_far: {label: Too far}
     bad_commute: {label: Bad commute}             # transit to your points is slow or needs many changes
@@ -35,14 +36,26 @@ tags:
     short_contract: {label: Short contract}
     suspicious: {label: Suspicious / scam risk}
     bad_area: {label: Area not for me}
-# Tags the Feedback card ticks by itself from the listing's facts, before you choose (untick any before Save). One rule
-# per line: the tag, then what to read, either `field` (a listing field: has_balcony, has_elevator, has_sovalkov,
-# furnished, pet_status, contract_type, rooms_rok, size_m2, rent_sek, floor, origin_site, area) or `score` (a score
-# group of profile.yaml such as transport or services, or total, 0..1), and one test: equals, one_of, below, at_least.
-# Quote words such as "yes": unquoted, YAML may read them as true.
+    old_building: {label: Old building}           # pre-war or post-war (built before 1976)
+# Tags the listing's facts decide. When the fact a rule reads is known, the rule decides its tag: the Feedback card
+# ticks it when the rule holds (marked A; untick any before Save), and when it does not, the tag is ruled out and the
+# guess never offers it (a furnished home is never guessed "unfurnished"). An unknown fact (empty, or a pet status of
+# unknown, ask or conflict) leaves the tag to the guess. One rule per line: the tag, then what to read, either `field`
+# (a listing field: has_balcony, has_elevator, has_sovalkov, furnished, pet_status, contract_type, max_duration_months,
+# rooms_rok, size_m2, rent_sek, floor, origin_site, area, building_age: pre_war, post_war, modern or new_build from
+# the build year) or `score` (a score group of profile.yaml such as transport
+# or services, or total, 0..1), and one test: equals, one_of, below, at_least. Several rules on one tag must all hold.
+# `tick: false`: the rule only rules its tag out and never ticks it. Quote words such as "yes": unquoted, YAML may
+# read them as true.
 auto_tags:
   - {tag: balcony, field: has_balcony, equals: true}
   - {tag: pets_allowed, field: pet_status, equals: "yes"}
+  - {tag: no_pets, field: pet_status, equals: "no"}
+  - {tag: cat_friendly, field: pet_status, equals: "yes", tick: false}     # no pets: never cat friendly
   - {tag: unfurnished, field: furnished, equals: false}
+  - {tag: short_contract, field: contract_type, equals: second_hand, tick: false}   # first hand: never short
+  - {tag: short_contract, field: max_duration_months, below: 12}
+  - {tag: new_build, field: building_age, equals: new_build}
+  - {tag: old_building, field: building_age, one_of: [pre_war, post_war]}
   # - {tag: good_commute, score: transport, at_least: 0.8}
   # - {tag: bad_commute, score: transport, below: 0.4}

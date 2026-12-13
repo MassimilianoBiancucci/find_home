@@ -22,6 +22,8 @@ export interface Listing {
   has_balcony?: boolean | null;
   furnished?: boolean | null;
   build_year?: number | null;
+  /** pre_war, post_war, modern or new_build from build_year (computed by the API, domain/building.py) */
+  building_age?: string | null;
   rent_sek?: number | null;
   deposit_sek?: number | null;
   contract_type?: string | null;

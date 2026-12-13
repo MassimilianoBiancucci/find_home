@@ -9,6 +9,7 @@ from findhome.api.state import bundle
 from findhome.core.db import get_conn
 from findhome.db import repo
 from findhome.domain import value_scale as vs
+from findhome.domain.building import building_age
 from findhome.domain.feedback_guess import auto_tags as feedback_auto_tags
 from findhome.domain.models import FeedbackIn, PetIn, StatusChange
 from findhome.geo.store import load_zones, zone_at
@@ -62,6 +63,7 @@ async def exists(site: str, ref: str, conn=Depends(get_conn)):
 async def detail(short_id: str, conn=Depends(get_conn)):
     b = bundle()
     L = await repo.get_listing(conn, short_id)
+    L["building_age"] = building_age(L.get("build_year"))           # computed, never stored (domain/building.py)
     score = await (await conn.execute("SELECT total, rejected_by, breakdown, computed_at FROM scores "
                                       "WHERE listing_id = %s AND config_hash = %s", (L["id"], b.config_hash))).fetchone()
     _with_zone([L])
@@ -79,7 +81,7 @@ async def detail(short_id: str, conn=Depends(get_conn)):
         "events": await repo.status_events(conn, L["id"]),
         "ad_status_events": await repo.source_status_events(conn, L["id"]),
         "suspected_duplicates": await repo.suspected_duplicates(conn, L),
-        "feedback_guess": await repo.feedback_guess(conn, L, score, b.config_hash),
+        "feedback_guess": await repo.feedback_guess(conn, L, score, b.config_hash, b.tags.auto_tags),
         "feedback_auto_tags": feedback_auto_tags(b.tags.auto_tags, L, score),
     }
 

@@ -2,7 +2,7 @@ import { Component, HostListener, computed, effect, inject, input, signal, untra
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { fmtKr, fmtNum, fmtScore, petClass, petSourceLabel, scoreColor } from '../format';
+import { buildingAge, fmtKr, fmtNum, fmtScore, petClass, petSourceLabel, scoreColor } from '../format';
 import { FloorPlanMeta, GalleryComponent } from '../components/gallery';
 import { InfoButton } from '../components/info';
 import { PetBadge } from '../components/pet-badge';
@@ -86,7 +86,11 @@ import { queueColour, queueNote, queueOf, queueText, queueTitle } from '../queue
             <div class="fh-fact" [style.--c]="rs?.colour" [title]="rs?.title ?? ''"><span class="fh-fact-l">Size</span>
               <span class="fh-fact-v" [style.--len]="vSize.length">{{ vSize }}</span><span class="fh-fact-n">&nbsp;</span></div>
             <div class="fh-fact"><span class="fh-fact-l">Floor</span>
-              <span class="fh-fact-v" [style.--len]="vFloor.length">{{ vFloor }}</span><span class="fh-fact-n">{{ L.build_year ? 'built ' + L.build_year : '\u00a0' }}</span></div>
+              <span class="fh-fact-v" [style.--len]="vFloor.length">{{ vFloor }}</span><span class="fh-fact-n">&nbsp;</span></div>
+            @let age = buildingAge(L); @let vBuilt = L.build_year ? '' + L.build_year : '?';
+            <div class="fh-fact" [style.--c]="age?.colour" [title]="age?.title ?? 'Build year not given'"><span class="fh-fact-l">Built</span>
+              <span class="fh-fact-v" [style.--len]="vBuilt.length">{{ vBuilt }}</span>
+              <span class="fh-fact-n">@if (age) { <span class="fh-age-badge">{{ age.label }}</span> } @else { &nbsp; }</span></div>
             <div class="fh-fact" [title]="L.contract_end ? 'Fixed term, until ' + (L.contract_end | date: 'd MMMM y') : ''"><span class="fh-fact-l">Contract</span>
               <span class="fh-fact-v" [style.--len]="vType.length">{{ vType }}</span>
               <span class="fh-fact-n" [class.fh-fact-end]="!!vEnd" [style.--len]="vEnd.length">{{ vEnd || '\u00a0' }}</span></div>
@@ -104,6 +108,7 @@ import { queueColour, queueNote, queueOf, queueText, queueTitle } from '../queue
             @for (f of features(L); track f.label) {
               <span class="fh-feat" [class.yes]="f.v === true" [class.no]="f.v === false">{{ f.mark ?? (f.v === true ? '✓' : f.v === false ? '✕' : '?') }} {{ f.label }}</span>
             }
+            @if (buildingAge(L); as a) { <span class="fh-feat fh-feat-age" [style.--c]="a.colour" [title]="a.title">{{ a.label }}</span> }
           </div>
           @if (x.suspected_duplicates?.length; as n) {
             <div class="fh-feats">
@@ -513,6 +518,7 @@ export class DetailPage {
   protected auto = new Set<string>();
   private prefilledFor: string | null = null;
   protected note = '';
+  protected buildingAge = buildingAge;
   protected kr = fmtKr; protected num = fmtNum; protected score = fmtScore; protected pet = petClass; protected color = scoreColor;
   protected breakdown = computed(() =>
     Object.entries(this.d()?.score?.breakdown ?? {}).map(([name, v]) => ({ name, ...v })));

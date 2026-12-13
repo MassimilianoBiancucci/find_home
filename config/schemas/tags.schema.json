@@ -79,7 +79,7 @@
       ]
     },
     "auto_tags": {
-      "description": "Tags the Feedback card ticks by itself from the listing's fields or score groups.",
+      "description": "Tags the listing's known facts decide: ticked on the Feedback card, or ruled out of the guess.",
       "type": "array",
       "items": {
         "type": "object",
@@ -103,6 +103,10 @@
           },
           "at_least": {
             "type": "number"
+          },
+          "tick": {
+            "type": "boolean",
+            "description": "false: the rule never ticks its tag, it only rules the tag out when the fact says otherwise"
           }
         },
         "additionalProperties": false,

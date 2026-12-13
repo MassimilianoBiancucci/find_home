@@ -79,14 +79,14 @@ Candidates columns and views); [`021_job_sites.sql`](../../backend/migrations/02
 **Ingest and dedupe.** [`db/repo.py`](../../backend/src/findhome/db/repo.py) `ingest` matches an item first by
 (site, external id), then across sites by the dedupe key from
 [`domain/normalize.py`](../../backend/src/findhome/domain/normalize.py) (normalised street and number, floor,
-rounded size, 500 SEK price band; [`_find_duplicate()`](../../backend/src/findhome/db/repo.py#L119) then checks the
+rounded size, 500 SEK price band; [`_find_duplicate()`](../../backend/src/findhome/db/repo.py#L120) then checks the
 address with a fuzzy ratio among the listings of that key only). A listing whose ad hides the house number (Qasa and
 the Blocket ads it carries) gets another key than the same flat on Samtrygg or HomeQ, so it becomes a second listing.
 Those are never merged, only **suspected**: [`domain/duplicates.py`](../../backend/src/findhome/domain/duplicates.py)
 [`compare()`](../../backend/src/findhome/domain/duplicates.py#L88) flags another listing when one ad's text links to
 the other (its id in a URL, [`link_tokens()`](../../backend/src/findhome/domain/duplicates.py#L38)) or when, on
 different sites, the street (and the number when both give one), size (±1 m²), rent (±3 %), rooms and floor (when
-both are known) match within 300 m; [`suspected_duplicates()`](../../backend/src/findhome/db/repo.py#L274) runs it
+both are known) match within 300 m; [`suspected_duplicates()`](../../backend/src/findhome/db/repo.py#L275) runs it
 for the listing page. Change detection uses the source's own content
 hash, so two sites listing the same flat do not overwrite each other on every scan. Each listing records its
 `origin_site`, the site it was first published on: an aggregator's `platforms` map turns `attributes.platform`
@@ -168,7 +168,7 @@ Settings edits whole YAML files in CodeMirror; Locations edits points through JS
 `floorplan_missing`, `description_missing`, `address_partial`, `coords_missing` / `coords_approximate`,
 `rent_missing` / `size_missing` / `rooms_missing`, `page_translated` (the last page read stopped on a translated
 page) and `contract_fixed_term` (the contract ends on a set date, `contract_end`). Each has a class: `not_in_source`
-(the ad does not give it: its page was read, `details_checked_at`, or it gives words like "Nu"), `check_extraction`
+(the ad does not give it: its page was read, `details_checked_at`, or it gives words like "Nu" or says it has no floor plan, "Planritning saknas"), `check_extraction`
 (its page was never read, or every ad has it) or `attention` (nothing is missing, but it matters: the fixed term,
 an orange tag), with a hint and, for some, a short `detail` shown apart from the label as a badge that never breaks (the fixed term's "ends 31 May 2027"). In the ⚠ tooltip each issue is a row with its class tag on the right. List rows carry `issue_codes`, the listing its full `issues`. The ad status, pets and
 the other contract terms are not issues: they have their own badges ([jobs.md](jobs.md#ad-status), [pets.md](pets.md)).
@@ -327,10 +327,10 @@ when the listing has issues (the same tape tooltip), the status picker (`rejecte
 then the lifecycle order of `tags.yaml`) and, in its head, **✉ Write to landlord**, which opens the Chat
 with the listing (the badge shows its newest conversation's version and whether it was sent), loads the listing and its
 house analysis (`GET /api/listings/{id}/location`) side by side. Its main column, top to bottom: the photo band;
-the description card (title, address, the key facts as labelled bubbles coloured like the candidates table, as many per row as fit, each value sized to its tile and its own length so nothing is cut with "…" (`--len` and container units in `.fh-fact-v`), a fixed term's end in orange under the contract type, for Bostadsförmedlingen a **Queue** fact (your place out of
+the description card (title, address, the key facts as labelled bubbles coloured like the candidates table, as many per row as fit, each value sized to its tile and its own length so nothing is cut with "…" (`--len` and container units in `.fh-fact-v`), a fixed term's end in orange under the contract type, a **Built** fact with the build year and its age class under it as a small glowing badge in the class colour (pre-war before 1940, post-war 1940–1975, modern, new build in the last 5 years; the Stockholm era of the year, such as funkis or miljonprogrammet, on hover; [`buildingAge()`](../../frontend/src/app/format.ts#L18) from the API's `building_age`, [`building_age()`](../../backend/src/findhome/domain/building.py#L16)), for Bostadsförmedlingen a **Queue** fact (your place out of
 the applicants, coloured violet once you registered, green in the first 3, amber within the first tenth, red beyond,
 with a badge: registered, can apply, 3 at once or can't apply; [`queue.ts`](../../frontend/src/app/queue.ts)), ✓ / ✕ / ?
-chips for lift, balcony and furnished (~ and the site's words for partly furnished), under them a glowing
+chips for lift, balcony and furnished (~ and the site's words for partly furnished) and the age class as a glowing chip, under them a glowing
 **⧉ N suspected duplicates** badge when there are any (it scrolls to the card below), the ad's text folded to a one-line peek until **Description** is clicked); **Issues** (one row per issue with its class and hint, and **Complete
 details**, which runs the details job on this listing only: the agent one for browser sites, the in-app one for
 Bostadsförmedlingen); **Contract and conditions** (contract terms with the ad's wording on hover, requirements,
@@ -346,11 +346,11 @@ saved feedback, newest first, each with a ✕ that deletes it (`DELETE /api/list
 Save adds a snapshot and the buttons keep showing the last saved one; tags ticked from the
 listing's facts by `tags.yaml` `auto_tags` are marked with an A; while the home has no feedback the card is prefilled with the
 guess and the auto tags, and only Save stores it. The guess,
-[`feedback_guess.guess()`](../../backend/src/findhome/domain/feedback_guess.py#L75) through
-[`repo.feedback_guess()`](../../backend/src/findhome/db/repo.py#L311), weighs the homes you judged by how alike they
-are (score groups, rent, size, rooms, balcony, lift, furnishing, distance): each is labelled by your latest feedback or
-else its status ([`label()`](../../backend/src/findhome/domain/feedback_guess.py#L24): rejected = dislike, shortlisted
-to applied = like); the tags come from your tagged feedback; below 3 judged homes there is no guess), **Routes** (beside the house map), the agent digest (folded, with a copy
+[`feedback_guess.guess()`](../../backend/src/findhome/domain/feedback_guess.py#L80) through
+[`repo.feedback_guess()`](../../backend/src/findhome/db/repo.py#L312), weighs the homes you judged by how alike they
+are (score groups, rent, size, rooms, build year, balcony, lift, furnishing, distance): each is labelled by your latest feedback or
+else its status ([`label()`](../../backend/src/findhome/domain/feedback_guess.py#L27): rejected = dislike, shortlisted
+to applied = like); the tags come from your tagged feedback, never one the home's known facts decide (a furnished home is never guessed unfurnished, see `tags.yaml` below); below 3 judged homes there is no guess), **Routes** (beside the house map), the agent digest (folded, with a copy
 chip) and **Sources & timeline** (the status changes as a timeline). Every card uses the `.fh-hcard` look; choices are
 bright badges (`.fh-chipf`: outlined until chosen, then filled and glowing) and the main action of a card is a
 glowing pill (`.fh-btn-glow`, the others `.fh-btn-ghost`). Navigation buttons (previous and next home with the
@@ -432,8 +432,8 @@ flowchart LR
 | Candidates records its order | [`constructor()` effect](../../frontend/src/app/pages/candidates.ts#L263) |
 | The store | [`CandidateOrderStore.set()`](../../frontend/src/app/services/candidate-order.store.ts#L17) |
 | Fallback to the unfiltered list | [`ensure()`](../../frontend/src/app/services/candidate-order.store.ts#L23) |
-| Neighbours and position | [`around()`](../../frontend/src/app/services/candidate-order.store.ts#L33), [`nav`](../../frontend/src/app/pages/detail.ts#L391) |
-| `j` / `k` keys | [`onKey()`](../../frontend/src/app/pages/detail.ts#L461) |
+| Neighbours and position | [`around()`](../../frontend/src/app/services/candidate-order.store.ts#L33), [`nav`](../../frontend/src/app/pages/detail.ts#L396) |
+| `j` / `k` keys | [`onKey()`](../../frontend/src/app/pages/detail.ts#L466) |
 
 The results live in [`HouseTravelStore`](../../frontend/src/app/house/house-travel.store.ts), per listing, so
 the 3D house view reuses them. A service row shows "or N min by transit" when transit beats walking to the same
@@ -498,7 +498,7 @@ the tab is hidden, still under reduced motion); layers that tint zones go below 
 other, plus Hide closed. Hovering a house shows the Candidates hover card
 ([`fh-listing-card`](../../frontend/src/app/components/listing-card.ts): a header with the id, the title on one line, the
 issue count and the score; four figure tiles, rent, size, move-in and Access (transport and services as two equal rows, the
-numbers right-aligned with a fixed slot for the estimate LED), coloured like the table; one row of badges, pets, floor, lift, balcony, furnishing ([`furnishing()`](../../frontend/src/app/format.ts#L5)) and your queue place on Bostadsförmedlingen in the queue colour ([`queue.ts`](../../frontend/src/app/queue.ts)); then a two-column table whose values never wrap, the full text
+numbers right-aligned with a fixed slot for the estimate LED), coloured like the table; one row of badges, pets, floor, lift, balcony, furnishing ([`furnishing()`](../../frontend/src/app/format.ts#L5)), the building's age class in its colour and your queue place on Bostadsförmedlingen in the queue colour ([`queue.ts`](../../frontend/src/app/queue.ts)); then a two-column table whose values never wrap, the full text
 on hover: pets quote, ad status and when it was checked, contract, origin, seen, and best-for or the rejection reasons
 as chips) next to the pointer; clicking it pins the card
 in the Inspector with the photos, the score and Open listing. Leaving Explore puts every home back on the map.

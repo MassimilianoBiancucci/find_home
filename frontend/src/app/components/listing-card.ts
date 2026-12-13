@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { fmtKr, fmtNum, fmtScore, furnishing, scoreColor } from '../format';
+import { buildingAge, fmtKr, fmtNum, fmtScore, furnishing, scoreColor } from '../format';
 import { indexColour } from '../house/house-bubbles';
 import { Listing } from '../models';
 import { SitesStore } from '../services/sites.store';
@@ -29,7 +29,7 @@ const REASON: Record<string, string> = {
 /**
  * A home at a glance, built to scan without reading: the zone minimap; a header (id, title on one line, score); four
  * figure tiles (rent, size, move-in, transport and services) coloured like the Candidates table; one row of badges
- * (pets, floor, lift, balcony, furnishing, your queue place on Bostadsförmedlingen); a short two-column table whose values never wrap (the
+ * (pets, floor, lift, balcony, furnishing, the building's age, your queue place on Bostadsförmedlingen); a short two-column table whose values never wrap (the
  * full text is on hover). The Candidates list shows it on hovering the id, the Explore map on hovering a house and
  * pinned in the Inspector on click.
  */
@@ -84,6 +84,7 @@ const REASON: Record<string, string> = {
         @if (t.has_elevator) { <span class="fh-lc-chip yes">lift</span> }
         @if (t.has_balcony) { <span class="fh-lc-chip yes">balcony</span> }
         @if (furnishing(t); as f) { <span class="fh-lc-chip">{{ f }}</span> }
+        @if (buildingAge(t); as a) { <span class="fh-lc-chip fh-lc-age" [style.--c]="a.colour" [title]="a.title">{{ a.label }}</span> }
         @if (queueOf(t); as q) {
           <span class="fh-lc-chip fh-lc-queue" [style.--c]="queueColour(q)" [title]="queueTitle(q)">queue {{ queueText(q) }} · {{ queueNote(q) }}</span>
         }
@@ -124,6 +125,7 @@ export class ListingCard {
   protected idx = indexColour;
   protected int = (v: number | null | undefined) => (v == null ? '' : Math.round(v));
   protected furnishing = furnishing;
+  protected buildingAge = buildingAge;
   protected perM2 = (l: Listing) => valueOf(l, 'rent_per_m2');
   protected label = AD_STATUS_LABEL;
   protected queueOf = queueOf; protected queueText = queueText; protected queueColour = queueColour;

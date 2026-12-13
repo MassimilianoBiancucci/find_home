@@ -57,3 +57,45 @@ def test_auto_tags_from_fields_and_score_groups():
     home = {"has_balcony": True, "pet_status": "yes", "contract_type": "second_hand"}
     assert auto_tags(rules, home, score) == ["balcony", "pets_allowed", "bad_commute", "good_commute"]
     assert auto_tags(rules, {"has_balcony": None, "pet_status": "ask"}, None) == []   # unknown values never match
+
+
+RULES = [{"tag": "balcony", "field": "has_balcony", "equals": True},
+         {"tag": "pets_allowed", "field": "pet_status", "equals": "yes"},
+         {"tag": "no_pets", "field": "pet_status", "equals": "no"},
+         {"tag": "cat_friendly", "field": "pet_status", "equals": "yes", "tick": False},
+         {"tag": "unfurnished", "field": "furnished", "equals": False},
+         {"tag": "short_contract", "field": "contract_type", "equals": "second_hand", "tick": False},
+         {"tag": "short_contract", "field": "max_duration_months", "below": 12}]
+
+
+def test_a_known_fact_ticks_its_tag_or_rules_it_out_and_an_unknown_one_decides_nothing():
+    from findhome.domain.feedback_guess import auto_tags, decided
+
+    furnished = {"furnished": True, "has_balcony": False, "pet_status": "no", "contract_type": "first_hand"}
+    assert decided(RULES, furnished, None) == {"balcony": False, "pets_allowed": False, "no_pets": True,
+                                               "cat_friendly": False, "unfurnished": False, "short_contract": False}
+    assert auto_tags(RULES, furnished, None) == ["no_pets"]
+    # pets allowed: cat friendly stays open (tick: false); a second-hand lease of 6 months is short, of 24 it is not
+    home = {"furnished": False, "pet_status": "yes", "contract_type": "second_hand", "max_duration_months": 6}
+    assert decided(RULES, home, None) == {"pets_allowed": True, "no_pets": False, "unfurnished": True,
+                                          "short_contract": True}
+    assert decided(RULES, {**home, "max_duration_months": 24}, None)["short_contract"] is False
+    # not known: nothing decided
+    assert decided(RULES, {"furnished": None, "pet_status": "ask"}, None) == {}
+    assert decided(RULES, {"pet_status": "conflict", "contract_type": "second_hand"}, None) == {}
+
+
+def test_the_guess_never_offers_a_tag_the_homes_facts_decide():
+    from findhome.domain.feedback_guess import decided
+
+    examples = [_home(i, "dislike", 14000, 31, 0.25, ["unfurnished", "too_small", "no_pets"], explicit=True, lat=59.50)
+                for i in range(1, 4)]
+    target = {"id": 99, "rent_sek": 14100, "size_m2": 31, "rooms_rok": 2, "lat": 59.50, "lon": 18.06,
+              "breakdown": {"transport": {"score": 0.25}}}
+    open_ = [t["key"] for t in guess(target, examples, decided(RULES, target, None))["tags"]]
+    assert set(open_) == {"unfurnished", "too_small", "no_pets"}                  # facts unknown: the guess decides
+    known = {**target, "furnished": True, "pet_status": "yes"}
+    tags = [t["key"] for t in guess(known, examples, decided(RULES, known, None))["tags"]]
+    assert tags == ["too_small"]                                                  # furnished, pets allowed: ruled out
+    no_pets = {**target, "pet_status": "no"}
+    assert "no_pets" not in [t["key"] for t in guess(no_pets, examples, decided(RULES, no_pets, None))["tags"]]

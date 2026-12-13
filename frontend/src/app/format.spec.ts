@@ -27,3 +27,13 @@ describe('pet conflict and source marks', () => {
     expect(petSourceLabel('user')).toBe('your answer');
   });
 });
+
+describe('building age', () => {
+  it('names the class the API sent, with the year and its Stockholm era on hover', async () => {
+    const { buildingAge } = await import('./format');
+    expect(buildingAge({ build_year: 1968, building_age: 'post_war' })).toMatchObject({ label: 'post-war' });
+    expect(buildingAge({ build_year: 1968, building_age: 'post_war' })?.title).toContain('miljonprogrammet');
+    expect(buildingAge({ build_year: 2024, building_age: 'new_build' })?.label).toBe('new build');
+    expect(buildingAge({ build_year: null, building_age: null })).toBeNull();
+  });
+});

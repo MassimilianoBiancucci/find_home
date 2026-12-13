@@ -45,6 +45,21 @@ def test_move_in_words_address_coordinates_core_fields_and_translation():
                         "floorplan_urls": []}) == []
 
 
+def test_an_ad_that_says_it_has_no_floor_plan_is_quoted_not_doubted():
+    for text, words in (("Ljus tvåa.\n*Planritning saknas, visning av lägenheten kommer att hållas.", "Planritning saknas"),
+                        ("Lägenheten saknar planritning.", "saknar planritning"),
+                        ("Det finns ingen planritning.", "ingen planritning"), ("Sorry, no floor plan.", "no floor plan")):
+        for attrs in ({}, FULL["attributes"]):              # read or not: the ad itself says so
+            i = by_code({**FULL, "floorplan_urls": [], "description_excerpt": text, "attributes": attrs})["floorplan_missing"]
+            assert i.cls == "not_in_source" and i.label == f"No floor plan (the ad says “{words}”)"
+            assert "has none" in i.hint and "Complete details" not in i.hint
+    # mentioning a plan, or the layout, is not saying there is none
+    for text in ("På planritningen ser du rummen.", "Öppen planlösning."):
+        i = by_code({**FULL, "floorplan_urls": [], "description_excerpt": text, "attributes": {}})["floorplan_missing"]
+        assert i.label == "No floor plan" and i.cls == "check_extraction"
+    assert "floorplan_missing" not in by_code({**FULL, "description_excerpt": "Planritning saknas."})
+
+
 def test_a_set_contract_end_is_an_attention_issue():
     plain = by_code({**FULL, "contract_type": "second_hand"})
     assert "contract_fixed_term" not in plain
