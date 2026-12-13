@@ -61,6 +61,7 @@ profiles:
     args: ["-p", "{prompt}", "--model", "{model}", "--chrome", "--strict-mcp-config", "--session-id", "{session_id}",
            "-n", "findhome-{profile}-{run_short}",
            "--permission-mode", "dontAsk", "--allowedTools", "{allowed_tools}", "--max-turns", "{max_turns}",
+           "--disallowedTools", "Read(./config/*.env)",
            "--output-format", "stream-json", "--verbose"]
     launchers: [cli, vscode]
     timeout_min: 40
@@ -87,6 +88,7 @@ profiles:
     args: ["-p", "{prompt}", "--model", "{model}", "--strict-mcp-config", "--session-id", "{session_id}",
            "-n", "findhome-{profile}-{run_short}",
            "--permission-mode", "dontAsk", "--allowedTools", "{allowed_tools}", "--max-turns", "{max_turns}",
+           "--disallowedTools", "Read(./config/*.env)",
            "--output-format", "stream-json", "--verbose"]
     launchers: [cli, vscode]
     timeout_min: 30
@@ -123,6 +125,7 @@ profiles:
     args: ["-p", "{prompt}", "--model", "{model}", "--chrome", "--strict-mcp-config", "--session-id", "{session_id}",
            "-n", "findhome-{profile}-{run_short}",
            "--permission-mode", "dontAsk", "--allowedTools", "{allowed_tools}", "--max-turns", "{max_turns}",
+           "--disallowedTools", "Read(./config/*.env)",
            "--output-format", "stream-json", "--verbose"]
     launchers: [cli, vscode]
     timeout_min: 60
@@ -160,6 +163,7 @@ profiles:
     args: ["-p", "{prompt}", "--model", "{model}", "--chrome", "--strict-mcp-config", "--session-id", "{session_id}",
            "-n", "findhome-{profile}-{run_short}",
            "--permission-mode", "dontAsk", "--allowedTools", "{allowed_tools}", "--max-turns", "{max_turns}",
+           "--disallowedTools", "Read(./config/*.env)",
            "--output-format", "stream-json", "--verbose"]
     launchers: [cli, vscode]
     timeout_min: 60
@@ -189,11 +193,13 @@ profiles:
       - Bash(scripts/findhome jobs batch-script:*)
       - Bash(scripts/findhome jobs next:*)
       - Bash(scripts/findhome jobs post-detail:*)
-    max_turns: 24
+      - Bash(scripts/findhome jobs site-login:*)
+    max_turns: 32                  # 24, plus a login (prompts/listing_batch.md step 5a)
     turns_per: {param: n, turns: 1}
     args: ["-p", "{prompt}", "--model", "{model}", "--chrome", "--strict-mcp-config", "--session-id", "{session_id}",
            "-n", "findhome-{profile}-{run_short}",
            "--permission-mode", "dontAsk", "--allowedTools", "{allowed_tools}", "--max-turns", "{max_turns}",
+           "--disallowedTools", "Read(./config/*.env)",
            "--output-format", "stream-json", "--verbose"]
     launchers: [cli, vscode]
     timeout_min: 60
@@ -227,6 +233,7 @@ profiles:
     args: ["-p", "{prompt}", "--model", "{model}", "--chrome", "--strict-mcp-config", "--session-id", "{session_id}",
            "-n", "findhome-{profile}-{run_short}",
            "--permission-mode", "dontAsk", "--allowedTools", "{allowed_tools}", "--max-turns", "{max_turns}",
+           "--disallowedTools", "Read(./config/*.env)",
            "--output-format", "stream-json", "--verbose"]
     launchers: [cli, vscode]
     timeout_min: 60
@@ -283,6 +290,7 @@ profiles:
     args: ["-p", "{prompt}", "--model", "{model}", "--chrome", "--strict-mcp-config", "--session-id", "{session_id}",
            "-n", "findhome-{profile}-{run_short}",
            "--permission-mode", "dontAsk", "--allowedTools", "{allowed_tools}", "--max-turns", "{max_turns}",
+           "--disallowedTools", "Read(./config/*.env)",
            "--output-format", "stream-json", "--verbose"]
     launchers: [cli, vscode]
     timeout_min: 30
@@ -315,6 +323,7 @@ profiles:
     args: ["-p", "{prompt}", "--model", "{model}", "--chrome", "--strict-mcp-config", "--session-id", "{session_id}",
            "-n", "findhome-{profile}-{run_short}",
            "--permission-mode", "dontAsk", "--allowedTools", "{allowed_tools}", "--max-turns", "{max_turns}",
+           "--disallowedTools", "Read(./config/*.env)",
            "--output-format", "stream-json", "--verbose"]
     launchers: [cli, vscode]
     timeout_min: 45
@@ -359,6 +368,7 @@ profiles:
     args: ["-p", "{prompt}", "--model", "{model}", "--chrome", "--strict-mcp-config", "--session-id", "{session_id}",
            "-n", "findhome-{profile}-{run_short}",
            "--permission-mode", "dontAsk", "--allowedTools", "{allowed_tools}", "--max-turns", "{max_turns}",
+           "--disallowedTools", "Read(./config/*.env)",
            "--output-format", "stream-json", "--verbose"]
     launchers: [vscode, cli]
     timeout_min: 45

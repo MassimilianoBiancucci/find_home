@@ -43,7 +43,8 @@ run records them `off` with that note. Today one rule: **no status step on a sit
 listed ad open and closes the ads missing from it ([jobs.md](jobs.md#ad-status)), so after a scan no ad is ever due:
 an open ad is in the feed, a closed one is not. Bostadsförmedlingen keeps a status step all the same, `batch` with
 `every_update: true`: it reads, in your Chrome logged in to bostad.stockholm.se, your place in the queue of every
-passing open ad and whether you registered ([jobs.md](jobs.md#your-place-in-a-queue)); the place moves as people
+passing open ad and whether you registered ([jobs.md](jobs.md#your-place-in-a-queue)), logging Chrome in by email
+when it finds you logged out and your login is in `config/site_logins.env` ([jobs.md](jobs.md#logging-chrome-in-by-email)); the place moves as people
 register, so every passing open ad is read at each update, not only the due ones. A feed with errors or fewer ads than the
 minimum closes nothing, so a bad feed never closes good homes. Telling a let flat from a removed ad among the closed
 ones is the job `listing_status_script`, run by hand from the Jobs page (no tokens, 3 s per page); it changes nothing
@@ -69,7 +70,7 @@ pipeline's site, `n` and `model` come from the step ([`_job_run()`](../../backen
 With `method: batch` the details or status step starts the profile `listing_details_batch` / `listing_status_batch`
 ([`listing_batch.md`](../../.agents/skills/find-home/prompts/listing_batch.md)) instead of one agent read per page.
 The agent runs `findhome jobs batch-script <job_run>`: the app builds a script for the job run's queued items
-([`batch_script()`](../../backend/src/findhome/jobs/batch.py#L79), `GET /api/job-runs/{id}/batch-script`) holding the
+([`batch_script()`](../../backend/src/findhome/jobs/batch.py#L97), `GET /api/job-runs/{id}/batch-script`) holding the
 site's own `detail_extract.js` or `status_check.js`. Run on any open page of the site, the script fetches each listing
 page (same origin, your cookies, 3 s apart, one retry on a network error), parses it with `DOMParser`, runs the reader
 on the parsed page and posts the result to `POST /api/inbox/raw` as the reader does on an open page; the app records
@@ -77,7 +78,9 @@ the item as usual. It runs in the background (the browser tool gives up on a cal
 its summary (`await window.__fhBatchWait()`: posted, left, failed, challenge, logged_out, blocked). A page whose read misses a
 field the site requires, or whose status is `unknown`, is not posted: its item stays queued and the agent reads that
 page the usual way. A security checkpoint stops the batch, and so does a status read that needs your login and finds
-you logged out (`logged_out`: the run ends `partial`, "not logged in", and the rest of the update goes on). A first
+you logged out (`logged_out`). With your email login set up (`site.yaml` `auth.login`, `config/site_logins.env`), the
+agent logs Chrome in once and runs the batch again ([jobs.md](jobs.md#logging-chrome-in-by-email)); otherwise, or when
+the login fails, the run ends `partial`, "not logged in" with how to fix it, and the rest of the update goes on. A first
 post to the app that gets no answer in 10 s stops it too (`blocked`): Chrome holds every request of a site you have
 not allowed "Apps on device" (its site settings), and the run fails with that message. Once a post went through, a
 slow answer (a floor plan PDF to render, other updates running) only leaves that page to the agent, after 60 s.

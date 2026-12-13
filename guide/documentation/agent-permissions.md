@@ -21,6 +21,10 @@ pre-configured in the repo. For Claude Code, a project-level `.claude/settings.j
 }
 ```
 
+The agents the app starts get the same deny on their own: every profile in
+[`config/agent.yaml`](../../config/agent.yaml) passes `--disallowedTools "Read(./config/*.env)"`, so no run can open your
+keys or your site logins (`site_logins.env`), whatever its prompt says.
+
 For Codex, use its approval/sandbox settings for `codex exec` (check your Codex version's docs) with the same
 scope: the `scripts/findhome` CLI, and writes limited to `config/`, `sites/` and `runs/`.
 
@@ -75,9 +79,14 @@ Before the first run, once, by hand:
    requests waiting. The browser scan's and
    the jobs' page scripts send the page's data from the site to the app on `127.0.0.1:8200` ([agent_contract.md](../architecture/agent_contract.md#file-inbox-agents-without-api-access)),
    and Chrome holds such a request until the user allows it. A prompt left unanswered a few times turns into Block.
-7. For **Bostadsförmedlingen's status step**, be logged in to bostad.stockholm.se (Mina sidor, BankID) in that
-   Chrome when the update runs: your queue place and registrations show only to you
-   ([jobs.md](../architecture/jobs.md#your-place-in-a-queue)). Logged out, the step reads nothing and ends `partial`.
+7. For **Bostadsförmedlingen's status step**, be logged in to bostad.stockholm.se (Mina sidor) in that Chrome when
+   the update runs: your queue place and registrations show only to you
+   ([jobs.md](../architecture/jobs.md#your-place-in-a-queue)). Or let the agent log Chrome in: put your
+   "Logga in med e-post och lösenord" login in `config/site_logins.env` (`BOSTADSFORMEDLINGEN_EMAIL`,
+   `BOSTADSFORMEDLINGEN_PASSWORD`; created from `site_logins.env.example`), and allow `login001.stockholm.se` (the
+   city's login page) **Apps on device** as in step 6: the login script fetches your login from the app there
+   ([jobs.md](../architecture/jobs.md#logging-chrome-in-by-email)). The agent never sees the password. Without either,
+   the step reads nothing and ends `partial`; a BankID or Freja login cannot be automated.
 
 Chrome must be open when a run starts; the run opens one tab and closes it.
 
@@ -89,7 +98,9 @@ Chrome must be open when a run starts; the run opens one tab and closes it.
 | `outcome: translated` / `{translated: true}`, run `failed` | Chrome translated the page | step 5 |
 | page post `posted: false`, "no answer from the app in 10 s" | Chrome is asking for access to apps on the device (`127.0.0.1`) and nobody answered | step 6 (Apps on device → Allow), or click Allow on the prompt |
 | batch summary `blocked: "no answer from the app in 10 s …"` on the first page, run failed "Chrome blocks <site>'s requests" | the site is not allowed **Apps on device** yet (first run on a new site, e.g. bostad.stockholm.se; Local network alone is not enough); or the app refuses the site's origin: only sites read in the browser (a browser scan, or `scan.browser.batch_reads`) may post ([`raw_cors.py`](../../backend/src/findhome/api/raw_cors.py)) | step 6, then run the update again; for a new site, declare its browser reads in `site.yaml` |
-| batch summary `logged_out: true`, run `partial` "not logged in" | Bostadsförmedlingen's status step with Chrome logged out of bostad.stockholm.se | step 7, then run the update again |
+| batch summary `logged_out: true`, run `partial` "not logged in" | Bostadsförmedlingen's status step with Chrome logged out of bostad.stockholm.se, and no email login in `config/site_logins.env` | step 7, then run the update again |
+| run `partial` "login blocked: no answer from the app in 10 s" | `login001.stockholm.se` is not allowed **Apps on device** | step 7 (Apps on device for the login page), then run the update again |
+| run `partial` "login refused: …" | the site refused the email and password (the message is the page's) | fix `config/site_logins.env`; the login is never retried in a run |
 | page post `posted: false`, "Failed to fetch" at once | Apps on device blocked for that site, or the API is down | step 6 (change Block to Allow); check `curl 127.0.0.1:8200/api/jobs` |
 | the agent runs `jobs post-detail` for every page | the page post failed (the two rows above): the CLI fallback works but costs more tokens, and photo URLs with a query string reach the app as `[BLOCKED: …]` (the stored gallery is kept) | step 6, then run the details job again on those listings |
 | the JavaScript tool answers `{}` | the script's promise was returned without `await` | the prompts put `await` before the script; check a changed prompt |

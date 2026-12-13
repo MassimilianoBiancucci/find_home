@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import asyncio
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from findhome.agentrun import launcher
@@ -160,6 +161,42 @@ async def job_batch_script(run_id: str, run: str, conn=Depends(get_conn)):
         return await batch_script(conn, bundle(), run_id, run, get_settings().api_base)
     except JobError as exc:
         raise HTTPException(409, str(exc)) from exc
+
+
+@router.post("/job-runs/{run_id}/site-login")
+async def job_site_login(run_id: str, run: str, conn=Depends(get_conn)):
+    """The login script of a job run's site (site.yaml auth.login, your email login in config/site_logins.env): the
+    agent runs it on the site's login page when a batch read found Chrome logged out. One per job run; it carries a
+    one-time code, never the password. `run`: the agent run."""
+    from findhome.core.settings import get_settings
+    from findhome.jobs import login
+
+    await _refuse_cancelled(conn, run_id)
+    job = await service._one(conn, "SELECT settings FROM job_runs WHERE id::text = %s", (run_id,))
+    if not job:
+        raise HTTPException(404, "no such job run")
+    sites = ((job["settings"] or {}).get("subset") or {}).get("sites") or []
+    if len(sites) != 1:
+        raise HTTPException(409, "a site login works on one site: give the job run's subset one site")
+    cfg = bundle().sites.get(sites[0])
+    if cfg is None:
+        raise HTTPException(409, f"unknown site {sites[0]}")
+    try:
+        return login.script(cfg, run_id, get_settings().api_base)
+    except login.LoginError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.get("/site-login/{code}")
+async def site_login_credentials(code: str, request: Request):
+    """Your email login for one login script: answered once, within minutes, only to the site's login page (its
+    origin). Never call it yourself; the agent never reads it."""
+    from findhome.jobs import login
+
+    got = login.take(code, request.headers.get("origin"), bundle().sites)
+    if not got:
+        raise HTTPException(404, "no such login")
+    return JSONResponse({"user": got[0], "password": got[1]}, headers={"cache-control": "no-store"})
 
 
 @router.post("/job-runs/{run_id}/next")

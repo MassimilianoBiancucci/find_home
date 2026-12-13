@@ -58,7 +58,7 @@ an OSM-based vector map style.
 | [`backend/migrations/`](../backend/migrations/001_init.sql) | plain SQL migrations |
 | [`backend/tests/`](../backend/tests/conftest.py) | unit, config and Postgres-backed API tests |
 | [`frontend/src/app/`](../frontend/src/app/app.routes.ts) | Angular pages (the Chat in `pages/chat/`), services and the YAML editor |
-| [`config/`](../config/README.md) | YAML configuration and [`schemas/`](../config/schemas/locations.schema.json); personal files (`locations`, `profile`, `search_area`, `contact` and the `*.env` files) are gitignored, each with a committed `*.example.*` |
+| [`config/`](../config/README.md) | YAML configuration and [`schemas/`](../config/schemas/locations.schema.json); personal files (`locations`, `profile`, `search_area`, `contact` and the `*.env` files, `site_logins.env` among them) are gitignored, each with a committed `*.example.*` |
 | [`sites/`](../sites/README.md) | one folder per listing website: `site.yaml` (with its update `pipeline:`), `NAVIGATION.md`, probes, field reports (`reports/`), the browser scripts (`extract.js`, `detail_extract.js`, `status_check.js`) |
 | [`.agents/skills/`](../.agents/skills/find-home/SKILL.md) | skills (`find-home`, `guide`); linked into `.claude/skills/`; `find-home/prompts/contact/` holds the Chat page's templates |
 | [`scripts/`](../scripts/install.sh) | install, infrastructure restart, smoke check, free ports, skill sync, `findhome` wrapper |
