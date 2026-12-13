@@ -10,6 +10,7 @@ from rapidfuzz import fuzz
 
 from findhome.db import runs_repo
 from findhome.db.runs_repo import create_scan_run, finish_scan_run  # noqa: F401 - scan runner API
+from findhome.domain.building import building_age
 from findhome.domain.issues import issue_codes
 from findhome.domain.models import EvaluationIn, FeedbackIn, IngestItemResult, IngestRequest, IngestResult, ListingIn
 from findhome.domain.normalize import content_hash, dedupe_key, new_short_id, normalize_address
@@ -316,7 +317,7 @@ async def feedback_guess(conn, listing: dict, score: dict | None, config_hash: s
 
     rows = await _fetchall(conn, """
         SELECT l.id, l.short_id, l.status, l.rent_sek, l.size_m2, l.rooms_rok, l.has_balcony, l.has_elevator,
-               l.furnished, l.lat, l.lon, s.total, s.breakdown, fb.polarity, fb.tags
+               l.furnished, l.build_year, l.lat, l.lon, s.total, s.breakdown, fb.polarity, fb.tags
         FROM listings l
         LEFT JOIN scores s ON s.listing_id = l.id AND s.config_hash = %s
         LEFT JOIN LATERAL (SELECT polarity, tags FROM feedback f WHERE f.listing_id = l.id
@@ -414,6 +415,7 @@ async def list_listings(conn, config_hash: str, status: str | None = None, kind:
     for r in rows:
         r["ad_stale"] = bool(r["ad_open"]) and (r["ad_checked_at"] is None or r["ad_checked_at"] < limit_at)
         r["issue_codes"] = issue_codes(r)               # computed, never stored (domain/issues.py)
+        r["building_age"] = building_age(r.get("build_year"))      # computed, never stored (domain/building.py)
     return rows
 
 

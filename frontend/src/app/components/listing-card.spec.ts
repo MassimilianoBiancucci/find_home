@@ -40,4 +40,18 @@ describe('fh-listing-card', () => {
     expect(chip.textContent?.trim()).toBe('queue 5/6 · can apply');
     expect(chip.title).toContain('Place 5/6');
   });
+
+  it('shows the building age as a chip when the build year is known', () => {
+    TestBed.configureTestingModule({ imports: [ListingCard], providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const f = TestBed.createComponent(ListingCard);
+    f.componentRef.setInput('listing', home);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('.fh-lc-age')).toBeNull();
+    f.componentRef.setInput('listing', { ...home, build_year: 1932, building_age: 'pre_war' });
+    f.detectChanges();
+    const chip = el.querySelector('.fh-lc-age') as HTMLElement;
+    expect(chip.textContent?.trim()).toBe('pre-war');
+    expect(chip.title).toContain('funkis');
+  });
 });

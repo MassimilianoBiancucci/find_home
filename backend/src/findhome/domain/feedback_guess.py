@@ -2,8 +2,8 @@
 
 Lightweight on purpose: no model to train, a few dozen labelled homes compared at request time. A home is labelled
 by your latest explicit feedback (like / dislike) or, without one, by its status (rejected = dislike; shortlisted and
-the later steps = like). Similarity uses the score groups, rent, size, rooms, balcony, lift, furnishing and the
-distance between the homes. The tags come only from explicit feedback, and never a tag the home's own facts decide
+the later steps = like). Similarity uses the score groups, rent, size, rooms, build year, balcony, lift, furnishing
+and the distance between the homes. The tags come only from explicit feedback, and never a tag the home's own facts decide
 (tags.yaml auto_tags: a known fact ticks its tag or rules it out, see `decided()`). Nothing is saved: the listing page
 prefills the Feedback card with the guess, and only Save stores it.
 """
@@ -12,6 +12,8 @@ from __future__ import annotations
 import math
 from collections import defaultdict
 from typing import Any
+
+from findhome.domain.building import building_age
 
 LIKE_STATUSES = frozenset({"shortlisted", "contacted", "viewing", "on_hold", "applied", "bidding"})
 DISLIKE_STATUSES = frozenset({"rejected"})
@@ -48,6 +50,8 @@ def features(row: dict) -> dict[str, float]:
     for k, cap in (("rent_sek", 25000.0), ("size_m2", 100.0), ("rooms_rok", 5.0)):
         if row.get(k):
             f[k] = min(float(row[k]) / cap, 1.0)
+    if row.get("build_year"):                         # 1900 → 0, 2025 → 1
+        f["build_year"] = min(max((float(row["build_year"]) - 1900.0) / 125.0, 0.0), 1.0)
     for k in ("has_balcony", "has_elevator", "furnished"):
         v = _yn(row.get(k))
         if v is not None:
@@ -106,13 +110,16 @@ def guess(target: dict, examples: list[dict], decided_tags: dict[str, bool] | No
 
 # ── tags the listing's facts decide (tags.yaml auto_tags) ─────────────
 AUTO_FIELDS = frozenset({"has_balcony", "has_elevator", "has_sovalkov", "furnished", "pet_status", "contract_type",
-                         "max_duration_months", "rooms_rok", "size_m2", "rent_sek", "floor", "origin_site", "area"})
+                         "max_duration_months", "rooms_rok", "size_m2", "rent_sek", "floor", "origin_site", "area",
+                         "building_age"})
 AUTO_TESTS = ("equals", "one_of", "below", "at_least")
 # values that say the fact is not known (pet_status): a rule reading one neither ticks nor rules out its tag
 NOT_KNOWN = frozenset({"unknown", "ask", "conflict"})
 
 
 def _rule_value(rule: dict, listing: dict, score: dict | None) -> Any:
+    if rule.get("field") == "building_age":           # computed from build_year (domain/building.py)
+        return building_age(listing.get("build_year"))
     if "field" in rule:
         v = listing.get(rule["field"])
         return None if isinstance(v, str) and v in NOT_KNOWN else v

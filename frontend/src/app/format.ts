@@ -5,6 +5,23 @@ export const fmtNum = (v?: number | null, unit = '') => (v == null ? '?' : `${+N
 export const furnishing = (l: { furnished?: boolean | null; attributes?: Record<string, unknown> | null }) =>
   l.furnished === true ? 'furnished' : l.furnished === false ? 'unfurnished'
     : l.attributes?.['furnishing_raw'] ? String(l.attributes['furnishing_raw']).toLowerCase() : null;
+/** The building's age class (the API's `building_age`, domain/building.py) in estate-agent terms, with its colour and
+ *  the Stockholm era of the year on hover; null without a build year. */
+const AGE: Record<string, { label: string; colour: string; span: string }> = {
+  pre_war: { label: 'pre-war', colour: '#c9963f', span: 'built before 1940' },
+  post_war: { label: 'post-war', colour: '#8f9bb3', span: 'built 1940–1975' },
+  modern: { label: 'modern', colour: '#3aa0ff', span: 'built 1976 or later' },
+  new_build: { label: 'new build', colour: '#1fbf8f', span: 'built in the last 5 years' },
+};
+const era = (y: number) => y <= 1929 ? 'sekelskifte and 1920s classicism' : y <= 1949 ? 'funkis' : y <= 1964 ? 'folkhem'
+  : y <= 1975 ? 'miljonprogrammet' : y <= 1999 ? 'late 20th century' : '21st century';
+export const buildingAge = (l: { build_year?: number | null; building_age?: string | null }) => {
+  const a = l.building_age ? AGE[l.building_age] : undefined;
+  return a && l.build_year
+    ? { key: l.building_age as string, label: a.label, colour: a.colour,
+        title: `Built ${l.build_year}: ${a.label} (${a.span}), ${era(l.build_year)} era` }
+    : null;
+};
 export const fmtScore = (v?: number | null) => (v == null ? '–' : Number(v).toFixed(2));
 export const petClass = (p: string) =>
   ({ yes: 'text-bg-success', ask: 'text-bg-warning', unknown: 'text-bg-secondary', no: 'text-bg-danger', conflict: 'fh-pet-conflict' } as Record<string, string>)[p]
