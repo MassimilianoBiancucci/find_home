@@ -79,7 +79,7 @@ async def detail(short_id: str, conn=Depends(get_conn)):
         "events": await repo.status_events(conn, L["id"]),
         "ad_status_events": await repo.source_status_events(conn, L["id"]),
         "suspected_duplicates": await repo.suspected_duplicates(conn, L),
-        "feedback_guess": await repo.feedback_guess(conn, L, score, b.config_hash),
+        "feedback_guess": await repo.feedback_guess(conn, L, score, b.config_hash, b.tags.auto_tags),
         "feedback_auto_tags": feedback_auto_tags(b.tags.auto_tags, L, score),
     }
 

@@ -308,8 +308,10 @@ async def suspected_duplicates(conn, listing: dict) -> list[dict]:
             for s in dup.rank(found)]
 
 
-async def feedback_guess(conn, listing: dict, score: dict | None, config_hash: str) -> dict | None:
-    """Your likely feedback on this home from the homes you judged (domain/feedback_guess.py); None below 3 of them."""
+async def feedback_guess(conn, listing: dict, score: dict | None, config_hash: str,
+                         auto_rules: list[dict] | None = None) -> dict | None:
+    """Your likely feedback on this home from the homes you judged (domain/feedback_guess.py); None below 3 of them.
+    `auto_rules` (tags.yaml auto_tags): the tags this home's known facts decide are never guessed."""
     from findhome.domain import feedback_guess as fg
 
     rows = await _fetchall(conn, """
@@ -324,7 +326,7 @@ async def feedback_guess(conn, listing: dict, score: dict | None, config_hash: s
     examples = [{**r, "label": fg.label(r["status"], r["polarity"]), "explicit": r["polarity"] is not None,
                  "tags": r["tags"] or []} for r in rows]
     return fg.guess({**listing, "total": (score or {}).get("total"), "breakdown": (score or {}).get("breakdown")},
-                    examples)
+                    examples, fg.decided(auto_rules or [], listing, score))
 
 
 async def source_status_events(conn, listing_id, limit: int = 20) -> list[dict]:

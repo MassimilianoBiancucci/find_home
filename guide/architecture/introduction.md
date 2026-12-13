@@ -346,11 +346,11 @@ saved feedback, newest first, each with a ✕ that deletes it (`DELETE /api/list
 Save adds a snapshot and the buttons keep showing the last saved one; tags ticked from the
 listing's facts by `tags.yaml` `auto_tags` are marked with an A; while the home has no feedback the card is prefilled with the
 guess and the auto tags, and only Save stores it. The guess,
-[`feedback_guess.guess()`](../../backend/src/findhome/domain/feedback_guess.py#L75) through
+[`feedback_guess.guess()`](../../backend/src/findhome/domain/feedback_guess.py#L76) through
 [`repo.feedback_guess()`](../../backend/src/findhome/db/repo.py#L311), weighs the homes you judged by how alike they
 are (score groups, rent, size, rooms, balcony, lift, furnishing, distance): each is labelled by your latest feedback or
-else its status ([`label()`](../../backend/src/findhome/domain/feedback_guess.py#L24): rejected = dislike, shortlisted
-to applied = like); the tags come from your tagged feedback; below 3 judged homes there is no guess), **Routes** (beside the house map), the agent digest (folded, with a copy
+else its status ([`label()`](../../backend/src/findhome/domain/feedback_guess.py#L25): rejected = dislike, shortlisted
+to applied = like); the tags come from your tagged feedback, never one the home's known facts decide (a furnished home is never guessed unfurnished, see `tags.yaml` below); below 3 judged homes there is no guess), **Routes** (beside the house map), the agent digest (folded, with a copy
 chip) and **Sources & timeline** (the status changes as a timeline). Every card uses the `.fh-hcard` look; choices are
 bright badges (`.fh-chipf`: outlined until chosen, then filled and glowing) and the main action of a card is a
 glowing pill (`.fh-btn-glow`, the others `.fh-btn-ghost`). Navigation buttons (previous and next home with the
