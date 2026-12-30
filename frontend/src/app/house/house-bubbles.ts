@@ -60,8 +60,8 @@ export function indexColour(v: number | null | undefined): string {
       @for (s of sets(); track s) {
         @let w = l.walks[s];
         <div class="fh-hrow" [class.fh-hrow-walk]="w.minutes != null" [class.hot]="travel.shownWalk() === s" (mouseenter)="w.minutes != null && travel.hoverWalk.set(s)"
-             (mouseleave)="travel.hoverWalk.set(null)" (click)="w.minutes != null && travel.focusWalk(s)" [title]="w.target ? 'Nearest: ' + w.target + (w.metres != null ? ' · ' + w.metres + ' m' : '') + ' · click: zoom to the walk' : 'Nothing within ' + l.cutoff_min + ' min'">
-          <span><i class="fh-hdot" [style.background]="dot(s)"></i>{{ l.set_labels[s] ?? s }}</span>
+             (mouseleave)="travel.hoverWalk.set(null)" (click)="w.minutes != null && travel.focusWalk(s)" [title]="w.target ? (w.chosen ? 'Your choice: ' : 'Nearest: ') + w.target + (w.metres != null ? ' · ' + w.metres + ' m' : '') + ' · click: zoom to the walk' : 'Nothing within ' + l.cutoff_min + ' min'">
+          <span><i class="fh-hdot" [style.background]="dot(s)"></i>{{ l.set_labels[s] ?? s }}@if (w.chosen) { <small class="fh-hmine" title="You chose this place for this home">★ yours</small> }</span>
           <span class="fh-hmin" [style.color]="tone(w.minutes)">{{ w.minutes == null ? 'none near' : w.minutes + ' min' }}
             @if (w.metres != null) { <small>{{ w.metres }} m</small> }
             @if (byTransit(s); as t) { <small class="fh-hbus" [title]="'Transit to the same ' + (l.set_labels[s] ?? s) + ' (Compute transit routes)'">or {{ t | number: '1.0-0' }} min by transit</small> }</span>
@@ -332,6 +332,7 @@ export class HouseRoutes {
   constructor() {
     // count the calls up front (no API call: the server only checks its cache)
     effect(() => {
+      this.loc();                          // again when the analysis changes: another nearest place is another route
       const id = this.id();
       untracked(() => { this.store.plan(id, 'points'); this.store.plan(id, 'services'); });
     });

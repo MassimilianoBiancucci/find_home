@@ -13,6 +13,7 @@ import { SiteLogo } from '../components/site-logo';
 import { ScoreTip } from '../components/score-tip';
 import { HouseHome, HouseRoutes, HouseZone } from '../house/house-bubbles';
 import { HouseTravelStore } from '../house/house-travel.store';
+import { ServicePlacesStore } from '../house/service-places.store';
 import { ZoneMinimap } from '../components/zone-minimap';
 import { ValueScaleStore, valueOf } from '../value-scale';
 import { HouseMap } from '../house/house-map';
@@ -503,6 +504,7 @@ export class DetailPage {
   /** The house analysis answered that the home is outside every mapped zone (the map still shows its position). */
   protected outside = computed(() => /outside every zone/.test(this.locError()));
   protected travel = inject(HouseTravelStore);
+  private places = inject(ServicePlacesStore);
   protected values = inject(ValueScaleStore);
   /** The dry run's counts, waiting for "Proceed" (homes outside the analysed zones). */
   protected commuteAsk = signal<{ calls: number; requests: number; cached: number; estimated: number } | null>(null);
@@ -539,6 +541,14 @@ export class DetailPage {
   constructor() {
     // only the id drives a reload: load() reads other signals (loc), which must not re-trigger this effect
     effect(() => { const id = this.shortId(); untracked(() => this.load(id)); });
+    // a nearby service excluded, restored or chosen on this home's map: its walks and score again
+    let seen = this.places.changed();
+    effect(() => {
+      const c = this.places.changed();
+      if (c === seen) return;
+      seen = c;
+      untracked(() => { if (c?.id === this.shortId()) this.load(c.id); });
+    });
     this.values.load();
     this.sites.load();
   }

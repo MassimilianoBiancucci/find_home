@@ -449,11 +449,23 @@ export interface ZonePattern {
 export interface ZoneCentroids { zone_id: string; walk_min: number; range_m: number; coverage: Record<string, number>; homes: number; centroids: ZoneCentroid[]; patterns: ZonePattern[]; }
 
 // ── House analysis (GET /api/listings/:id/location, POST .../transit) ─────────────────────────────────────────
+/** A service or stop within reach of a home; id (OpenStreetMap), category and hours for services only. */
+export interface HousePlace {
+  id: string | null; name: string; category: string | null; hours: string | null; lat: number; lon: number; minutes: number;
+}
+/** A place you excluded for every home; `in_data` false: its id is no longer in the OpenStreetMap data. */
+export interface ExcludedPlace { poi_id: string; category: string; name: string | null; lat: number; lon: number; excluded_at: string; in_data: boolean; }
 export interface HouseWalk {
   set: string; minutes: number | null; metres: number | null; target: string | null;
   target_lonlat: [number, number] | null; path: [number, number][]; count_within: number;
-  /** [lon, lat, name, minutes] of the targets within reach, nearest first (the house map). */
-  nearby?: [number, number, string, number][];
+  /** The targets within reach, nearest first (the house map). */
+  nearby?: HousePlace[];
+  /** The place walked to; `chosen`: your choice for this home, not simply the nearest. */
+  target_id?: string | null; chosen?: boolean;
+  /** The places within reach you excluded. */
+  excluded?: HousePlace[];
+  /** Sets of several categories (gyms): the closest SATS, the closest other gym. */
+  by_category?: { category: string; label: string; place: HousePlace | null }[];
 }
 export interface HouseEstimate {
   point_id: string; label: string; minutes: number | null; source: 'stations' | 'zone' | null;

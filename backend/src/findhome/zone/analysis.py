@@ -49,6 +49,9 @@ def _meta(name: str) -> str:
 NOT_HASHED = (("house", "reach"),)
 
 
+TARGETS_VERSION = 2               # bump when target_points() changes what a set of several POI categories holds
+
+
 def _hashed_zone(raw: dict) -> dict:
     out = {**raw}
     for section, key in NOT_HASHED:
@@ -62,8 +65,9 @@ def version(bundle: ConfigBundle, sets: list[str]) -> str:
     pois = sorted({c for s in sets for c in bundle.zone.target_sets[s].poi})
     poi_mtimes = [(c, (data_dir() / "geo" / "poi" / f"{c}.geojson").stat().st_mtime)
                   for c in pois if (data_dir() / "geo" / "poi" / f"{c}.geojson").exists()]
+    mixed = any(len(bundle.zone.target_sets[s].poi) > 1 for s in sets)
     blob = json.dumps([_hashed_zone(bundle.raw["zone"]), bundle.raw.get("poi"), _meta("network"), _meta("buildings"), _meta("timetable"),
-                       poi_mtimes], sort_keys=True, default=str)
+                       poi_mtimes, *([TARGETS_VERSION] if mixed else [])], sort_keys=True, default=str)
     return hashlib.sha256(blob.encode()).hexdigest()[:16]
 
 
@@ -88,7 +92,7 @@ def heatmap(bundle: ConfigBundle, zones: ZoneSet, zone_id: str, sets: list[str],
     if net is None:
         raise MissingData("no walking network yet: run `findhome geo fetch network`")
     found = targets_for(bundle, ext, sets)
-    hm = compute(net, ext, {s: [p for p, _ in pts] for s, pts in found.items()}, params(bundle, mode),
+    hm = compute(net, ext, {s: [t.point for t in pts] for s, pts in found.items()}, params(bundle, mode),
                  load_homes(ext.kommuner))
     features = []
     for idx, per in hm.segments:
@@ -109,10 +113,10 @@ def targets_geojson(bundle: ConfigBundle, zones: ZoneSet, zone_id: str, sets: li
     ext = _extent(bundle, zones, zone_id, with_neighbours, "walk")
     out = {}
     for s, pts in targets_for(bundle, ext, sets).items():
-        xy = points_wgs84([p.x for p, _ in pts], [p.y for p, _ in pts]) if pts else []
+        xy = points_wgs84([t.point.x for t in pts], [t.point.y for t in pts]) if pts else []
         out[s] = {"type": "FeatureCollection", "features": [
-            {"type": "Feature", "geometry": {"type": "Point", "coordinates": c}, "properties": {"name": name, "set": s}}
-            for c, (_, name) in zip(xy, pts, strict=True)]}
+            {"type": "Feature", "geometry": {"type": "Point", "coordinates": c}, "properties": {"name": t.name, "set": s}}
+            for c, t in zip(xy, pts, strict=True)]}
     return out
 
 
@@ -246,7 +250,7 @@ def zone_indices(bundle: ConfigBundle, zones: ZoneSet, zone_id: str) -> dict[str
     found = targets_for(bundle, ext, sets)
     homes = load_homes(ext.kommuner)
     eg = ExtentGraph(net, ext, p, homes)
-    comps, detail = measure(bundle, ext, eg, load_timetable(), {s: [pt for pt, _ in v] for s, v in found.items()}, p)
+    comps, detail = measure(bundle, ext, eg, load_timetable(), {s: [t.point for t in v] for s, v in found.items()}, p)
     weights = set_weights(bundle)
     ix = indices(comps, bundle.zone.indices, weights, (bundle.zone.combined or {}).get("parts"))
     services_detail = {sid: {"label": bundle.zone.target_sets[sid].label, "walk_min": comps.services_min.get(sid),

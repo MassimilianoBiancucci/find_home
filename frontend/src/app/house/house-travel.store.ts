@@ -137,5 +137,18 @@ export class HouseTravelStore {
     });
   }
 
+  /** The nearby services changed (a place excluded, restored or chosen): forget the services' routes, which may lead to
+   *  the old places. Of one home, or of every home (`id` null). Their calls are counted again when asked (plan()). */
+  dropServices(id: string | null): void {
+    const mine = (k: string) => (id == null ? k.endsWith('|services') : k === `${id}|services`);
+    this.plans.update((m) => Object.fromEntries(Object.entries(m).filter(([k]) => !mine(k))));
+    const each = <T>(m: Record<string, T>, f: (v: T) => T) =>
+      Object.fromEntries(Object.entries(m).map(([k, v]) => [k, id == null || k === id ? f(v) : v]));
+    this.results.update((m) => each(m, (r) => ({ ...r, trips: r.trips.filter((t) => t.kind !== 'service') })));
+    this.done.update((m) => each(m, (d) => d.filter((w) => w !== 'services')));
+    this.picks.update((m) => Object.fromEntries(Object.entries(m).filter(([k]) =>
+      !(k.includes('|service:') && (id == null || k.startsWith(`${id}|`))))));
+  }
+
   result(id: string): TransitResult | null { return this.results()[id] ?? null; }
 }

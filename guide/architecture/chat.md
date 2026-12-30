@@ -300,11 +300,11 @@ stateDiagram-v2
 - With no message yet, Enter in the chat box writes the Simple message; after that it sends a change.
 - ◂ ▸ steps through the versions; "changes" shows a word diff against the previous one
   ([`wordDiff()`](../../frontend/src/app/pages/chat/word-diff.ts#L11)); `[placeholders]` are yellow pills.
-- Every panel has an ⓘ: the `chat.*` and `bubble.chat-*` entries of [`help.ts`](../../frontend/src/app/help.ts#L271).
+- Every panel has an ⓘ: the `chat.*` and `bubble.chat-*` entries of [`help.ts`](../../frontend/src/app/help.ts#L276).
 
 ## Entry points and help
 
-- The listing page's **✉ Write to landlord** ([`detail.ts`](../../frontend/src/app/pages/detail.ts#L57)) and the
+- The listing page's **✉ Write to landlord** ([`detail.ts`](../../frontend/src/app/pages/detail.ts#L58)) and the
   **w** key in Candidates ([`onKey()`](../../frontend/src/app/pages/candidates.ts#L470)) open
   `/chat/<id>?start=intro`: the Simple message is written only when the listing has no conversation, else the newest
   one opens ([`load()`](../../frontend/src/app/pages/chat/chat.store.ts#L49)); `?start=alerts` starts Find what to ask

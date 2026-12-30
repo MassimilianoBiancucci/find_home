@@ -7,7 +7,7 @@ import {
   AddressSuggestion, AgentProfile, AgentRun, AgentStart, Job, JobPreview, JobRun, JobRunDetail, JobRunStart, JobSettings, Launcher,
   RunsTimeline, ScanRunDetail, AreaResult, AreaState, CommuteRow, ConfigFile, ConfigStatus, ConnectivityJob, ConnectivityMatrix, ConnectivityMinutes,
   ConnectivityPlan, ConnectivityRoutes, ConnectivityScope,
-  GeoCollection, Health, HouseLocation, Listing, ListingDetail, TransitResult, ZoneStats,
+  ExcludedPlace, GeoCollection, Health, HouseLocation, Listing, ListingDetail, TransitResult, ZoneStats,
   PoiCategory, Site, TransitLine, TransitMeta, ZoneCommute,
   IndicesMap, ZoneCentroids, ZoneFacts, ZoneHeatmap, ZoneIndices, ZoneLines, ZoneRef, CancelResult,
   ChatControls, ChatFunction, ChatFunctionKey, ChatResources, Conversation, ConversationSummary, ChatAlert, TurnPrompt } from '../models';
@@ -202,6 +202,14 @@ export class ApiService {
   }
   zoneCentroids(id: string) { return this.http.get<ZoneCentroids>(`/api/zone/${encodeURIComponent(id)}/centroids`); }
   listingLocation(id: string) { return this.http.get<HouseLocation>(`/api/listings/${id}/location`); }
+  /** Your corrections of the nearby services (service-places.store.ts); `updating`: other homes analysed again. */
+  excludedPlaces() { return this.http.get<{ items: ExcludedPlace[]; updating: number }>('/api/services/exclusions'); }
+  excludePlace(poiId: string, id: string) { return this.http.post<{ updating: number }>('/api/services/exclusions', { poi_id: poiId, short_id: id }); }
+  restorePlace(poiId: string, id: string) {
+    return this.http.delete<{ updating: number }>(`/api/services/exclusions/${encodeURIComponent(poiId)}`, { params: { short_id: id } });
+  }
+  choosePlace(id: string, set: string, poiId: string) { return this.http.put<{ updating: number }>(`/api/listings/${id}/services/${set}`, { poi_id: poiId }); }
+  clearPlace(id: string, set: string) { return this.http.delete<{ updating: number }>(`/api/listings/${id}/services/${set}`); }
   /** `refresh`: routes cached with their own departure only are asked again, to get the other departures. */
   listingTransit(id: string, dry: boolean, which: 'points' | 'services' | 'all' = 'all', refresh = false) {
     let params = new HttpParams().set('dry', String(dry)).set('which', which);

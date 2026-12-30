@@ -59,6 +59,23 @@ an unknown value is never guessed ([`sites/bostadsformedlingen/scanner.py`](../.
 **Fix direction:** none needed unless furnishing enters the score; then a site-level rule in `site.yaml` that sets
 first-hand Bostadsförmedlingen flats to unfurnished, stated as the site's convention.
 
+## Nearby services
+
+### Zone figures count the places you excluded
+**Impact: low.** An exclusion changes homes only
+([Excluded and chosen places](../architecture/config_and_locations.md#excluded-and-chosen-places)): the zone's services
+index, its density and the "zone median" next to a home's walk still count the place.
+**Fix direction:** pass the exclusions to [`targets_for()`](../../backend/src/findhome/zone/analysis.py) for zones too; every
+zone near an excluded place then needs its indices computed again.
+
+### A new OpenStreetMap id undoes an exclusion
+**Impact: low.** Exclusions and choices name a place by its OpenStreetMap id
+([`service_places.py`](../../backend/src/findhome/service_places.py)). When mappers redraw a place (a node becomes a
+building), a POI fetch brings it back under a new id: it counts again, and the old entry reads "no longer in the data"
+in the comparison panel. A choice falls back to the nearest place without a message.
+**Fix direction:** after a fetch, match the missing ids by category, name and position (both are stored) and propose the
+new id.
+
 ## Connectivity matrix
 
 ### Walks to a free-placed centroid are counted twice

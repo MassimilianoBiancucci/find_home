@@ -32,6 +32,7 @@ from findhome.domain.probe import (
 )
 from findhome.geo.store import load_zones
 from findhome.providers.base import LatLon
+from findhome.service_places import FRESH_SQL, corrections_for
 from findhome.zone import analysis as za
 from findhome.zone import house as zh
 
@@ -46,24 +47,27 @@ async def _listing_with_coords(conn, short_id: str) -> dict:
 
 
 async def house_payload(conn, b, L: dict) -> dict[str, Any]:
-    """The cached house analysis of a listing, computed (a few seconds) and stored when missing."""
+    """The cached house analysis of a listing, computed (a few seconds) and stored when missing, or when it does not
+    match your exclusions and choices any more (service_places.py)."""
     zones = load_zones()
     if zones is None:
         raise HTTPException(409, "zones not built yet: run `findhome geo fetch zones`")
     lat, lon = float(L["lat"]), float(L["lon"])
     ver = zh.version(b, lat, lon)
-    row = await (await conn.execute("SELECT payload FROM listing_location WHERE listing_id = %s AND version = %s",
-                                    (L["id"], ver))).fetchone()
+    row = await (await conn.execute(f"SELECT payload FROM listing_location ll WHERE listing_id = %s AND version = %s "
+                                    f"AND {FRESH_SQL}", (L["id"], ver))).fetchone()
     if row:
         return {**row["payload"], "cached": True}
+    excluded, choices = await corrections_for(conn, L["id"])
     try:
-        payload = await asyncio.to_thread(zh.house_analysis, b, zones, lat, lon)
+        payload = await asyncio.to_thread(zh.house_analysis, b, zones, lat, lon, excluded, choices)
     except zh.OutsideZones as exc:
         raise HTTPException(409, str(exc)) from exc
     except za.MissingData as exc:
         raise HTTPException(409, str(exc)) from exc
     await conn.execute("DELETE FROM listing_location WHERE listing_id = %s", (L["id"],))
-    await conn.execute("INSERT INTO listing_location (listing_id, version, payload) VALUES (%s, %s, %s)",
+    await conn.execute("""INSERT INTO listing_location (listing_id, version, payload) VALUES (%s, %s, %s)
+                          ON CONFLICT (listing_id, version) DO UPDATE SET payload = excluded.payload, computed_at = now()""",
                        (L["id"], ver, Jsonb(payload)))
     return {**payload, "cached": False}
 
@@ -160,7 +164,7 @@ async def location(short_id: str, conn=Depends(get_conn)):
 
 
 def _service_destinations(b, house: dict[str, Any]) -> list[Destination]:
-    """The nearest target of each service set (from the cached walks), reached at the configured weekday time."""
+    """The place walked to of each service set (from the cached walks: the nearest, or your choice), reached at the configured weekday time."""
     hc = zh.house_cfg(b)
     services = set(b.zone.indices.get("services", {}).get("sets", []))
     slot = Slot(parse_hhmm(str(hc.get("services_depart", "10:00"))), 1.0, "depart_at", "services")

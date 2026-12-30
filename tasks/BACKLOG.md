@@ -20,4 +20,5 @@ Follow-up tasks after `init-project`. Order is a suggestion; each becomes `tasks
 | `qasa-rented-out` | Confirm Qasa's `rented_out` status (and the "uthyrd" overlay) on a live ad; `status_check.js` maps it untested | From gate E |
 | `field-schema` | A cross-site schema extension from the field reports' Proposals (video, included costs, wheelchair access, flat number) | From `improve-site-extraction` #10 |
 | `gap-audit-closed` | Let `gap_audit.py` skip closed listings (74 Bostadsförmedlingen "not read" gaps are closed ads) | From gate D |
-
+| `service-photos` | Google photos on a nearby service's card (Places API): needs a key with billing, on demand only, a monthly cap under the free 1,000, author and Google attribution shown | From `exclude-services`; terms in its `notes/01_current_state.md` |
+| `exclude-chain` | Exclude a whole chain of nearby services (every 7-Eleven) by brand, not place by place | From `exclude-services` |
