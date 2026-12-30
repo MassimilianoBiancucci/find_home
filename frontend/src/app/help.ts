@@ -288,8 +288,8 @@ export const HELP: Record<string, HelpEntry> = {
       'frontend: pages/chat/ (chat.store.ts polls GET /api/chat/conversations/{id} every second while a turn runs).'],
   },
   'bubble.chat-listing': {
-    title: 'Listing', short: 'The listing the chat is about: search by id (L-…) or address. Opening the chat from a listing page or with w in Candidates loads it and writes a simple message when it has no conversation yet.',
-    engineer: ['Route /chat/:shortId?start=intro (or start=alerts); pages/chat/chat.ts reads it.'],
+    title: 'Listing', short: 'The listing the chat is about: search by id (L-…) or address. Opening the chat from a listing page or with w in Candidates loads it and opens its newest conversation; nothing is written until you press a function.',
+    engineer: ['Route /chat/:shortId (?conversation=<id> opens that one); pages/chat/chat.ts reads it.'],
   },
   'bubble.chat-functions': {
     title: 'Functions', short: 'What the chat can do for the loaded listing, one listing at a time, on request. Batch runs over many listings come later.',

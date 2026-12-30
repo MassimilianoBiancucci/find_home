@@ -5,9 +5,6 @@ import { ApiService, apiError } from '../../services/api.service';
 /** How often the page asks for a running turn's result. */
 export const POLL_MS = 1000;
 const CONTROLS_KEY = 'fh.chat.controls.';
-/** What ?start= may run on a listing with no conversation. */
-export type StartFunction = 'intro' | 'alerts';
-export function startFunction(v: string | undefined): StartFunction | null { return v === 'intro' || v === 'alerts' ? v : null; }
 
 /** The controls a conversation last used, kept in this browser (a convenience: each turn stores its own). */
 export function readControls(conversationId: string): ChatControls {
@@ -44,19 +41,19 @@ export class ChatStore {
     this.api.chatFunctions().subscribe({ next: (r) => this.functions.set(r.items), error: (e) => this.error.set(apiError(e)) });
   }
 
-  /** Load a listing: its resources and conversations; open the newest one. `start`: run that function when the
-   *  listing has no conversation yet (the listing page's and Candidates' entry start the simple message). */
-  load(shortId: string, start: StartFunction | null = null, prefer?: string): void {
+  /** Load a listing: its resources and conversations; open the newest one (or `prefer`). It never starts a turn: you
+   *  set the options, then choose the function. */
+  load(shortId: string, prefer?: string): void {
     this.stop();
     this.shortId.set(shortId.toUpperCase());
     this.conversation.set(null);
+    this.controls.set({});                       // the last listing's options are not this one's
     this.error.set(null);
     this.loadResources();
     this.api.chatConversations(shortId).subscribe({
       next: (r) => {
         this.conversations.set(r.items);
         if (r.items.length) this.open(r.items.find((c) => c.id === prefer)?.id ?? r.items[0].id);
-        else if (start) this.run(start);
       },
       error: (e) => this.error.set(apiError(e)),
     });
@@ -64,7 +61,7 @@ export class ChatStore {
 
   /** Open a conversation by its id alone (the Runs drawer's link): its listing is loaded with it. */
   openConversation(id: string): void {
-    this.api.chatConversation(id).subscribe({ next: (c) => this.load(c.short_id, null, c.id), error: (e) => this.error.set(apiError(e)) });
+    this.api.chatConversation(id).subscribe({ next: (c) => this.load(c.short_id, c.id), error: (e) => this.error.set(apiError(e)) });
   }
 
   loadResources(): void {
@@ -81,7 +78,7 @@ export class ChatStore {
     });
   }
 
-  /** New chat: a new conversation, with its own Claude session. */
+  /** New chat: a new conversation, with its own Claude session; it keeps the options shown, set before it existed. */
   newChat(then?: (c: Conversation) => void): void {
     const id = this.shortId();
     if (!id) return;
@@ -89,7 +86,7 @@ export class ChatStore {
     this.api.chatNew(id).subscribe({
       next: (c) => {
         this.conversation.set(c);
-        this.controls.set(readControls(c.id));
+        saveControls(c.id, this.controls());
         this.refreshList();
         then?.(c);
       },

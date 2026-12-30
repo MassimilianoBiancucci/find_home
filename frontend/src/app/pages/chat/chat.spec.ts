@@ -55,23 +55,37 @@ describe('ChatStore', () => {
     expect(api.chatConversations).toHaveBeenCalled();                // the list shows the new version
   });
 
-  it('writes the simple message on ?start=intro only when the listing has no conversation', () => {
-    const empty = {
+  it('never writes on opening a listing: it opens the newest conversation, or none', () => {
+    const api = (items: { id: string }[]) => ({
+      chatResources: vi.fn(() => of(resources)), chatTurn: vi.fn(() => of({})), chatConversation: vi.fn(() => of(conv(false))),
+      chatNew: vi.fn(() => of(conv(false))), chatConversations: vi.fn(() => of({ short_id: 'L-TEST', items })),
+    });
+    const empty = api([]);
+    setup(empty).load('L-TEST');
+    expect(empty.chatNew).not.toHaveBeenCalled();
+    expect(empty.chatTurn).not.toHaveBeenCalled();
+    TestBed.resetTestingModule();
+    const existing = api([{ id: 'c1' }]);
+    const store = setup(existing);
+    store.load('L-TEST');
+    expect(existing.chatTurn).not.toHaveBeenCalled();
+    expect(store.conversation()?.id).toBe('c1');                     // reopened the newest
+  });
+
+  it('writes the first message with the options set before the conversation existed', () => {
+    const api = {
       chatResources: vi.fn(() => of(resources)), chatConversations: vi.fn(() => of({ short_id: 'L-TEST', items: [] })),
       chatNew: vi.fn(() => of(conv(false))), chatTurn: vi.fn(() => of({})), chatConversation: vi.fn(() => of(conv(false))),
     };
-    setup(empty).load('L-TEST', 'intro');
-    expect(empty.chatTurn).toHaveBeenCalledWith('c1', 'intro', {}, undefined);
-    TestBed.resetTestingModule();
-
-    const existing = {
-      chatResources: vi.fn(() => of(resources)), chatTurn: vi.fn(() => of({})), chatConversation: vi.fn(() => of(conv(false))),
-      chatConversations: vi.fn(() => of({ short_id: 'L-TEST', items: [{ id: 'c1' }] })),
-    };
-    const store = setup(existing);
-    store.load('L-TEST', 'intro');
-    expect(existing.chatTurn).not.toHaveBeenCalled();
-    expect(store.conversation()?.id).toBe('c1');                     // reopened the newest
+    const store = setup(api);
+    store.load('L-TEST');
+    store.setControls({ pitch: true, tone: 'formal' });
+    store.run('intro');
+    expect(api.chatTurn).toHaveBeenCalledWith('c1', 'intro', { pitch: true, tone: 'formal' }, undefined);
+    store.open('c1');
+    expect(store.controls()).toEqual({ pitch: true, tone: 'formal' });         // and they stay the conversation's
+    store.load('L-OTHR');
+    expect(store.controls()).toEqual({});                                      // another listing starts from the defaults
   });
 
   it('keeps the controls per conversation in the browser', () => {

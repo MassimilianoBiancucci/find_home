@@ -279,7 +279,7 @@ message model)
 
 ## Page
 
-`/chat`, `/chat/:shortId` (`?start=intro|alerts`, `?conversation=<id>`), in
+`/chat`, `/chat/:shortId` (`?conversation=<id>`), in
 [`frontend/src/app/pages/chat/`](../../frontend/src/app/pages/chat/chat.ts). It uses the app's three boxes:
 
 | Box | Content | Component |
@@ -294,7 +294,6 @@ stateDiagram-v2
   empty --> loaded: pick a listing
   [*] --> loaded: /chat/:shortId
   loaded --> running: a function, or Send (Simple message)
-  loaded --> running: ?start=intro and no conversation
   running --> alerts: alerts turn ok
   running --> message: intro, questions, message or change turn ok
   running --> failed: error (raw output shown, Retry)
@@ -304,10 +303,11 @@ stateDiagram-v2
   failed --> running: Retry
 ```
 
-- [`ChatStore`](../../frontend/src/app/pages/chat/chat.store.ts#L26) holds the state; while a turn runs it polls
-  `GET /conversations/{id}` every second ([`refresh()`](../../frontend/src/app/pages/chat/chat.store.ts#L122)) and
+- [`ChatStore`](../../frontend/src/app/pages/chat/chat.store.ts#L23) holds the state; while a turn runs it polls
+  `GET /conversations/{id}` every second ([`refresh()`](../../frontend/src/app/pages/chat/chat.store.ts#L119)) and
   stops when the turn ends or the page is left.
-- The controls start from `defaults` and are kept per conversation in the browser (`fh.chat.controls.<id>`); each
+- The controls start from `defaults` and are kept per conversation in the browser (`fh.chat.controls.<id>`), the ones
+  set before the first message included ([`newChat()`](../../frontend/src/app/pages/chat/chat.store.ts#L82)); each
   turn stores the controls it used, shown as chips when they changed.
 - Alert kinds are bright badges, filled and glowing when ticked
   ([`ALERT_KIND`](../../frontend/src/app/pages/chat/chat-alerts.ts#L8)): contradiction orange, red flag red, missing
@@ -323,9 +323,8 @@ stateDiagram-v2
 
 - The listing page's **✉ Write to landlord** ([`detail.ts`](../../frontend/src/app/pages/detail.ts#L58)) and the
   **w** key in Candidates ([`onKey()`](../../frontend/src/app/pages/candidates.ts#L476)) open
-  `/chat/<id>?start=intro`: the Simple message is written only when the listing has no conversation, else the newest
-  one opens ([`load()`](../../frontend/src/app/pages/chat/chat.store.ts#L49)); `?start=alerts` starts Find what to ask
-  instead. The button shows the newest conversation's version and whether it was sent.
+  `/chat/<id>`: the listing's newest conversation opens ([`load()`](../../frontend/src/app/pages/chat/chat.store.ts#L46)).
+  Opening never writes anything: you set the options, then press a function. The button shows the newest conversation's version and whether it was sent.
 - Each turn links to its run on the Runs page (`?agent=<id>&kind=chat`); the run drawer of a chat run links back to
   its conversation (`/chat?conversation=<id>`).
 - **How the chat works** ([`/help/chat`](../../frontend/src/app/pages/help-chat.ts#L107)): the functions, a turn step
