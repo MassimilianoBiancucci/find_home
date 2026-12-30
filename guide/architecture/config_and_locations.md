@@ -167,7 +167,7 @@ bus and ferry; `classify` holds the line-number rules. A station serves the line
 `transit_colours.yaml` per line, then OSM `colour`, then the mode default. Nothing here changes scores.
 
 **Itinerary legs on the track.** ResRobot gives a ride as its stops (`passlist=1`), which drawn as straight lines
-cut across blocks and water. [`dress_legs()`](../../backend/src/findhome/domain/probe.py#L262) maps each leg to the
+cut across blocks and water. [`dress_legs()`](../../backend/src/findhome/domain/probe.py#L318) maps each leg to the
 saved line ([`TransitIndex.key_for()`](../../backend/src/findhome/geo/store.py#L176): the leg's ref, else without a
 trailing letter) and [`leg_path()`](../../backend/src/findhome/geo/store.py#L185) draws it along that line:
 - the line's way pieces are one graph (`_line_graph()`); pieces whose ends are within `GAP_M` (40 m) are joined;
@@ -179,7 +179,7 @@ trailing letter) and [`leg_path()`](../../backend/src/findhome/geo/store.py#L185
 
 A bus leg the saved line cannot carry (its OSM track has gaps there: lines 501 and 509 around Solna, about one bus
 leg in five) goes along the streets from stop to stop instead
-([`_streets_through()`](../../backend/src/findhome/domain/probe.py#L233), `on_street`; a gap with no street stays
+([`_streets_through()`](../../backend/src/findhome/domain/probe.py#L289), `on_street`; a gap with no street stays
 straight, and with fewer than half the gaps on the streets the leg keeps its stops). It is approximate: the walking
 network, not the bus's own roads. An unfolded route in the Routes card says how each ride was drawn.
 
@@ -563,8 +563,8 @@ flowchart TD
 | house indices, stops, station walks | [`house_analysis()`](../../backend/src/findhome/zone/house.py#L230), [`station_walks()`](../../backend/src/findhome/zone/house.py#L204) |
 | cache version: zone inputs, poi.yaml, centroids, coordinates | [`version()`](../../backend/src/findhome/zone/house.py#L219) |
 
-`GET /api/listings/{id}/location` ([`location()`](../../backend/src/findhome/api/routers/house.py#L115)) serves the cached payload
-([`house_payload()`](../../backend/src/findhome/api/routers/house.py#L49); computed in a few seconds when missing) and adds what depends on stored rows:
+`GET /api/listings/{id}/location` ([`location()`](../../backend/src/findhome/api/routers/house.py#L118)) serves the cached payload
+([`house_payload()`](../../backend/src/findhome/api/routers/house.py#L52); computed in a few seconds when missing) and adds what depends on stored rows:
 - **station estimate** per point ([`estimates()`](../../backend/src/findhome/zone/house.py#L332)): for each trip window, the cheapest
   `walk(home → station) + centroid_commute(station → point)`; then the window-weighted mean. Without station rows,
   the zone's `zone_commute` value is used; without that, "not computed";
@@ -572,20 +572,25 @@ flowchart TD
 - **insight lines** ([`insights()`](../../backend/src/findhome/zone/house.py#L472)): each set's walk against the zone median, and each point's minutes (the
   exact route when computed, else the estimate: the reach's minutes) against the zone and as "better than N % of zones".
 
-`POST /api/listings/{id}/transit` ([`transit()`](../../backend/src/findhome/api/routers/house.py#L185)) is the only call that uses ResRobot. It is triggered
+`POST /api/listings/{id}/transit` ([`transit()`](../../backend/src/findhome/api/routers/house.py#L199)) is the only call that uses ResRobot. It is triggered
 by the two buttons of the Routes card (one per tab): `which=points` for your points
 ([`point_destinations()`](../../backend/src/findhome/domain/probe.py#L134)), `which=services` for the place walked to of each service set (the nearest, or your choice), reached on a
-weekday at `house.services_depart` (`all`, the default, does both). Itineraries go through [`trips_to()`](../../backend/src/findhome/domain/probe.py#L174) and are cached in `routing_cache` per ~100 m
+weekday at `house.services_depart` (`all`, the default, does both). Itineraries go through [`trips_to()`](../../backend/src/findhome/domain/probe.py#L234) and are cached in `routing_cache` per ~100 m
 cell, like the house page's. ResRobot answers several departures around the slot's time:
 [`parse_itinerary()`](../../backend/src/findhome/providers/resrobot.py#L225) keeps the one the slot asks for (arrive by:
 the last arriving in time; depart at: the first leaving after) and, with more than one, every departure in time
-order as `options`, `chosen` naming that one; [`dress_itinerary()`](../../backend/src/findhome/domain/probe.py#L251)
+order as `options`, `chosen` naming that one; [`dress_itinerary()`](../../backend/src/findhome/domain/probe.py#L307)
 draws them all, and `departures` counts them. The Routes card steps through them; the scores use the chosen one. With `dry=true` it returns only the counts:
 `calls`, not yet cached ([`uncached_trips()`](../../backend/src/findhome/domain/probe.py#L156)), and `single`, cached
 before the departures were kept, with their own only
 ([`single_departure()`](../../backend/src/findhome/domain/probe.py#L162)). With `refresh=true` (the Routes card's
-buttons) those single-departure routes are asked again ([`trips_to()`](../../backend/src/findhome/domain/probe.py#L174)
-`refresh_single`), one call each, and count in `calls`; without it they are served as cached. `findhome listings location --all` warms the cache for every listing.
+buttons) those single-departure routes are asked again ([`trips_to()`](../../backend/src/findhome/domain/probe.py#L234)
+`refresh_single`), one call each, and count in `calls`; without it they are served as cached.
+`POST /api/listings/{id}/transit/later?trip=<point id or service:<set>>`
+([`transit_later()`](../../backend/src/findhome/api/routers/house.py)) extends one cached route: one ResRobot call for the
+departures leaving after the last one kept ([`later_departures()`](../../backend/src/findhome/domain/probe.py)). The new
+ones join `options` in `routing_cache`, whose expiry stays, so homes in the same ~100 m cell get them too. `chosen` does
+not change, nor do the scores. `findhome listings location --all` warms the cache for every listing.
 
 ### Excluded and chosen places
 
@@ -668,7 +673,7 @@ comes from filtering on posting dates.
   that has minutes: a cached house itinerary (`routing_cache` `resrobot-trip|…`, the routes to your points), then the
   Connectivity estimates (walk to a station + `centroid_commute`, else the zone's
   `zone_commute` row). The last two mark the score **estimated**: `breakdown.transport.estimated`, and an orange dot
-  next to the value in the UI. [`house_scores_for()`](../../backend/src/findhome/api/routers/house.py#L96) computes
+  next to the value in the UI. [`house_scores_for()`](../../backend/src/findhome/api/routers/house.py#L99) computes
   them from caches only and stores them in `listing_location.payload.scores`, on `GET .../location`, after
   `POST .../transit` and on every `scores recompute`. `house.reach` is in `NOT_HASHED`
   ([`zone/analysis.py`](../../backend/src/findhome/zone/analysis.py)): editing it needs a recompute, not a new analysis.
@@ -718,7 +723,7 @@ flowchart LR
 |---|---|
 | Scripted scan (it reads the pages itself) | [`scan_site()`](../../backend/src/findhome/scanning/runner.py#L196) |
 | A details page post, the agent's quoted values | [`raw_detail()`](../../backend/src/findhome/jobs/details.py#L190), [`submit_details()`](../../backend/src/findhome/jobs/details.py#L266) |
-| Exact routes to your points: the button, the step for homes ≥ the threshold | [`transit()`](../../backend/src/findhome/api/routers/house.py#L186), [`compute_routes()`](../../backend/src/findhome/routes_exact.py#L57) |
+| Exact routes to your points: the button, the step for homes ≥ the threshold | [`transit()`](../../backend/src/findhome/api/routers/house.py#L200), [`compute_routes()`](../../backend/src/findhome/routes_exact.py#L57) |
 | A nearby service excluded, restored or chosen: the viewed home at once, the others in the queue | [`services.py`](../../backend/src/findhome/api/routers/services.py), [`service_places.py`](../../backend/src/findhome/service_places.py) |
 | Recompute | [`recompute()`](../../backend/src/findhome/api/routers/scoring.py#L77), [`_recompute_all()`](../../backend/src/findhome/api/routers/scoring.py#L116) |
 

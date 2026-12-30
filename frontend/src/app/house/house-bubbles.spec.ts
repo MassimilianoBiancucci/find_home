@@ -163,6 +163,40 @@ describe('house bubbles', () => {
     store.unpin();
   });
 
+  it('offers later departures after the last one, asks before the API call, and picks the first new one', () => {
+    const dep = (depart: string) => ({ minutes: 20, depart, arrive: '09:00', transfers: 0, legs: TRANSIT.trips[0].legs });
+    const office = { ...TRANSIT.trips[0], ...dep('08:05'), options: [dep('07:50'), dep('08:05')], chosen: 1, departures: 2 };
+    const later = vi.fn((_id: string, _trip: string) => of({ point_id: 'office', added: 1, departures: 3, chosen: 1, options: [...office.options, dep('08:20')] }));
+    const api = { laterDepartures: later, listingTransit: vi.fn((_id: string, dry: boolean) => of(dry
+      ? { destinations: 1, calls: 0, cached: 1, ttl_days: 30, provider: 'resrobot' } : { ...TRANSIT, trips: [office] })) };
+    TestBed.configureTestingModule({ imports: [HouseRoutes], providers: [provideRouter([]), { provide: ApiService, useValue: api }] });
+    const store = TestBed.inject(HouseTravelStore);
+    store.compute('L-TEST', 'points');
+    const f = TestBed.createComponent(HouseRoutes);
+    f.componentRef.setInput('loc', LOC);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    (el.querySelector('.fh-trow') as HTMLElement).click();
+    f.detectChanges();
+    const more = () => el.querySelector<HTMLButtonElement>('.fh-rd-arrow.more');
+    more()!.click();
+    f.detectChanges();
+    expect(later).not.toHaveBeenCalled();                                            // asked first
+    expect(el.querySelector('.fh-rd-ask')!.textContent).toContain('after 08:05');
+    expect(el.querySelector('.fh-rd-ask')!.textContent).toContain('1 API call');
+    el.querySelector<HTMLButtonElement>('.fh-rd-ask .fh-btn-glow')!.click();
+    f.detectChanges();
+    expect(later).toHaveBeenCalledWith('L-TEST', 'office');
+    expect(el.querySelector('.fh-rd-ask')).toBeNull();
+    expect([...el.querySelectorAll('.fh-rd-dep')].map((b) => b.textContent?.trim())).toEqual(['07:50', '08:05', '08:20']);
+    expect(el.querySelector('.fh-rd-dep.on')?.textContent?.trim()).toBe('08:20');
+    later.mockReturnValueOnce(of({ point_id: 'office', added: 0, departures: 3, chosen: 1, options: [] }));
+    more()!.click(); f.detectChanges();
+    el.querySelector<HTMLButtonElement>('.fh-rd-ask .fh-btn-glow')!.click(); f.detectChanges();
+    expect(el.textContent).toContain('no later departures');
+    store.unpin();
+  });
+
   it('replaces a trip by its picked departure only when it has one', () => {
     const r = { ...TRANSIT, trips: [{ ...TRANSIT.trips[0], options: [{ minutes: 9, legs: [] }, { minutes: 27, legs: [] }], chosen: 1 }] };
     expect(withPicks(r, 'L-TEST', {})).toBe(r);
