@@ -26,13 +26,13 @@ scan:
       details: {require: [description]}   # a description kept as a flight reference: that page goes to the agent
       status: {}
 pipeline:                       # the update (findhome update <site>); unset settings: agent.yaml pipeline.defaults
-  scan:     {on: true, method: browser, pages: 20}
-  details:  {on: true, method: batch, n: 40, refresh_days: 15}
-  pets:     {on: true}
-  status:   {on: true, method: batch, n: 30}
+  scan: {on: true, method: browser, pages: 30}
+  details: {on: true, method: batch}
+  pets: {on: true}
+  status: {on: true, method: batch, n: 40}
   analysis: {on: true}
-  routes:   {on: true, min_score: 0.70}
-  score:    {on: true}
+  routes: {on: true}
+  score: {on: true}
 platforms: {dotcom: qasa, blocket: blocket-bostad, homeq: homeq}
 risk_note: >-
   robots.txt disallows the filtered find-home URLs and Qasa's terms prohibit systematic collection.
@@ -55,11 +55,14 @@ filter_map:
   max_rent_sek: {param: maxMonthlyCost, note: monthly cost incl. tenant fee (Qasa monthlyCost)}
   min_size_m2: {param: minSquareMeters}
   min_rooms_rok: {param: minRoomCount, note: Qasa rum count (kitchen not counted) ≈ rok}
-  pets_allowed: {param: null, local_only: true, note: 'never a URL filter (rules=pets would hide every "ask" and unknown ad): pets are decided in the database'}
+  pets_allowed: {param: null, local_only: true, note: 'never a URL filter (rules=pets would hide every "ask" and unknown ad):
+      pets are decided in the database'}
   accept_sovalkov: {param: null, local_only: true}
-  areas_include: {param: null, local_only: true, note: search area is fixed_params.searchAreas; districts filtered locally}
+  areas_include: {param: null, local_only: true, note: search area is fixed_params.searchAreas; districts filtered 
+      locally}
   areas_exclude: {param: null, local_only: true}
-  contract_types: {param: null, local_only: true, note: firstHand flag in the data; Qasa param contractTypes not verified}
+  contract_types: {param: null, local_only: true, note: firstHand flag in the data; Qasa param contractTypes not 
+      verified}
   move_in_from: {param: null, local_only: true, note: 'Qasa param earliestMoveIn exists; format not verified'}
   move_in_to: {param: null, local_only: true}
   move_in_from_slack_days: {param: null, local_only: true}

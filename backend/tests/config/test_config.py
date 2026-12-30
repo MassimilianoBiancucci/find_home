@@ -122,11 +122,12 @@ def test_writer_styles_inserted_values(tmp_repo):
 def test_a_pipeline_with_an_unknown_step_or_a_disallowed_method_is_refused(tmp_repo):
     path = tmp_repo / "sites" / "qasa" / "site.yaml"
     text = path.read_text()
-    path.write_text(text.replace("scan:     {on: true, method: browser, pages: 20}",
-                                 "scan:     {on: true, method: script}"))
+    scan = next(x for x in text.splitlines() if x.startswith("  scan:") and "on: true" in x)     # your settings may change
+    score = next(x for x in text.splitlines() if x.startswith("  score:"))
+    path.write_text(text.replace(scan, "  scan: {on: true, method: script}"))
     errors = validate_all(tmp_repo / "config", tmp_repo / "sites")
     assert any("pipeline/scan/method: script not allowed" in e for e in errors)
-    path.write_text(text.replace("  score:    {on: true}\n", "  score:    {on: true}\n  later:    {on: true}\n", 1))
+    path.write_text(text.replace(score, f"{score}\n  later: {{on: true}}", 1))
     assert any("later" in e for e in validate_all(tmp_repo / "config", tmp_repo / "sites"))
     path.write_text(text)
     from findhome.pipeline.config import site_pipeline

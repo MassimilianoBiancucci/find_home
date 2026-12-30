@@ -179,7 +179,7 @@ def test_the_pipeline_page_reads_and_saves_site_yaml(client):
 
     got = client.get("/api/sites/qasa/pipeline").json()
     assert got["order"] == list(STEPS) and got["methods"]["scan"] == ["browser"] and got["methods"]["details"] == ["agent", "batch"]
-    assert got["steps"]["pets"]["model"] == "haiku" and got["own"]["scan"]["pages"] == 20
+    assert got["steps"]["pets"]["model"] == "haiku" and got["own"]["scan"]["method"] == "browser"
     new = {**got["own"], "pets": {"on": False}, "routes": {"on": True, "min_score": 0.8}}
     saved = client.put("/api/sites/qasa/pipeline", json={"pipeline": new}).json()
     assert saved["steps"]["pets"]["on"] is False and saved["steps"]["routes"]["min_score"] == 0.8
