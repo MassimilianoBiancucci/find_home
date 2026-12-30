@@ -54,8 +54,8 @@ import { queueColour, queueNote, queueOf, queueText, queueTitle } from '../queue
         @for (s of tags.pickerStatuses(); track s) { <option [value]="s" [style.color]="statusTone(s)">{{ tags.statusLabel(s) }}</option> }
       </select>
       @if (x.listing.canonical_url) { <a class="fh-btn-glow" [href]="x.listing.canonical_url" target="_blank" rel="noopener">Open on site ↗</a> }
-      <a class="fh-btn-ghost" [routerLink]="['/chat', shortId()]" [queryParams]="{ start: 'alerts' }"
-        title="Open the Chat with this listing: Find what to ask starts when it has no conversation yet">✉ Write to landlord
+      <a class="fh-btn-ghost" [routerLink]="['/chat', shortId()]" [queryParams]="{ start: 'intro' }"
+        title="Open the Chat with this listing: a simple message is written when it has no conversation yet">✉ Write to landlord
         @if (chat(); as c) { <span class="fh-ctopic">{{ c.versions ? 'v' + c.versions : 'chat' }}{{ c.sent_version ? ' ✓ sent' : '' }}</span> }</a>
     }
   </div>

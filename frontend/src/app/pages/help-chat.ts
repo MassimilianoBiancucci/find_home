@@ -8,7 +8,7 @@ const STORED: { what: string; where: string; who: string }[] = [
   { what: 'Conversations (one Claude session each) and their cost', where: 'database: chat_conversations', who: 'New chat, every turn' },
   { what: 'Turns: function, your text, controls, the exact prompt, status, output, cost', where: 'database: chat_turns', who: 'every turn' },
   { what: 'Alerts (Find what to ask), your ticks and edited questions', where: 'database: chat_alerts', who: 'an alerts turn; your clicks' },
-  { what: 'Message versions, placeholders, translation', where: 'database: chat_message_versions', who: 'message and change turns' },
+  { what: 'Message versions, placeholders, translation', where: 'database: chat_message_versions', who: 'simple, questions, full message and change turns' },
   { what: 'Each turn\'s run: prompt, Claude\'s output stream, cost', where: 'runs/<run>/prompt.md, log.jsonl; database: agent_runs (kind chat)', who: 'the launcher' },
   { what: 'The Claude session itself (what the model remembers)', where: 'Claude Code\'s own session files, for the folder runs/chat/', who: 'claude -p' },
   { what: 'Templates and output schemas', where: '.agents/skills/find-home/prompts/contact/ (in git, no personal data)', who: 'whoever improves the prompts' },
@@ -31,13 +31,19 @@ const STORED: { what: string; where: string; who: string }[] = [
 
     <h2>1 · What it does</h2>
     <ul>
-      <li><b>Find what to ask</b>: a checklist from everything the app knows about the listing. Each alert is missing
+      <li><b>Simple message</b>: a short first message: who you are, that you are interested and a request to see the
+        home. No questions: landlords pass over a first message full of them. Opening the chat from a listing writes it
+        when the listing has no conversation yet.</li>
+      <li><b>Find what to ask</b>, on request: a checklist from everything the app knows about the listing. Each alert is missing
         information, something ambiguous, a contradiction (the rent in the text against the rent field), a red flag (no pets,
         a preference for companies, a very short let), or one of your usual questions the ad already answers, with the quote.
-        Questions start ticked; red flags and answered ones do not.</li>
-      <li><b>Write message</b>: a first message from the alerts you ticked, your usual questions, your pets and your
-        presentation, in the language, tone and length you chose. The pet question is left out when the listing already
-        says pets are allowed.</li>
+        Questions start ticked; red flags and answered ones do not. They are saved with the conversation.</li>
+      <li><b>Questions</b>: a short follow-up that asks only the ticked alerts and your usual questions, without presenting
+        you again. Paste the landlord's reply in the chat box first and the message answers it.</li>
+      <li><b>Full message</b>: one first message with your presentation and the questions together.</li>
+      <li><b>Pets</b> (Controls): left out by default, so the message never mentions your pets and the pet questions are
+        not asked; turn it on, or ask in the chat box, when you are ready to raise them. The pet question is also left out
+        when the listing already says pets are allowed.</li>
       <li><b>The chat box</b>: type a change ("shorter", "more formal", "don't ask about parking"); each change is a new
         version, and ◂ ▸ shows what it changed.</li>
     </ul>

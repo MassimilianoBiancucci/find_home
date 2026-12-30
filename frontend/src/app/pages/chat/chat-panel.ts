@@ -2,8 +2,16 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { InfoButton } from '../../components/info';
 import { YamlEditor } from '../../components/yaml-editor';
-import { ChatModel, ChatSection } from '../../models';
+import { ChatModel, ChatQuestion, ChatSection } from '../../models';
 import { ChatStore } from './chat.store';
+
+/** A pet question (asked when pets are not confirmed, or on the pets topic) is skipped while the pets are left out;
+ *  the backend drops it from the message's task the same way (chat/prompts.py task_slots). */
+export function petAware(questions: ChatQuestion[], mentionPets: boolean): ChatQuestion[] {
+  if (mentionPets) return questions;
+  return questions.map((q) => (q.when === 'pets_not_confirmed' || q.topic === 'pets') && q.keep !== false
+    ? { ...q, keep: false, reason: 'skipped: the pets are left out of the message (Controls → Pets)' } : q);
+}
 
 const LANG: Record<string, string> = { sv: 'Swedish', en: 'English', mixed: 'Swedish + English', other: 'other' };
 
@@ -50,6 +58,14 @@ const LANG: Record<string, string> = { sv: 'Swedish', en: 'English', mixed: 'Swe
     </div>
     @if (cap()) { <div class="small text-body-secondary mb-2">This site takes at most {{ cap() }} characters.</div> }
     <div class="fh-ctl">
+      <span class="fh-ctl-l">Pets <fh-info id="chat.pets" /></span>
+      <div class="fh-chips m-0">
+        <button type="button" class="fh-chipf t-yes" [class.sel]="c.mention_pets" [attr.aria-pressed]="c.mention_pets"
+          [title]="c.mention_pets ? 'The message mentions your pets: click to leave them out' : 'The message leaves your pets out: click to mention them'"
+          (click)="set({ mention_pets: !c.mention_pets })"><span class="fh-chipf-dot"></span>{{ c.mention_pets ? 'mentioned' : 'left out' }}</button>
+      </div>
+    </div>
+    <div class="fh-ctl">
       <label for="fh-c-model">Model <fh-info id="chat.model" /></label>
       <select id="fh-c-model" class="form-select form-select-sm" [ngModel]="store.controls().model ?? ''" (ngModelChange)="set({ model: ($event || undefined) })">
         <option value="">default ({{ d.model.alerts }} / {{ d.model.message }})</option>
@@ -69,7 +85,8 @@ export class ChatControlsPanel {
   /** The controls shown: the conversation's, over contact.yaml defaults. */
   protected value = computed(() => {
     const d = this.store.resources()?.defaults;
-    return { language: d?.language ?? 'ad', translation: d?.translation ?? null, tone: d?.tone, length: d?.length, tone_text: '', ...this.store.controls() };
+    return { language: d?.language ?? 'ad', translation: d?.translation ?? null, tone: d?.tone, length: d?.length, tone_text: '',
+             mention_pets: d?.mention_pets ?? false, ...this.store.controls() };
   });
   protected cap = computed(() => {
     const r = this.store.resources();
@@ -108,7 +125,7 @@ export class ChatControlsPanel {
     }
 
     <div class="fh-csec-h mt-3">Usual questions <fh-info id="chat.questions" /></div>
-    @for (q of r.questions; track q.id) {
+    @for (q of questions(); track q.id) {
       <div class="fh-cqrow" [class.skip]="q.keep === false">
         <span class="fh-chipf" [class]="'fh-chipf ' + (q.keep === false ? 't-unknown' : q.keep === true ? 't-yes' : 't-contract')"
           [class.sel]="q.keep !== false">{{ q.keep === false ? 'skip' : q.keep === true ? 'ask' : 'if not in ad' }}</span>
@@ -138,6 +155,11 @@ export class ChatResourcesPanel {
   protected editError = signal<string | null>(null);
   protected draft = '';
   protected parts = computed(() => Object.entries(this.store.resources()?.pack.parts ?? {}));
+  /** The usual questions, with the pet ones skipped while the next turn leaves the pets out (Controls → Pets). */
+  protected questions = computed(() => {
+    const r = this.store.resources();
+    return petAware(r?.questions ?? [], this.store.controls().mention_pets ?? r?.defaults.mention_pets ?? false);
+  });
   protected isList(v: unknown): boolean { return Array.isArray(v); }
 
   protected edit(s: ChatSection): void {

@@ -19,14 +19,26 @@ from findhome.core.paths import repo_root
 from findhome.db import runs_repo
 
 FUNCTIONS = [
+    {"key": "intro", "label": "Simple message", "help": "chat.fn.intro", "schema": "message",
+     "description": "A short first message: who you are and that you are interested, with a request to see the home. "
+                    "No questions. Tune it afterwards in the chat box."},
     {"key": "alerts", "label": "Find what to ask", "help": "chat.fn.alerts", "schema": "alerts",
      "description": "A checklist from everything the app knows about the listing: missing information, ambiguities, "
                     "contradictions, red flags, and your usual questions the ad already answers."},
-    {"key": "message", "label": "Write message", "help": "chat.fn.message", "schema": "message",
-     "description": "A first message to the landlord from the alerts you ticked, your usual questions, your pets and "
-                    "your presentation. Tune it afterwards in the chat box."},
+    {"key": "questions", "label": "Questions", "help": "chat.fn.questions", "schema": "message",
+     "description": "A short follow-up that asks only the alerts you ticked and your usual questions, without "
+                    "presenting you again. Paste the landlord's reply in the chat box to answer it."},
+    {"key": "message", "label": "Full message", "help": "chat.fn.message", "schema": "message",
+     "description": "A first message with everything: your presentation, the alerts you ticked and your usual "
+                    "questions. Tune it afterwards in the chat box."},
 ]
-CONTROL_KEYS = ("language", "translation", "tone", "tone_text", "length", "model")
+TURN_FUNCTIONS = ("alerts", "intro", "questions", "message", "refine")
+WRITES = ("intro", "questions", "message")           # the functions that write a new message
+CONTROL_KEYS = ("language", "translation", "tone", "tone_text", "length", "model", "mention_pets")
+PETS = {True: "mention them: from the pet details, only what is known; when the pet status is not settled as "
+              "allowed, ask clearly whether the pets are OK",
+        False: "leave them out: do not mention the pets or any animal, and do not ask about pets (the tenant "
+               "raises them later)"}
 
 
 class ChatError(Exception):
@@ -45,8 +57,10 @@ def resolve_controls(defaults: dict[str, Any], given: dict[str, Any] | None, fun
     models = defaults.get("model") or {}
     out = {"language": defaults.get("language") or "ad", "translation": defaults.get("translation"),
            "tone": defaults.get("tone"), "tone_text": "", "length": defaults.get("length"),
-           "model": models.get("alerts" if function == "alerts" else "message") or "sonnet"}
+           "model": models.get("alerts" if function == "alerts" else "message") or "sonnet",
+           "mention_pets": bool(defaults.get("mention_pets", False))}
     out.update(given)
+    out["mention_pets"] = bool(out["mention_pets"])
     if out["tone"] not in (defaults.get("tones") or {}):
         raise ChatError(422, f"tone '{out['tone']}' is not in contact.yaml defaults.tones")
     if out["length"] not in (defaults.get("lengths") or {}):
@@ -67,14 +81,15 @@ def describe_controls(c: dict[str, Any], defaults: dict[str, Any], pack, site_no
         "tone": tone + (f" Also: {c['tone_text'].strip()}" if (c.get("tone_text") or "").strip() else ""),
         "length": f"{c['length']}, {lo} to {hi} words" + (f", at most {cap} characters" if cap else ""),
         "channel": (site_note or {}).get("channel") or "not given",
+        "pets": PETS[bool(c.get("mention_pets"))],
     }
 
 
 def _changes(prev: dict[str, str] | None, now: dict[str, str]) -> list[str]:
     if not prev:
         return []
-    return [f"{k}: {now[k]} (was {prev.get(k)})" for k in ("language", "translation", "tone", "length")
-            if now[k] != prev.get(k)]
+    return [f"{k}: {now[k]} (was {prev.get(k)})" for k in ("language", "translation", "tone", "length", "pets")
+            if k in prev and now[k] != prev[k]]
 
 
 async def start_turn(conn, bundle, conversation_id: str, function: str, controls: dict | None,
@@ -82,8 +97,8 @@ async def start_turn(conn, bundle, conversation_id: str, function: str, controls
     conv = await repo.get_conversation(conn, conversation_id)
     if conv is None:
         raise ChatError(404, "no such conversation")
-    if function not in ("alerts", "message", "refine"):
-        raise ChatError(422, "function must be alerts, message or refine")
+    if function not in TURN_FUNCTIONS:
+        raise ChatError(422, f"function must be one of {', '.join(TURN_FUNCTIONS)}")
     if await repo.running_turn(conn, conv["id"]):
         raise ChatError(409, "a turn of this conversation is still running")
     previous = await repo.turns(conn, conv["id"])
@@ -93,7 +108,8 @@ async def start_turn(conn, bundle, conversation_id: str, function: str, controls
     effective = contact_raw(bundle)
     defaults = effective.get("defaults") or {}
     questions = questions_for(effective, pack)
-    alerts = [a for a in await repo.alerts(conn, conv["id"]) if a["selected"]] if function == "message" else []
+    asks = function in ("message", "questions")
+    alerts = [a for a in await repo.alerts(conn, conv["id"]) if a["selected"]] if asks else []
     c = resolve_controls(defaults, controls, function)
     site_note = (effective.get("sites") or {}).get(pack.origin_site or "")
     described = describe_controls(c, defaults, pack, site_note)
@@ -101,10 +117,11 @@ async def start_turn(conn, bundle, conversation_id: str, function: str, controls
     resume = any(t["status"] == "ok" or (t["output"] or {}).get("session_started") for t in previous)
     ok = [t for t in previous if t["status"] == "ok"]
     seen = (ok[-1]["seen"] if ok else {}) if resume else {}
-    last_msg = next((t for t in reversed(ok) if t["function"] in ("message", "refine")), None)
+    last_msg = next((t for t in reversed(ok) if t["function"] in (*WRITES, "refine")), None)
     changes = _changes((last_msg or {}).get("controls", {}).get("described"), described) if function == "refine" else []
     rendered = render(function, pack=pack, effective=effective, questions=questions, alerts=alerts,
-                      controls=described, changes=changes, user_text=text, seen=seen)
+                      controls=described, changes=changes, user_text=text, seen=seen,
+                      mention_pets=c["mention_pets"])
     cache_lost = bool(resume and conv.get("model") and conv["model"] != c["model"])
     turn = await repo.add_turn(conn, conv["id"], function=function, user_text=(text or "").strip() or None,
                                controls={**c, "described": described}, seen=rendered.seen, full_prompt=rendered.full,
@@ -166,13 +183,25 @@ async def on_chat_finished(conn, run_id: str, status: str, result: dict | None) 
 
 
 # ── views ───────────────────────────────────────────────────
+def version_kinds(versions: list[dict], turns: list[dict]) -> list[dict]:
+    """Each version with `kind`, the function that wrote it (intro, questions, message); a change keeps the kind of
+    the version it changed."""
+    fn = {t["id"]: t["function"] for t in turns}
+    out, last = [], "message"
+    for v in versions:
+        f = fn.get(v["turn_id"], "message")
+        last = last if f == "refine" else f
+        out.append({**v, "kind": last})
+    return out
+
+
 async def conversation_view(conn, conversation_id: str) -> dict[str, Any]:
     conv = await repo.get_conversation(conn, conversation_id)
     if conv is None:
         raise ChatError(404, "no such conversation")
     turns = await repo.turns(conn, conv["id"])
     return {**conv, "turns": turns, "alerts": await repo.alerts(conn, conv["id"]),
-            "versions": await repo.versions(conn, conv["id"]),
+            "versions": version_kinds(await repo.versions(conn, conv["id"]), turns),
             "running": next((t for t in turns if t["status"] == "running"), None)}
 
 

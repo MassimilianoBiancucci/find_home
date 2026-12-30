@@ -13,7 +13,7 @@ from jsonschema import Draft202012Validator
 
 from findhome.chat.prompts import prompts_dir
 
-PART = {"alerts": "alerts", "message": "message", "refine": "message"}
+PART = {"alerts": "alerts", "intro": "message", "questions": "message", "message": "message", "refine": "message"}
 FILES = {"alerts": "alerts.schema.json", "message": "message.schema.json"}
 SELECTED_KINDS = ("missing", "ambiguous", "contradiction")     # ticked by default; red flags and answered are not
 

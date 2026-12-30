@@ -144,7 +144,8 @@ kills it. See [agent_contract.md](agent_contract.md#runs).
 per listing. See [jobs.md](jobs.md).
 
 **Chat.** [`chat/`](../../backend/src/findhome/chat/service.py) and `/api/chat` write contact messages to a landlord,
-one listing at a time, on request: Find what to ask (alerts) and Write message, tuned in a chat. Each turn is an agent
+one listing at a time, on request: a Simple message (no questions), Find what to ask (alerts), a Questions
+follow-up and a Full message, tuned in a chat; a setting leaves your pets out. Each turn is an agent
 run of kind `chat` (`claude -p`, no tools, the whole context in the prompt) that resumes the conversation's Claude
 session. Your details come from the personal `config/contact.yaml`. See [chat.md](chat.md).
 
@@ -178,7 +179,7 @@ terms the ad states (extension yes or no, guaranteed, notice) with its wording.
 
 **Candidates list.** [`candidates.ts`](../../frontend/src/app/pages/candidates.ts) is the triage table (keys,
 not shown on the page: **j** / **k** move, **←** / **→** page, **Enter** opens, **s** shortlist, **l** like, **r**
-reject, **a** archive, **/** search; **w** opens the Chat for the cursor row, starting Find what to ask when the listing has no conversation), or a board (**Table / Board**, kept in the browser). Workflow statuses are coloured badges
+reject, **a** archive, **/** search; **w** opens the Chat for the cursor row, starting a Simple message when the listing has no conversation), or a board (**Table / Board**, kept in the browser). Workflow statuses are coloured badges
 ([`fh-status-badge`](../../frontend/src/app/components/status-badge.ts): a hue per status, its meaning on hover), and
 the status filter is a dropdown of checkboxes ([`fh-status-filter`](../../frontend/src/app/components/status-filter.ts):
 a count per status, **All**, **Active** = every status but the terminal ones, **only** one; kept in the browser,
@@ -726,7 +727,7 @@ Writing to a landlord ([chat.md](chat.md)):
 
 ```mermaid
 flowchart LR
-  D[Listing page / Candidates w] -->|/chat/id?start=alerts| C[Chat page]
+  D[Listing page / Candidates w] -->|/chat/id?start=intro| C[Chat page]
   C -->|POST turn| S[chat.service: pack + your details + template]
   S --> L[launcher.start_turn: claude -p, resume] --> R[(alerts, message versions)]
   R --> C

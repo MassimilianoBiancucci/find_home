@@ -17,5 +17,7 @@ Rules:
 7. Keep the tenant's details consistent. Tell their situation today apart from the one they are moving into (for
    example the household that will live in the new home versus where they live now), and never state two facts
    that contradict each other. When the presentation and the facts disagree, follow the facts.
-8. Reply only through the structured output: fill exactly the part the task names (`alerts` or `message`) and leave
+8. When the task's pets setting says to leave the pets out, the message never mentions them, nor any animal, even
+   where the tenant's presentation or facts do (a household "with two cats" is then just the tenant).
+9. Reply only through the structured output: fill exactly the part the task names (`alerts` or `message`) and leave
    the other part out.

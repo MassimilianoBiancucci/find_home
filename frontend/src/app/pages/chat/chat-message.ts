@@ -1,11 +1,18 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { InfoButton } from '../../components/info';
-import { MessageVersion } from '../../models';
+import { MessageKind, MessageVersion } from '../../models';
 import { SitesStore } from '../../services/sites.store';
 import { ChatPromptDialog } from './chat-prompt';
 import { ChatStore } from './chat.store';
 import { placeholderParts, wordDiff } from './word-diff';
+
+/** Label and bright-badge colour of each kind of message. */
+export const MESSAGE_KIND: Record<MessageKind, { label: string; tone: string; title: string }> = {
+  intro: { label: 'simple', tone: 't-yes', title: 'Simple message: who you are and that you are interested, no questions' },
+  questions: { label: 'questions', tone: 't-contract', title: 'Questions: a follow-up that asks only the questions' },
+  message: { label: 'full', tone: 't-violet', title: 'Full message: your presentation and your questions' },
+};
 
 /** The message bubble: one version at a time (◂ ▸), the words it changed, [placeholders] as pills, the copy in
  *  another language, and Copy / Open on the site (each ad of the listing, open ones first, in a new tab) / Mark as
@@ -18,7 +25,9 @@ import { placeholderParts, wordDiff } from './word-diff';
   @if (v) {
     <div class="fh-cbubble fh-cbubble-msg">
       <div class="fh-cbubble-head">
-        <b>Message v{{ v.version }}</b><fh-info id="chat.message" />
+        <b>Message v{{ v.version }}</b>
+        @if (kinds[v.kind]; as k) { <span [class]="'fh-chipf sel ' + k.tone" [title]="k.title"><span class="fh-chipf-dot"></span>{{ k.label }}</span> }
+        <fh-info id="chat.message" />
         <span class="fh-cver">
           <button type="button" class="fh-cicon" [disabled]="idx() === 0" title="Older version" aria-label="Older version" (click)="step(-1)">◂</button>
           {{ idx() + 1 }} / {{ versions().length }}
@@ -76,6 +85,7 @@ export class ChatMessage {
   readonly versions = input.required<MessageVersion[]>();
   readonly sentVersion = input<number | null>(null);
   readonly sentAt = input<string | null>(null);
+  protected kinds = MESSAGE_KIND;
   protected idx = signal(0);
   protected showDiff = signal(false);
   protected confirming = signal(false);

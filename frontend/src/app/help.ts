@@ -275,7 +275,7 @@ export const HELP: Record<string, HelpEntry> = {
   },
   // ── Chat page (contact messages to landlords) ─────────────────────────────────────────
   'chat.page': {
-    title: 'Chat', short: 'Write to a landlord about one listing. Find what to ask lists what to notice and ask; Write message drafts the first message from what you ticked, your usual questions, your pets and your presentation; the chat box tunes it. The app never sends anything: you copy the message and send it yourself, then press Mark as sent.',
+    title: 'Chat', short: 'Write to a landlord about one listing. Simple message presents you and says you are interested, with no questions (landlords pass over a first message full of them); Find what to ask lists what to notice and ask, on request; Questions turns the ticked ones into a short follow-up; Full message puts everything in one. The chat box tunes any of them. The app never sends anything: you copy the message and send it yourself, then press Mark as sent.',
     config: ['config/contact.yaml (your details, personal)', '.agents/skills/find-home/prompts/contact/ (templates)'],
     long: 'Each turn is one run of Claude Code (claude -p) with no tools: the app puts the whole context in the prompt. The first turn of a conversation creates a Claude session; every later turn resumes it, so the earlier turns come from the prompt cache and are not paid again in full. More in Help → How the chat works (/help/chat).',
     guide: 'guide/architecture/chat.md',
@@ -283,8 +283,8 @@ export const HELP: Record<string, HelpEntry> = {
       'frontend: pages/chat/ (chat.store.ts polls GET /api/chat/conversations/{id} every second while a turn runs).'],
   },
   'bubble.chat-listing': {
-    title: 'Listing', short: 'The listing the chat is about: search by id (L-…) or address. Opening the chat from a listing page or with w in Candidates loads it and starts Find what to ask when it has no conversation yet.',
-    engineer: ['Route /chat/:shortId?start=alerts; pages/chat/chat.ts reads it.'],
+    title: 'Listing', short: 'The listing the chat is about: search by id (L-…) or address. Opening the chat from a listing page or with w in Candidates loads it and writes a simple message when it has no conversation yet.',
+    engineer: ['Route /chat/:shortId?start=intro (or start=alerts); pages/chat/chat.ts reads it.'],
   },
   'bubble.chat-functions': {
     title: 'Functions', short: 'What the chat can do for the loaded listing, one listing at a time, on request. Batch runs over many listings come later.',
@@ -295,8 +295,18 @@ export const HELP: Record<string, HelpEntry> = {
     config: ['.agents/skills/find-home/prompts/contact/alerts.md', '.agents/skills/find-home/prompts/contact/alerts.schema.json'],
     engineer: ['Stored in chat_alerts; running it again replaces the alerts (the old turn keeps its output in chat_turns.output).'],
   },
+  'chat.fn.intro': {
+    title: 'Simple message', short: 'A short first message: who you are, that you are interested (with one detail from the ad that fits you) and a request to see the home. No questions, and your pets only when Controls → Pets says to mention them. Then type changes in the chat box: each one is a new version.',
+    config: ['.agents/skills/find-home/prompts/contact/intro.md'],
+    engineer: ['A version with kind intro in chat_message_versions.'],
+  },
+  'chat.fn.questions': {
+    title: 'Questions', short: 'A short follow-up that asks only the alerts you ticked (run Find what to ask first) and your usual questions, without presenting you again. Paste the landlord\'s reply in the chat box first: the message answers it and leaves out what it already answered. Pet questions are left out while Controls → Pets is off.',
+    config: ['.agents/skills/find-home/prompts/contact/questions.md'],
+    engineer: ['A version with kind questions; the ticked alerts are read from chat_alerts when the turn starts.'],
+  },
   'chat.fn.message': {
-    title: 'Write message', short: 'A first message from the alerts you ticked, your usual questions, your pets and your presentation, in the language, tone and length of the controls. Then type changes in the chat box ("shorter", "don\'t ask about parking"): each one is a new version.',
+    title: 'Full message', short: 'A first message with everything: your presentation, the alerts you ticked and your usual questions (and your pets, when Controls → Pets says so), in the language, tone and length of the controls. Then type changes in the chat box ("shorter", "don\'t ask about parking"): each one is a new version.',
     config: ['.agents/skills/find-home/prompts/contact/message.md', '.agents/skills/find-home/prompts/contact/refine.md'],
     engineer: ['Versions in chat_message_versions (only grow).'],
   },
@@ -305,11 +315,11 @@ export const HELP: Record<string, HelpEntry> = {
     engineer: ['chat_conversations (one session_id each), chat_turns, chat_alerts, chat_message_versions (migration 026_chat.sql).'],
   },
   'chat.alerts': {
-    title: 'Alerts', short: 'Ticked alerts become questions in the message. Missing, ambiguous and contradiction alerts start ticked; red flags and answered ones do not. ✎ edits the question: your wording is used. Settled facts (pets allowed, a fixed end date, utilities the ad says are included) are never asked again.',
+    title: 'Alerts', short: 'Ticked alerts become the questions of Questions → (a short follow-up) or of the Full message; they are saved with the conversation. Missing, ambiguous and contradiction alerts start ticked; red flags and answered ones do not. ✎ edits the question: your wording is used. Settled facts (pets allowed, a fixed end date, utilities the ad says are included) are never asked again.',
     engineer: ['PATCH /api/chat/alerts/{id} {selected, question_edit}; settled facts: chat/context.py settled_facts().'],
   },
   'chat.message': {
-    title: 'Message', short: 'The newest version; ◂ ▸ steps through the versions, with the words each one added and removed. [Placeholders] are facts the model did not have: fill them, or add them to your details. Copy, Open on <site> (the ad in a new tab, open ads first), send it yourself, then Mark as sent: the listing\'s status becomes contacted.',
+    title: 'Message', short: 'The newest version, with its kind (simple, questions or full); ◂ ▸ steps through the versions, with the words each one added and removed. [Placeholders] are facts the model did not have: fill them, or add them to your details. Copy, Open on <site> (the ad in a new tab, open ads first), send it yourself, then Mark as sent: the listing\'s status becomes contacted.',
     engineer: ['POST /api/chat/conversations/{id}/sent → chat_conversations.sent_at, sent_version; status event "message v<n> sent (chat)".'],
   },
   'chat.thread': {
@@ -321,9 +331,14 @@ export const HELP: Record<string, HelpEntry> = {
     config: ['config/contact.yaml'],
   },
   'chat.controls': {
-    title: 'Controls', short: 'Language (the ad\'s by default), a copy in another language, tone (a preset plus your words), length (words, within the site\'s character limit) and model. They start from your defaults and are remembered per conversation in this browser; each turn also stores the settings it used.',
-    config: ['config/contact.yaml → defaults (languages, tones, lengths, model)'],
+    title: 'Controls', short: 'Language (the ad\'s by default), a copy in another language, tone (a preset plus your words), length (words, within the site\'s character limit), pets (mentioned or left out) and model. They start from your defaults and are remembered per conversation in this browser; each turn also stores the settings it used.',
+    config: ['config/contact.yaml → defaults (languages, tones, lengths, model, mention_pets)'],
     engineer: ['localStorage fh.chat.controls.<conversation id>; chat_turns.controls (the source of truth per turn).'],
+  },
+  'chat.pets': {
+    title: 'Pets', short: 'Left out: the message does not mention your pets or any animal, and the pet questions and pet alerts are not asked, so a landlord who could choose a tenant without animals does not pass over you before you start. Mentioned: the message presents them and asks whether they are OK when the listing does not settle it. Raise them later with a change in the chat box, or turn this on.',
+    config: ['config/contact.yaml → defaults.mention_pets (false when not set)'],
+    engineer: ['controls.mention_pets; chat/prompts.py task_slots() drops pet questions and pet alerts; the pets setting line in intro.md, questions.md, message.md.'],
   },
   'chat.model': {
     title: 'Model', short: 'The model of the next turn: haiku (cheapest), sonnet, opus. Default per function from your details. Changing it in a conversation loses the prompt cache for that turn: the new model reads the conversation again at full price once.',
@@ -339,7 +354,7 @@ export const HELP: Record<string, HelpEntry> = {
     engineer: ['PUT /api/chat/listings/{id}/contact/{path} → the edited file checked, then the config writer (comments kept, hot reload).'],
   },
   'chat.questions': {
-    title: 'Usual questions', short: 'Your questions from contact.yaml and what happens to each for this listing: always asked; skipped when the listing already settles it (the pet question when pets are allowed); or asked unless the ad answers it (Find what to ask marks those answered or missing).',
+    title: 'Usual questions', short: 'Your questions from contact.yaml and what happens to each for this listing: always asked; skipped when the listing already settles it (the pet question when pets are allowed) or while Controls → Pets leaves the pets out; or asked unless the ad answers it (Find what to ask marks those answered or missing).',
     config: ['config/contact.yaml → usual_questions (when: always | not_stated | pets_not_confirmed)'],
   },
   'chat.context': {
@@ -348,7 +363,7 @@ export const HELP: Record<string, HelpEntry> = {
   },
   'chat.prompts': {
     title: 'Prompts', short: 'The template files every turn uses, in the find-home skill (shared, reviewed in git, no personal data). Open prompt shows the exact text a turn sent: the first turn carries the listing and your details, later turns only the change unless one of them changed.',
-    config: ['.agents/skills/find-home/prompts/contact/ (system.md, alerts.md, message.md, refine.md, *.schema.json)'],
+    config: ['.agents/skills/find-home/prompts/contact/ (system.md, alerts.md, intro.md, questions.md, message.md, refine.md, *.schema.json)'],
     engineer: ['chat/prompts.py render(): FULL when the session has not seen the pack or the sections (hashes in chat_turns.seen), else DELTA; chat_turns.prompt holds the text.'],
   },
 };

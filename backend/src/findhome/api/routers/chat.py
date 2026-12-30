@@ -38,10 +38,11 @@ class Controls(_Body):
     tone_text: str | None = None
     length: str | None = None
     model: Literal["haiku", "sonnet", "opus"] | None = None
+    mention_pets: bool | None = None
 
 
 class TurnIn(_Body):
-    function: Literal["alerts", "message", "refine"]
+    function: Literal["alerts", "intro", "questions", "message", "refine"]
     controls: Controls | None = None
     text: str | None = None
 

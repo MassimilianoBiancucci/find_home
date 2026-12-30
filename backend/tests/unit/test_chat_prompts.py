@@ -12,7 +12,7 @@ from findhome.chat.sections import questions_for, with_section
 from findhome.config.loader import read_yaml
 
 CONTROLS = {"language": "Swedish (the ad's language)", "translation": "none", "tone": "friendly: Warm.",
-            "length": "medium, 100 to 170 words", "channel": "Qasa application text"}
+            "length": "medium, 100 to 170 words", "channel": "Qasa application text", "pets": "PETS-SETTING"}
 
 
 @pytest.fixture(scope="module")
@@ -39,6 +39,32 @@ def test_full_then_delta_then_full_after_your_details_change(contact):
     assert "tone: formal (was friendly)" in after.prompt and "shorter" in after.prompt
     moved = _render("refine", contact, first.seen, p=pack(rent_sek=9500))
     assert "# Listing L-TEST (updated" in moved.prompt
+
+
+def test_the_simple_message_asks_nothing_and_the_questions_message_asks_only(contact):
+    alerts = [{"kind": "missing", "topic": "costs", "question": "Is electricity included?", "question_edit": None,
+               "text": "x"}]
+    intro = _render("intro", contact, {}, alerts=alerts)
+    assert "# Task: write a simple first message" in intro.prompt and "- pets: PETS-SETTING" in intro.prompt
+    task = intro.prompt.split("# Task:", 1)[1]
+    assert "Is electricity included?" not in task and "[viewing]" not in task       # no alerts, no usual questions
+    questions = _render("questions", contact, intro.seen, alerts=alerts)
+    assert not questions.full and "# Task: write the questions" in questions.prompt
+    assert "Is electricity included?" in questions.prompt and "[viewing]" in questions.prompt
+
+
+def test_with_the_pets_left_out_no_pet_question_or_alert_reaches_the_task(contact):
+    alerts = [{"kind": "missing", "topic": "pets", "question": "Are cats OK here?", "question_edit": None, "text": "x"},
+              {"kind": "missing", "topic": "costs", "question": "Is water included?", "question_edit": None, "text": "y"}]
+    p = pack()
+    qs = questions_for(contact, p)
+    assert any(q["when"] == "pets_not_confirmed" and q["keep"] is True for q in qs)    # the example asks it by default
+    for fn in ("questions", "message"):
+        kept = _render(fn, contact, {}, alerts=alerts).prompt.split("# Task:", 1)[1]
+        assert "Are cats OK here?" in kept and "[pets]" in kept
+        left = render(fn, pack=p, effective=contact, questions=qs, alerts=alerts, controls=CONTROLS, changes=[],
+                      user_text=None, seen={}, mention_pets=False).prompt.split("# Task:", 1)[1]
+        assert "Are cats OK here?" not in left and "[pets]" not in left and "Is water included?" in left
 
 
 def test_an_edited_question_wins(contact):

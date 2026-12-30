@@ -73,6 +73,7 @@ class ContactDefaults(_Base):
     length: str
     lengths: dict[str, tuple[int, int]]      # words [min, max]
     model: dict[Literal["alerts", "message"], ChatModel]
+    mention_pets: bool = False               # false: messages leave the pets out (raised later)
 
 
 class SiteNote(_Base):
