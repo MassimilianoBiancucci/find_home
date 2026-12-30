@@ -1,3 +1,5 @@
+import datetime as dt
+
 from findhome.config.loader import load_all
 from findhome.domain.scoring import hard_filter_failures, score_listing
 
@@ -91,7 +93,6 @@ def test_value_scale_keeps_listings_in_the_running_and_reads_the_targets():
 
 
 def test_value_scale_carries_the_move_in_window():
-    import datetime as dt
     from findhome.config.models import KindProfile
     from findhome.domain.value_scale import value_scale
 
@@ -116,11 +117,22 @@ def test_transport_and_services_groups_hold_the_commute_and_flag_estimates(tmp_r
 
 def test_move_in_slack_edges():
     hf = {"move_in_from": "2027-01-01", "move_in_to": "2027-06-01", "move_in_from_slack_days": 30}
-    fails = lambda d: hard_filter_failures(hf, {"available_from": d})    # noqa: E731
+    before = dt.date(2026, 11, 1)
+    fails = lambda d: hard_filter_failures(hf, {"available_from": d}, today=before)    # noqa: E731
     assert fails("2026-12-02") == []                       # exactly from − 30 days
     assert fails("2026-12-01") == ["move_in_from_slack"]   # one day earlier
     assert fails(None) == []                               # unknown passes (an issue, not a rejection)
     assert hard_filter_failures({**hf, "move_in_from_slack_days": None}, {"available_from": "2020-01-01"}) == []
+
+
+def test_a_home_available_now_is_judged_on_today():
+    hf = {"move_in_from": "2030-03-01", "move_in_to": "2030-06-30", "move_in_from_slack_days": 30}
+    nu = {"available_from": None, "attributes": {"move_in_raw": "Nu → Tillsvidare"}}
+    passed = {"available_from": "2029-10-01"}              # a start date that has passed: you would move in today
+    for home in (nu, passed, {**nu, "available_from": "2030-12-04"}):        # the ad's words win over a date
+        assert hard_filter_failures(hf, home, today=dt.date(2029, 11, 1)) == ["move_in_from_slack"]
+        assert hard_filter_failures(hf, home, today=dt.date(2030, 2, 10)) == []
+        assert hard_filter_failures(hf, home, today=dt.date(2030, 7, 1)) == ["move_in_to"]
 
 
 def test_space_blends_rooms_when_an_ideal_is_set():

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ScaleField, rateMoveIn, rateValue, valueOf } from './value-scale';
+import { ScaleField, rateMoveIn, moveInDate, rateValue, valueOf } from './value-scale';
 
 const rent: ScaleField = { better: 'low', limit: 13000, ideal: 9750, limit_key: null, ideal_key: null,
   values: [8000, 9000, 10000, 11000, 12000, 12500] };
@@ -38,6 +38,13 @@ describe('rateMoveIn', () => {
     expect(rateMoveIn('2030-01-30', ws)?.colour).toBe('var(--fh-mid)');   // exactly from − 30 days: kept
     expect(rateMoveIn('2030-01-29', ws)?.colour).toBe('var(--fh-bad)');
     expect(rateMoveIn('2030-01-29', ws)?.title).toContain('move_in_from_slack_days');
+  });
+  it('takes a home available now as today, whatever date is stored', () => {
+    const today = new Date().toLocaleDateString('sv-SE');
+    expect(moveInDate({ available_from: '2020-01-01', move_in_now: true })).toBe(today);
+    expect(moveInDate({ available_from: null, move_in_now: true })).toBe(today);
+    expect(moveInDate({ available_from: '2030-04-15', move_in_now: false })).toBe('2030-04-15');
+    expect(moveInDate({ available_from: null })).toBeNull();
   });
   it('has no colour without a date or a window', () => {
     expect(rateMoveIn(null, w)).toBeNull();

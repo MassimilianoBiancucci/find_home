@@ -2,7 +2,7 @@ import { Component, Injectable, computed, effect, inject, signal, untracked } fr
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { Listing } from '../models';
-import { valueOf } from '../value-scale';
+import { moveInDate, valueOf } from '../value-scale';
 import { queueOf } from '../queue';
 import { feedbackRank } from '../components/feedback-tip';
 
@@ -38,8 +38,8 @@ export const COLUMNS: ColumnDef[] = [
   { key: 'status', label: 'Status', group: 'main', sort: (l) => l.status, first: 1,
     tip: 'Your workflow status. Right-click a badge to change it from a menu of the statuses. Click to sort.' },
   { key: 'area', label: 'Area / address', group: 'main', sort: (l) => (l.area ?? l.address_raw ?? '').toLowerCase() || null, first: 1 },
-  { key: 'move_in', label: 'Move in', group: 'main', first: 1, sort: (l) => l.available_from ?? null,
-    tip: 'The move-in date the ad gives, against your window in config/profile.yaml (move_in_from → move_in_to): green inside, amber before, red after (rejected). Click to sort.' },
+  { key: 'move_in', label: 'Move in', group: 'main', first: 1, sort: (l) => moveInDate(l),
+    tip: 'The move-in date the ad gives (Now: the ad says "Nu", or its date has passed; judged on today), against your window in config/profile.yaml (move_in_from → move_in_to): green inside, amber before, red after (rejected). Click to sort.' },
   { key: 'issues', label: 'Issues', group: 'main', cls: 'text-center', first: 1, sort: (l) => l.issue_codes?.length ?? 0,
     tip: 'What the listing is missing (move-in, photos, floor plan, street number …): hover the badge for each issue and whether the ad lacks it or the extraction should be checked. Click to sort.' },
   { key: 'feedback', label: 'Feedback', group: 'main', cls: 'text-center', first: -1,

@@ -15,6 +15,14 @@ def test_a_complete_row_misses_nothing():
     assert details.missing_in(ROW) == []
 
 
+def test_a_home_available_now_does_not_miss_its_move_in():
+    attrs = ROW["attributes"]
+    assert details.missing_in({**ROW, "available_from": None}) == ["available_from"]
+    assert details.missing_in({**ROW, "available_from": None, "attributes": {**attrs, "move_in_raw": "Nu"}}) == []
+    vague = {**attrs, "move_in_raw": "enligt överenskommelse"}
+    assert details.missing_in({**ROW, "available_from": None, "attributes": vague}) == ["available_from"]
+
+
 def test_no_floor_plan_is_missing_unless_the_ad_says_it_has_none():
     assert details.missing_in({**ROW, "floorplan_urls": []}) == ["floorplan_urls"]
     classified = {**ROW, "floorplan_urls": [], "attributes": {"floorplans": [{"url": "https://x.invalid/p", "kind": "pdf"}]}}

@@ -6,6 +6,7 @@ from collections import defaultdict
 from typing import Any
 
 from findhome.db import repo
+from findhome.domain.move_in import is_now
 
 GROUP_SHORT = {"cost": "cost", "space": "space", "cat_suitability": "cats",
                "building_comfort": "building", "contract_availability": "contract", "neighbourhood": "neighbourhood", "area": "area",
@@ -90,7 +91,7 @@ def render(L: dict, commute: list[dict], feedback: list[dict], score: dict | Non
     contract = CONTRACT_SHORT.get(L.get("contract_type") or "unknown", "?")
     if L.get("contract_end"):
         contract += f" → {L['contract_end']}"
-    avail = f"  from: {L['available_from']}" if L.get("available_from") else ""
+    avail = "  from: now" if is_now(L) else f"  from: {L['available_from']}" if L.get("available_from") else ""
     line2 = f"pets: {L.get('pet_status', 'unknown')}{ev}  contract: {contract}{avail}"
     line3 = f"to your points: {reach_summary(house_scores)}"
     if score and (score.get("total") is not None or score.get("rejected_by")):

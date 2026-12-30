@@ -76,7 +76,7 @@ ATTRIBUTE_KEYS: dict[str, Any] = {
     "ranges": dict[str, Any],                 # project ads: {"rent": [lo, hi], "size_m2": [lo, hi], ...}
     "address_parts": AddressParts,
     "price": Price,
-    "move_in_raw": str,                       # the ad's own move-in wording, e.g. "Nu", "enligt överenskommelse"
+    "move_in_raw": str,                       # the ad's own move-in wording, e.g. "Nu" (read by domain/move_in.py), "enligt överenskommelse"
     "details_checked_at": str,                # ISO timestamp of the last listing-page read
 }
 

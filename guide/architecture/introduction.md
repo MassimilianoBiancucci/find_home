@@ -81,14 +81,14 @@ Candidates columns and views); [`021_job_sites.sql`](../../backend/migrations/02
 **Ingest and dedupe.** [`db/repo.py`](../../backend/src/findhome/db/repo.py) `ingest` matches an item first by
 (site, external id), then across sites by the dedupe key from
 [`domain/normalize.py`](../../backend/src/findhome/domain/normalize.py) (normalised street and number, floor,
-rounded size, 500 SEK price band; [`_find_duplicate()`](../../backend/src/findhome/db/repo.py#L122) then checks the
+rounded size, 500 SEK price band; [`_find_duplicate()`](../../backend/src/findhome/db/repo.py#L123) then checks the
 address with a fuzzy ratio among the listings of that key only). A listing whose ad hides the house number (Qasa and
 the Blocket ads it carries) gets another key than the same flat on Samtrygg or HomeQ, so it becomes a second listing.
 Those are never merged, only **suspected**: [`domain/duplicates.py`](../../backend/src/findhome/domain/duplicates.py)
 [`compare()`](../../backend/src/findhome/domain/duplicates.py#L88) flags another listing when one ad's text links to
 the other (its id in a URL, [`link_tokens()`](../../backend/src/findhome/domain/duplicates.py#L38)) or when, on
 different sites, the street (and the number when both give one), size (±1 m²), rent (±3 %), rooms and floor (when
-both are known) match within 300 m; [`suspected_duplicates()`](../../backend/src/findhome/db/repo.py#L288) runs it
+both are known) match within 300 m; [`suspected_duplicates()`](../../backend/src/findhome/db/repo.py#L289) runs it
 for the listing page. Change detection uses the source's own content
 hash, so two sites listing the same flat do not overwrite each other on every scan. Each listing records its
 `origin_site`, the site it was first published on: an aggregator's `platforms` map turns `attributes.platform`
@@ -171,7 +171,7 @@ Settings edits whole YAML files in CodeMirror; Locations edits points through JS
 `floorplan_missing`, `description_missing`, `address_partial`, `coords_missing` / `coords_approximate`,
 `rent_missing` / `size_missing` / `rooms_missing`, `page_translated` (the last page read stopped on a translated
 page) and `contract_fixed_term` (the contract ends on a set date, `contract_end`). Each has a class: `not_in_source`
-(the ad does not give it: its page was read, `details_checked_at`, or it gives words like "Nu" or says it has no floor plan, "Planritning saknas"), `check_extraction`
+(the ad does not give it: its page was read, `details_checked_at`, or it gives words like "enligt överenskommelse" ("Nu" is no issue: available now) or says it has no floor plan, "Planritning saknas"), `check_extraction`
 (its page was never read, or every ad has it) or `attention` (nothing is missing, but it matters: the fixed term,
 an orange tag), with a hint and, for some, a short `detail` shown apart from the label as a badge that never breaks (the fixed term's "ends 31 May 2027"). In the ⚠ tooltip each issue is a row with its class tag on the right. List rows carry `issue_codes`, the listing its full `issues`. The ad status, pets and
 the other contract terms are not issues: they have their own badges ([jobs.md](jobs.md#ad-status), [pets.md](pets.md)).
@@ -225,8 +225,8 @@ dislike-to-like meter with its p(like), the **auto tags** the home's own facts t
 chip marked with a small glowing A and the line "from the home's facts, not guessed"), the guessed tags with their
 share, and the three judged homes most alike with their similarity as bars. The list sends them with each home (`feedback_last`, and `feedback_guess` and
 `feedback_auto_tags` for a home without feedback, from the judged homes read once per request:
-[`list_listings()`](../../backend/src/findhome/api/routers/listings.py#L32),
-[`feedback_examples()`](../../backend/src/findhome/db/repo.py#L325)); the column sorts liked first, a guess by its
+[`list_listings()`](../../backend/src/findhome/api/routers/listings.py#L33),
+[`feedback_examples()`](../../backend/src/findhome/db/repo.py#L326)); the column sorts liked first, a guess by its
 p(like) ([`feedbackRank()`](../../frontend/src/app/components/feedback-tip.ts#L9)). A clock at the end of a row says the ad's status
 was not confirmed in `agent.yaml` `ad_status.stale_after_days` (sent with the list as `stale_after_days`). Hovering
 it opens [`fh-stale-tip`](../../frontend/src/app/components/stale-tip.ts): the days since the last confirmation (or
@@ -234,7 +234,7 @@ it opens [`fh-stale-tip`](../../frontend/src/app/components/stale-tip.ts): the d
 (status pill, when and how it was last checked, first and last seen by a scan: `ad_sources.first_seen` /
 `last_seen`); and the history, newest first (found on each site, ad status changes, your status changes), fetched
 from the listing on the first hover and kept for the session. The page then applies the ranges of the **Filters**
-bubble (ranges and chips) and the sort ([`rows`](../../frontend/src/app/pages/candidates.ts#L225)). Every column header but Id sorts:
+bubble (ranges and chips) and the sort ([`rows`](../../frontend/src/app/pages/candidates.ts#L231)). Every column header but Id sorts:
 the first click puts the better end first (score high, rent low, move-in early), the second reverses, and homes
 without the value stay last. The default is score, high first.
 
@@ -248,7 +248,7 @@ gives each one its sort value). The shown columns are autosaved, and named views
 (`ui_settings`, [`020_ui_settings.sql`](../../backend/migrations/020_ui_settings.sql),
 `GET|PUT /api/ui-settings/{key}`), so they survive clearing the browser; Reset brings back the default layout.
 
-The Filters bubble ([`fh-candidate-filters`](../../frontend/src/app/pages/candidate-filters.ts#L418), registered in
+The Filters bubble ([`fh-candidate-filters`](../../frontend/src/app/pages/candidate-filters.ts#L415), registered in
 box 1) has one two-ended slider per value: score, rent, rent per m², move-in date, rooms, size, transport and
 services. A slider spans the 2nd to 98th percentile of the homes' values
 ([`domainOf()`](../../frontend/src/app/pages/candidate-filters.ts#L83)). An end left at the edge is open, so outliers
@@ -380,7 +380,7 @@ Save adds a snapshot and the buttons keep showing the last saved one; tags ticke
 listing's facts by `tags.yaml` `auto_tags` are marked with an A; while the home has no feedback the card is prefilled with the
 guess and the auto tags, and only Save stores it. The guess,
 [`feedback_guess.guess()`](../../backend/src/findhome/domain/feedback_guess.py#L80) through
-[`repo.feedback_guess()`](../../backend/src/findhome/db/repo.py#L345), weighs the homes you judged by how alike they
+[`repo.feedback_guess()`](../../backend/src/findhome/db/repo.py#L346), weighs the homes you judged by how alike they
 are (score groups, rent, size, rooms, build year, balcony, lift, furnishing, distance): each is labelled by your latest feedback or
 else its status ([`label()`](../../backend/src/findhome/domain/feedback_guess.py#L27): rejected = dislike, shortlisted
 to applied = like); the tags come from your tagged feedback, never one the home's known facts decide (a furnished home is never guessed unfurnished, see `tags.yaml` below); below 3 judged homes there is no guess), **Routes** (beside the house map), the agent digest (folded, with a copy
@@ -488,7 +488,7 @@ flowchart LR
 
 | Step | Code |
 |---|---|
-| Candidates records its order | [`constructor()` effect](../../frontend/src/app/pages/candidates.ts#L273) |
+| Candidates records its order | [`constructor()` effect](../../frontend/src/app/pages/candidates.ts#L278) |
 | The store | [`CandidateOrderStore.set()`](../../frontend/src/app/services/candidate-order.store.ts#L17) |
 | Fallback to the unfiltered list | [`ensure()`](../../frontend/src/app/services/candidate-order.store.ts#L23) |
 | Neighbours and position | [`around()`](../../frontend/src/app/services/candidate-order.store.ts#L33), [`nav`](../../frontend/src/app/pages/detail.ts#L482) |
@@ -643,8 +643,10 @@ max, as the cost group) and `space.ideal_size_m2` as ideals.
 between limit and ideal; past the limit is red. Green from 0.67, amber from 0.33. The tooltip of a value says why.
 The move-in date (the candidates table's **Move in** column, its hover card and the listing page) is coloured
 against your window, `hard_filters.move_in_from` → `move_in_to`, which the same response carries as `move_in`:
-[`rateMoveIn()`](../../frontend/src/app/value-scale.ts#L57) gives green inside, amber before (not rejected),
-red after (rejected by `move_in_to`), and no colour when no window is set.
+[`rateMoveIn()`](../../frontend/src/app/value-scale.ts#L63) gives green inside, amber before (not rejected),
+red after (rejected by `move_in_to`), and no colour when no window is set. A home available now (`move_in_now`, computed
+per request by [`is_now()`](../../backend/src/findhome/domain/move_in.py#L27)) shows **Now** and is coloured, sorted and
+filtered as today ([`moveInDate()`](../../frontend/src/app/value-scale.ts#L55)).
 
 **Zone mode** (`/map/zone`, `/map/zone/:id`, [`zone-mode.ts`](../../frontend/src/app/pages/map/zone-mode.ts#L116)) studies one zone.
 Without an id it is a picker: every zone is outlined, hover highlights one, a click opens it.

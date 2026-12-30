@@ -78,7 +78,7 @@ import { queueColour, queueNote, queueOf, queueText, queueTitle } from '../queue
             @let vRent = kr(L.rent_sek); @let vM2 = kr(perM2(L)); @let vRooms = num(L.rooms_rok) + ' rok'; @let vSize = num(L.size_m2, ' m²');
             @let vFloor = '' + (L.floor ?? '?'); @let vType = L.contract_type ? L.contract_type.replace('_', '-') : '?';
             @let vEnd = L.contract_end ? '→ ' + (L.contract_end | date: 'd MMM y') : '';
-            @let vMove = L.available_from ? (L.available_from | date: 'd MMM y') ?? '?' : '?';
+            @let vMove = L.move_in_now ? 'Now' : L.available_from ? (L.available_from | date: 'd MMM y') ?? '?' : '?';
             <div class="fh-fact" [style.--c]="rr?.colour" [title]="rr?.title ?? ''"><span class="fh-fact-l">Rent</span>
               <span class="fh-fact-v" [style.--len]="vRent.length">{{ vRent }}</span><span class="fh-fact-n">per month</span></div>
             <div class="fh-fact" [style.--c]="rm?.colour" [title]="rm?.title ?? ''"><span class="fh-fact-l">Per m²</span>

@@ -13,6 +13,7 @@ from findhome.domain.building import building_age
 from findhome.domain.feedback_guess import auto_tags as feedback_auto_tags
 from findhome.domain.feedback_guess import decided as feedback_decided
 from findhome.domain.models import FeedbackIn, PetIn, StatusChange
+from findhome.domain.move_in import is_now
 from findhome.geo.store import load_zones, zone_at
 from findhome.rescore import score_quietly
 
@@ -81,6 +82,7 @@ async def detail(short_id: str, conn=Depends(get_conn)):
     b = bundle()
     L = await repo.get_listing(conn, short_id)
     L["building_age"] = building_age(L.get("build_year"))           # computed, never stored (domain/building.py)
+    L["move_in_now"] = is_now(L)                                    # computed, never stored (domain/move_in.py)
     score = await (await conn.execute("SELECT total, rejected_by, breakdown, computed_at FROM scores "
                                       "WHERE listing_id = %s AND config_hash = %s", (L["id"], b.config_hash))).fetchone()
     _with_zone([L])

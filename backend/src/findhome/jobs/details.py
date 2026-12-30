@@ -68,9 +68,10 @@ async def missing_of(conn, listing_id) -> list[str]:
 def missing_in(L: dict[str, Any]) -> list[str]:
     """What a page read should still fill on this listing row; the agent looks for these in the page."""
     from findhome.domain.issues import says_no_floorplan
+    from findhome.domain.move_in import says_now
 
     out = []
-    if L["available_from"] is None:
+    if L["available_from"] is None and not says_now(L["attributes"]):
         out.append("available_from")
     if not L["photo_urls"]:
         out.append("photo_urls")

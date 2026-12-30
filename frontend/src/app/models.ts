@@ -57,6 +57,8 @@ export interface Listing {
   /** Still open, but not confirmed for agent.yaml ad_status.stale_after_days days: the ad may have closed. */
   ad_stale?: boolean;
   available_from?: string | null;
+  /** You can move in now: the ad says "Nu" or its start date has passed (backend domain/move_in.py; computed per request). */
+  move_in_now?: boolean;
   description_excerpt?: string | null;
   photo_urls: string[];
   floorplan_urls: string[];

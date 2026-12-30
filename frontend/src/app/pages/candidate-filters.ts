@@ -5,7 +5,7 @@ import { fmtKr } from '../format';
 import { Listing } from '../models';
 import { ISSUE_LABEL } from '../issues';
 import { COLUMNS } from './candidate-columns';
-import { ValueScaleStore, valueOf } from '../value-scale';
+import { ValueScaleStore, moveInDate, valueOf } from '../value-scale';
 
 // ── Fields, filters and sorting of the candidates list (pure) ───────────────────────────────────────────────
 
@@ -26,7 +26,7 @@ export const FILTER_FIELDS: FilterField[] = [
   { key: 'score', label: 'Score', step: 0.01, get: (l) => l.score ?? null, fmt: (v) => v.toFixed(2) },
   { key: 'rent_sek', label: 'Rent', step: 100, get: (l) => l.rent_sek ?? null, fmt: (v) => fmtKr(v) },
   { key: 'rent_per_m2', label: 'Rent per m²', step: 5, get: (l) => valueOf(l, 'rent_per_m2'), fmt: (v) => `${Math.round(v)} kr/m²` },
-  { key: 'move_in', label: 'Move in', step: 1, get: (l) => (l.available_from ? dayOf(l.available_from) : null), fmt: fmtDay },
+  { key: 'move_in', label: 'Move in', step: 1, get: (l) => { const d = moveInDate(l); return d ? dayOf(d) : null; }, fmt: fmtDay },
   { key: 'rooms_rok', label: 'Rooms', step: 0.5, get: (l) => l.rooms_rok ?? null, fmt: (v) => `${+v.toFixed(1)} rok` },
   { key: 'size_m2', label: 'Size', step: 1, get: (l) => l.size_m2 ?? null, fmt: (v) => `${Math.round(v)} m²` },
   { key: 'house_transport', label: 'Transport', step: 1, get: (l) => l.house_transport ?? null, fmt: (v) => `${Math.round(v)}` },

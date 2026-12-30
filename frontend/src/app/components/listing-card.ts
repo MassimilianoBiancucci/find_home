@@ -66,9 +66,9 @@ const REASON: Record<string, string> = {
           <b [style.color]="rs?.colour">{{ num(t.size_m2, ' m²') }}</b>
           <small [style.color]="ro?.colour">{{ num(t.rooms_rok) }} rok{{ t.has_sovalkov ? ' + alkov' : '' }}</small></div>
         @let mv = values.moveIn(t);
-        <div class="fh-lc-tile" [title]="mv?.title ?? (t.available_from ? '' : 'The ad gives no move-in date')"><span class="fh-lc-k">Move in</span>
-          <b [style.color]="mv?.colour">{{ t.available_from ? (t.available_from | date: 'd MMM') : '?' }}</b>
-          <small>{{ t.available_from ? (t.available_from | date: 'y') : moveInRaw(t) }}</small></div>
+        <div class="fh-lc-tile" [title]="mv?.title ?? (t.move_in_now ? 'Available now' : t.available_from ? '' : 'The ad gives no move-in date')"><span class="fh-lc-k">Move in</span>
+          <b [style.color]="mv?.colour">{{ t.move_in_now ? 'Now' : t.available_from ? (t.available_from | date: 'd MMM') : '?' }}</b>
+          <small>{{ t.move_in_now ? '\u00a0' : t.available_from ? (t.available_from | date: 'y') : moveInRaw(t) }}</small></div>
         <div class="fh-lc-tile fh-lc-scores" title="Transport and services from the exact address, 0–100">
           <span class="fh-lc-k">Access</span>
           <span class="fh-lc-srow"><span>Transport</span>
@@ -136,7 +136,7 @@ export class ListingCard {
       .sort(([, a], [, b]) => b.score! * b.weight - a.score! * a.weight).slice(0, 2)
       .map(([name, p]) => ({ name, label: GROUP_LABEL[name] ?? name, pct: Math.round(p.score! * 100), score: p.score! }));
   }
-  /** The ad's own move-in words when it gives no date ("Nu", "enligt överenskommelse"). */
+  /** The ad's own move-in words when it gives no date ("enligt överenskommelse"). */
   protected moveInRaw(l: Listing): string {
     const raw = (l.attributes as Record<string, unknown> | null)?.['move_in_raw'];
     return typeof raw === 'string' ? raw.split('→')[0].trim() : 'no date';

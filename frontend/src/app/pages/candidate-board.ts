@@ -75,7 +75,7 @@ const LIFT = 26;
                     <div class="fh-bcard-tile" [style.--c]="rs?.colour" [title]="rs?.title ?? ''"><span>Size</span><b>{{ num(r.size_m2, ' m²') }}</b>
                       <small>{{ num(r.rooms_rok) }} rok</small></div>
                     <div class="fh-bcard-tile" [style.--c]="mv?.colour" [title]="mv?.title ?? ''"><span>Move in</span>
-                      <b>{{ r.available_from ? (r.available_from | date: 'd MMM') : '?' }}</b></div>
+                      <b>{{ r.move_in_now ? 'Now' : r.available_from ? (r.available_from | date: 'd MMM') : '?' }}</b></div>
                     <div class="fh-bcard-tile access" title="Transport and services from the exact address, 0-100"><span>Access</span>
                       <b><i [style.color]="idx(r.house_transport)">{{ int(r.house_transport) || '–' }}</i><em>/</em><i [style.color]="idx(r.house_services)">{{ int(r.house_services) || '–' }}</i></b></div>
                   </div>

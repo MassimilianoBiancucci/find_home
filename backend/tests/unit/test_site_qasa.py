@@ -136,6 +136,10 @@ def test_node_kept_whole_price_split_and_bump_date_apart():
     assert a["qasa"] == {"displayStreetNumber": False, "rentalLengthSeconds": 0, "sortingScore": 0.5}
     assert len(item.description_excerpt) == 5000 < DESCRIPTION_MAX
     assert a["address_parts"] == {"street": "Exempelgatan", "locality": "Exempelby"}
+    assert a["move_in_raw"] == "2027-01-01 → Tillsvidare"
+    del node["startDate"]                                  # the page shows such a card as "Nu"
+    now = mod.to_listing({**node, "endDate": "2027-05-31T00:00:00+00:00"})
+    assert now.available_from is None and now.attributes["move_in_raw"] == "Nu → 2027-05-31"
     assert a["floorplans"] == [{"url": "https://img.invalid/plan.jpg", "kind": "image"}]
 
 
