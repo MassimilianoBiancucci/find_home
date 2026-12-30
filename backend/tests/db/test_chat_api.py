@@ -80,6 +80,25 @@ def test_alerts_message_refine_on_one_session(chat):
     assert listed[0]["versions"] == 2 and listed[0]["turns"] == 3
 
 
+def test_simple_message_then_questions_with_the_pets_left_out(chat):
+    client, short_id, conv = chat
+    cid = conv["id"]
+    view = _turn(client, cid, {"function": "intro"})
+    turn = view["turns"][0]
+    assert turn["status"] == "ok" and turn["controls"]["mention_pets"] is False       # contact.yaml default
+    prompt = client.get(f"/api/chat/turns/{turn['id']}/prompt").json()["prompt"]
+    assert "# Task: write a simple first message" in prompt and "pets: leave them out" in prompt
+    view = _turn(client, cid, {"function": "alerts"})
+    view = _turn(client, cid, {"function": "questions", "text": "The landlord replied: viewing on Sunday"})
+    prompt = client.get(f"/api/chat/turns/{view['turns'][-1]['id']}/prompt").json()["prompt"]
+    assert "# Task: write the questions" in prompt and "What is the total monthly cost?" in prompt
+    assert "Are two indoor cats OK?" not in prompt and "viewing on Sunday" in prompt
+    view = _turn(client, cid, {"function": "refine", "text": "shorter", "controls": {"mention_pets": True}})
+    refine = client.get(f"/api/chat/turns/{view['turns'][-1]['id']}/prompt").json()["prompt"]
+    assert "pets: mention them" in refine and "(was leave them out" in refine
+    assert [(v["version"], v["kind"]) for v in view["versions"]] == [(1, "intro"), (2, "questions"), (3, "questions")]
+
+
 def test_a_bad_output_is_an_error_with_the_raw_text(chat):
     client, _, conv = chat
     view = _turn(client, conv["id"], {"function": "alerts", "text": "BAD_OUTPUT"})

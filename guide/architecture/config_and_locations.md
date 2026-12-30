@@ -345,7 +345,7 @@ mode edits the pieces and saves them through the config writer. Its Zones bubble
 **Clear zones**.
 
 A **reach piece** is a zones piece (`source: reach`) that follows a rule saved with it
-([`AreaReach`](../../backend/src/findhome/config/models.py#L244), `reach: {from, max_min, window, exclude_estimates}`):
+([`AreaReach`](../../backend/src/findhome/config/models.py#L245), `reach: {from, max_min, window, exclude_estimates}`):
 the zones within `max_min` minutes of transit from one point or the weighted mix (`from: weighted`), in one travel
 period (`window`; absent: every period, weighted), optionally without straight-line estimates. The **Reach** tool adds
 one; its rule is set on its card in Area pieces (From chips, Travel period, Within slider, Exclude estimates), which

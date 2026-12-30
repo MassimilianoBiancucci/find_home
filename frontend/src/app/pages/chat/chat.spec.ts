@@ -6,7 +6,7 @@ import { HELP } from '../../help';
 import { ChatResources, Conversation, MessageVersion } from '../../models';
 import { ApiService } from '../../services/api.service';
 import { ChatMessage } from './chat-message';
-import { ChatControlsPanel, ChatResourcesPanel } from './chat-panel';
+import { ChatControlsPanel, ChatResourcesPanel, petAware } from './chat-panel';
 import { POLL_MS, ChatStore } from './chat.store';
 import { ChatAlerts, alertSummary } from './chat-alerts';
 import { ChatFunctions } from './chat-side';
@@ -55,13 +55,13 @@ describe('ChatStore', () => {
     expect(api.chatConversations).toHaveBeenCalled();                // the list shows the new version
   });
 
-  it('starts Find what to ask on ?start=alerts only when the listing has no conversation', () => {
+  it('writes the simple message on ?start=intro only when the listing has no conversation', () => {
     const empty = {
       chatResources: vi.fn(() => of(resources)), chatConversations: vi.fn(() => of({ short_id: 'L-TEST', items: [] })),
       chatNew: vi.fn(() => of(conv(false))), chatTurn: vi.fn(() => of({})), chatConversation: vi.fn(() => of(conv(false))),
     };
-    setup(empty).load('L-TEST', 'alerts');
-    expect(empty.chatTurn).toHaveBeenCalledWith('c1', 'alerts', {}, undefined);
+    setup(empty).load('L-TEST', 'intro');
+    expect(empty.chatTurn).toHaveBeenCalledWith('c1', 'intro', {}, undefined);
     TestBed.resetTestingModule();
 
     const existing = {
@@ -69,7 +69,7 @@ describe('ChatStore', () => {
       chatConversations: vi.fn(() => of({ short_id: 'L-TEST', items: [{ id: 'c1' }] })),
     };
     const store = setup(existing);
-    store.load('L-TEST', 'alerts');
+    store.load('L-TEST', 'intro');
     expect(existing.chatTurn).not.toHaveBeenCalled();
     expect(store.conversation()?.id).toBe('c1');                     // reopened the newest
   });
@@ -87,15 +87,16 @@ describe('ChatStore', () => {
 describe('Chat components', () => {
   afterEach(() => TestBed.resetTestingModule());
 
-  it('shows [placeholders] as pills', () => {
+  it('shows [placeholders] as pills, and the kind of the message', () => {
     TestBed.configureTestingModule({ imports: [ChatMessage], providers: [provideRouter([]), { provide: ApiService, useValue: { sites: () => of({ items: [] }) } }] });
     const f = TestBed.createComponent(ChatMessage);
     const v = { id: 'v', turn_id: 't', version: 1, language: 'sv', body: 'Min katt är [age] år.', translation: null, translation_language: null,
-      placeholders: ['[age]'], asked: [], note: null, created_at: '' } as MessageVersion;
+      placeholders: ['[age]'], asked: [], note: null, created_at: '', kind: 'questions' } as MessageVersion;
     f.componentRef.setInput('versions', [v]);
     f.detectChanges();
     const pills = [...f.nativeElement.querySelectorAll('.fh-cph')].map((e) => (e as HTMLElement).textContent?.trim());
     expect(pills).toContain('[age]');
+    expect((f.nativeElement as HTMLElement).querySelector('.fh-cbubble-head .fh-chipf')?.textContent).toContain('questions');
   });
 
   it('opens each ad of the listing on its site, open ones first', () => {
@@ -108,7 +109,7 @@ describe('Chat components', () => {
       { site: 'samtrygg', status: null, checked: null, url: null }] } });
     const f = TestBed.createComponent(ChatMessage);
     f.componentRef.setInput('versions', [{ id: 'v', turn_id: 't', version: 1, language: 'sv', body: 'Hej!', translation: null,
-      translation_language: null, placeholders: [], asked: [], note: null, created_at: '' } as MessageVersion]);
+      translation_language: null, placeholders: [], asked: [], note: null, created_at: '', kind: 'message' } as MessageVersion]);
     f.detectChanges();
     const links = [...f.nativeElement.querySelectorAll('a.fh-copen')] as HTMLAnchorElement[];
     expect(links.map((a) => a.textContent?.trim())).toEqual(['Open on Qasa ↗', 'Open on Blocket ↗']);
@@ -142,6 +143,14 @@ describe('Chat components', () => {
     const t = (controls: object) => ({ controls }) as never;
     expect(changedControls(t({ tone: 'formal', model: 'haiku' }), t({ tone: 'friendly', model: 'haiku' }))).toEqual(['tone: formal']);
     expect(changedControls(t({ tone: 'formal' }), undefined)).toEqual([]);
+    expect(changedControls(t({ mention_pets: true }), t({ mention_pets: false }))).toEqual(['pets: mentioned']);
+  });
+
+  it('skips the pet questions while the pets are left out', () => {
+    const q = (id: string, when: string, topic: string, keep: boolean | 'model') => ({ id, when, topic, text: id, keep, reason: 'r' });
+    const qs = [q('pets', 'pets_not_confirmed', 'pets', true), q('viewing', 'always', 'viewing', true), q('cat_fee', 'not_stated', 'pets', 'model')];
+    expect(petAware(qs, true)).toBe(qs);
+    expect(petAware(qs, false).map((x) => x.keep)).toEqual([false, true, false]);
   });
 });
 
@@ -153,10 +162,12 @@ describe('Chat help', () => {
     const store = TestBed.inject(ChatStore);
     store.resources.set(resources);
     store.shortId.set('L-TEST');
-    store.functions.set([{ key: 'alerts', label: 'Find what to ask', help: 'chat.fn.alerts', schema: 'alerts', description: '' },
-      { key: 'message', label: 'Write message', help: 'chat.fn.message', schema: 'message', description: '' }]);
+    store.functions.set([{ key: 'intro', label: 'Simple message', help: 'chat.fn.intro', schema: 'message', description: '' },
+      { key: 'alerts', label: 'Find what to ask', help: 'chat.fn.alerts', schema: 'alerts', description: '' },
+      { key: 'questions', label: 'Questions', help: 'chat.fn.questions', schema: 'message', description: '' },
+      { key: 'message', label: 'Full message', help: 'chat.fn.message', schema: 'message', description: '' }]);
     const v = { id: 'v', turn_id: 't', version: 1, language: 'sv', body: 'Hej', translation: null, translation_language: null,
-      placeholders: [], asked: [], note: null, created_at: '' } as MessageVersion;
+      placeholders: [], asked: [], note: null, created_at: '', kind: 'intro' } as MessageVersion;
     const rendered: [unknown, Record<string, unknown>][] = [[ChatResourcesPanel, {}], [ChatControlsPanel, {}], [ChatFunctions, {}],
       [ChatAlerts, { alerts: [] }], [ChatMessage, { versions: [v] }]];
     let infos = 0;

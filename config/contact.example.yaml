@@ -35,6 +35,7 @@ defaults:
   length: medium
   lengths: {short: [50, 90], medium: [100, 170], long: [180, 280]}   # words
   model: {alerts: sonnet, message: sonnet}
+  mention_pets: false                    # false: messages leave the pets out (raise them later); the Chat's toggle overrides it
 instructions: |                          # always applied
   Never invent facts about me or the cats: leave a [placeholder] instead. No exclamation marks in a row.
 sites:                                   # one note per site slug; the prompt gets the listing's site only

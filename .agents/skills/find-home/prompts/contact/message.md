@@ -1,6 +1,7 @@
 # Task: write the message
 
-Fill the `message` part: the first message from the tenant to the landlord about this listing.
+Fill the `message` part: the full first message from the tenant to the landlord about this listing: who they are
+and their questions.
 
 Settings for this message:
 
@@ -9,13 +10,13 @@ Settings for this message:
 - tone: {{tone}}
 - length: {{length}}
 - channel: {{channel}}
+- pets: {{pets}}
 
 Structure, in this order, each part short:
 
 1. a greeting;
 2. who the tenant is, adapted from their presentation and facts (never copied whole, nothing invented);
-3. their pets, from the pet details, only what is known; when the pet status is not settled as allowed, ask clearly
-   whether the pets are OK;
+3. the pets only as the pets setting above says;
 4. the questions below, merged and de-duplicated, as a short list or a few sentences;
 5. a request to see the home (or to apply, for a queue site);
 6. a sign-off with the tenant's first name.

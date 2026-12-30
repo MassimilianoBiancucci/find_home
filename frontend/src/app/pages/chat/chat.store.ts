@@ -5,6 +5,9 @@ import { ApiService, apiError } from '../../services/api.service';
 /** How often the page asks for a running turn's result. */
 export const POLL_MS = 1000;
 const CONTROLS_KEY = 'fh.chat.controls.';
+/** What ?start= may run on a listing with no conversation. */
+export type StartFunction = 'intro' | 'alerts';
+export function startFunction(v: string | undefined): StartFunction | null { return v === 'intro' || v === 'alerts' ? v : null; }
 
 /** The controls a conversation last used, kept in this browser (a convenience: each turn stores its own). */
 export function readControls(conversationId: string): ChatControls {
@@ -41,9 +44,9 @@ export class ChatStore {
     this.api.chatFunctions().subscribe({ next: (r) => this.functions.set(r.items), error: (e) => this.error.set(apiError(e)) });
   }
 
-  /** Load a listing: its resources and conversations; open the newest one. `start`: run "Find what to ask" when the
-   *  listing has no conversation yet (the listing page's and Candidates' entry). */
-  load(shortId: string, start: 'alerts' | null = null, prefer?: string): void {
+  /** Load a listing: its resources and conversations; open the newest one. `start`: run that function when the
+   *  listing has no conversation yet (the listing page's and Candidates' entry start the simple message). */
+  load(shortId: string, start: StartFunction | null = null, prefer?: string): void {
     this.stop();
     this.shortId.set(shortId.toUpperCase());
     this.conversation.set(null);
@@ -53,7 +56,7 @@ export class ChatStore {
       next: (r) => {
         this.conversations.set(r.items);
         if (r.items.length) this.open(r.items.find((c) => c.id === prefer)?.id ?? r.items[0].id);
-        else if (start === 'alerts') this.run('alerts');
+        else if (start) this.run(start);
       },
       error: (e) => this.error.set(apiError(e)),
     });

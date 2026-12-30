@@ -10,19 +10,20 @@ import { ChatMessage } from './chat-message';
 import { ChatControlsPanel, ChatResourcesPanel } from './chat-panel';
 import { ChatPromptDialog } from './chat-prompt';
 import { ChatConversations, ChatFunctions, ChatListingPicker } from './chat-side';
-import { ChatStore } from './chat.store';
+import { ChatStore, startFunction } from './chat.store';
 
-const FN_LABEL: Record<string, string> = { alerts: 'Find what to ask', message: 'Write message', refine: 'Change the message' };
+const FN_LABEL: Record<string, string> = { alerts: 'Find what to ask', intro: 'Simple message', questions: 'Questions',
+  message: 'Full message', refine: 'Change the message' };
 
 /** The settings a turn changed against the turn before it, as short chips ("tone: formal"). */
 export function changedControls(turn: ChatTurn, before: ChatTurn | undefined): string[] {
-  const keys = ['language', 'translation', 'tone', 'length', 'model'] as const;
+  const keys = ['language', 'translation', 'tone', 'length', 'model', 'mention_pets'] as const;
   return keys.filter((k) => before && (turn.controls[k] ?? null) !== (before.controls[k] ?? null))
-    .map((k) => `${k}: ${turn.controls[k] ?? 'none'}`);
+    .map((k) => k === 'mention_pets' ? `pets: ${turn.controls[k] ? 'mentioned' : 'left out'}` : `${k}: ${turn.controls[k] ?? 'none'}`);
 }
 
 /**
- * Chat page (/chat, /chat/:shortId?start=alerts): write to a landlord about one listing. Left box: the listing, the
+ * Chat page (/chat, /chat/:shortId?start=intro|alerts): write to a landlord about one listing. Left box: the listing, the
  * functions, the conversations. Centre: the turns, the alerts and message bubbles, the chat box. Right panel: the
  * controls and what a prompt is made of. A turn is an agent run of kind chat; the store polls until it ends.
  */
@@ -54,11 +55,13 @@ export function changedControls(turn: ChatTurn, before: ChatTurn | undefined): s
   } @else {
     <div class="fh-cthread">
       @if (!conv()?.turns?.length && !store.busy()) {
-        <div class="fh-cempty">No turn yet. Start with <b>Find what to ask</b> (a checklist of what to notice and ask), or go straight to
-          <b>Write message</b>.
+        <div class="fh-cempty">No turn yet. Start with a <b>Simple message</b> (who you are and that you are interested, no
+          questions). <b>Find what to ask</b> lists the questions, for a <b>Questions</b> follow-up once the landlord answers;
+          <b>Full message</b> puts everything in one.
           <div class="d-flex gap-2 mt-2 justify-content-center">
-            <button type="button" class="fh-btn-glow" (click)="store.run('alerts')">Find what to ask</button>
-            <button type="button" class="fh-btn-ghost" (click)="store.run('message')">Write message</button>
+            <button type="button" class="fh-btn-glow" (click)="store.run('intro')">Simple message</button>
+            <button type="button" class="fh-btn-ghost" (click)="store.run('alerts')">Find what to ask</button>
+            <button type="button" class="fh-btn-ghost" (click)="store.run('message')">Full message</button>
           </div></div>
       }
       @if (turns().length) { <div class="fh-csec-h">Turns <fh-info id="chat.thread" /></div> }
@@ -99,10 +102,10 @@ export function changedControls(turn: ChatTurn, before: ChatTurn | undefined): s
 
     <div class="fh-cbox">
       <textarea class="form-control" rows="2" [(ngModel)]="text" [disabled]="store.busy()"
-        [placeholder]="hasVersion() ? 'Type a change: shorter, more formal, don\\'t ask about parking… (Enter sends, Shift+Enter: new line)' : 'Anything the message should say or avoid (Enter writes the message)'"
+        [placeholder]="hasVersion() ? 'Type a change: shorter, more formal, don\\'t ask about parking… (Enter sends, Shift+Enter: new line)' : 'Anything the message should say or avoid (Enter writes the simple message)'"
         aria-label="Your message to the chat" (keydown.enter)="send($event)"></textarea>
       <button type="button" class="fh-btn-glow" [disabled]="store.busy() || (hasVersion() && !text.trim())" (click)="send()">
-        {{ hasVersion() ? 'Send' : 'Write message' }}</button>
+        {{ hasVersion() ? 'Send' : 'Simple message' }}</button>
     </div>
   }
   @if (promptOf(); as id) { <fh-chat-prompt [turnId]="id" (closed)="promptOf.set(null)" /> }`,
@@ -142,7 +145,7 @@ export class ChatPage {
       untracked(() => {
         if (conv && conv !== this.store.conversation()?.id) {
           if (id) this.store.load(id, null, conv); else this.store.openConversation(conv);
-        } else if (id && id.toUpperCase() !== this.store.shortId()) this.store.load(id, start === 'alerts' ? 'alerts' : null);
+        } else if (id && id.toUpperCase() !== this.store.shortId()) this.store.load(id, startFunction(start));
         else if (!id && !conv) { this.store.stop(); this.store.shortId.set(null); this.store.conversation.set(null); this.store.resources.set(null); }
       });
     });
@@ -159,14 +162,14 @@ export class ChatPage {
   protected versionOf(t: ChatTurn): number | string { return this.conv()?.versions.find((v) => v.turn_id === t.id)?.version ?? '?'; }
   protected retry(t: ChatTurn): void { this.store.run(t.function, t.user_text ?? undefined); }
 
-  /** Enter sends (a change once a version exists, else the first message); Shift+Enter adds a line. */
+  /** Enter sends (a change once a version exists, else the simple first message); Shift+Enter adds a line. */
   protected send(ev?: Event): void {
     if (ev && (ev as KeyboardEvent).shiftKey) return;
     ev?.preventDefault();
     if (this.store.busy()) return;
     const text = this.text.trim();
     if (this.hasVersion()) { if (!text) return; this.store.run('refine', text); }
-    else this.store.run('message', text || undefined);
+    else this.store.run('intro', text || undefined);
     this.text = '';
   }
 }

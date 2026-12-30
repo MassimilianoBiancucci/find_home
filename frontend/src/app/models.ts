@@ -516,12 +516,18 @@ export interface RecomputeStatus {
 }
 
 // ── Chat page (GET|POST /api/chat/...; guide/architecture/chat.md) ──────────────────────────────────────────────
-export type ChatFunctionKey = 'alerts' | 'message' | 'refine';
+export type ChatFunctionKey = 'alerts' | 'intro' | 'questions' | 'message' | 'refine';
+/** The functions that write a new message version (a change, `refine`, keeps the kind of the version it changed). */
+export type MessageKind = 'intro' | 'questions' | 'message';
 export type ChatModel = 'haiku' | 'sonnet' | 'opus';
 export type AlertKind = 'missing' | 'ambiguous' | 'contradiction' | 'red_flag' | 'answered';
-export interface ChatFunction { key: 'alerts' | 'message'; label: string; help: string; schema: string; description: string; }
+export interface ChatFunction { key: Exclude<ChatFunctionKey, 'refine'>; label: string; help: string; schema: string; description: string; }
 /** A turn's controls; missing keys fall back to contact.yaml `defaults`. */
-export interface ChatControls { language?: string; translation?: string | null; tone?: string; tone_text?: string; length?: string; model?: ChatModel; }
+export interface ChatControls {
+  language?: string; translation?: string | null; tone?: string; tone_text?: string; length?: string; model?: ChatModel;
+  /** false: the message leaves the pets out (and the pet questions), to raise them later */
+  mention_pets?: boolean;
+}
 export interface ChatTurn {
   id: string; conversation_id: string; seq: number; function: ChatFunctionKey; user_text: string | null;
   controls: ChatControls & { described?: Record<string, string> }; seen: Record<string, string>; full_prompt: boolean;
@@ -536,6 +542,7 @@ export interface ChatAlert {
 export interface MessageVersion {
   id: string; turn_id: string; version: number; language: string; body: string; translation: string | null;
   translation_language: string | null; placeholders: string[]; asked: string[]; note: string | null; created_at: string;
+  kind: MessageKind;
 }
 export interface Conversation {
   id: string; listing_id: string; short_id: string; session_id: string; model: ChatModel | null; sent_at: string | null;
@@ -550,7 +557,7 @@ export interface ChatSection { path: string; label: string; /** its value in con
 export interface ChatQuestion { id: string; topic: string; when: string; text: string; keep: boolean | 'model'; reason: string; }
 export interface ContactDefaults {
   language?: string; languages?: string[]; translation?: string | null; tone: string; tones: Record<string, string>;
-  length: string; lengths: Record<string, [number, number]>; model: { alerts: ChatModel; message: ChatModel };
+  length: string; lengths: Record<string, [number, number]>; model: { alerts: ChatModel; message: ChatModel }; mention_pets?: boolean;
 }
 export interface ChatResources {
   short_id: string; listing_id: string; contact_file: string; sections: ChatSection[]; defaults: ContactDefaults;

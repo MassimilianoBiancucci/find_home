@@ -485,7 +485,7 @@ export class CandidatesPage implements OnInit, OnDestroy {
       case 'Enter': if (r) this.open(r); break;
       case 's': if (r) this.setStatus(r, 'shortlisted'); break;
       case 'a': if (r) this.setStatus(r, 'archived'); break;
-      case 'w': if (r) this.router.navigate(['/chat', r.short_id], { queryParams: { start: 'alerts' } }); break;
+      case 'w': if (r) this.router.navigate(['/chat', r.short_id], { queryParams: { start: 'intro' } }); break;
       case 'l': if (r) this.picker.set({ mode: 'like', tags: new Set(), note: '' }); break;
       case 'r': if (r) this.picker.set({ mode: 'dislike', tags: new Set(), note: '' }); break;
       case '/': (document.querySelector('input[placeholder^="search"]') as HTMLInputElement | null)?.focus(); ev.preventDefault(); break;

@@ -31,8 +31,10 @@ export function alertSummary(alerts: ChatAlert[]): string {
     <div class="fh-cbubble-head">
       <b>Alerts</b><fh-info id="chat.alerts" />
       <span class="fh-csum">{{ summary() }}</span>
-      <button type="button" class="fh-btn-glow ms-auto" [disabled]="store.busy()" (click)="store.run('message')"
-        title="Write the message from the ticked alerts">Write message →</button>
+      <button type="button" class="fh-btn-glow ms-auto" [disabled]="store.busy()" (click)="store.run('questions')"
+        title="A short follow-up that asks only the ticked alerts and your usual questions">Questions →</button>
+      <button type="button" class="fh-btn-ghost" [disabled]="store.busy()" (click)="store.run('message')"
+        title="A first message with your presentation and the ticked alerts">Full message</button>
     </div>
     @for (a of alerts(); track a.id) {
       <div class="fh-calert" [class.off]="!a.selected">
