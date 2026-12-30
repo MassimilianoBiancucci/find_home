@@ -348,7 +348,7 @@ mode edits the pieces and saves them through the config writer. Its Zones bubble
 **Clear zones**.
 
 A **reach piece** is a zones piece (`source: reach`) that follows a rule saved with it
-([`AreaReach`](../../backend/src/findhome/config/models.py#L245), `reach: {from, max_min, window, exclude_estimates}`):
+([`AreaReach`](../../backend/src/findhome/config/models.py#L244), `reach: {from, max_min, window, exclude_estimates}`):
 the zones within `max_min` minutes of transit from one point or the weighted mix (`from: weighted`), in one travel
 period (`window`; absent: every period, weighted), optionally without straight-line estimates. The **Reach** tool adds
 one; its rule is set on its card in Area pieces (From chips, Travel period, Within slider, Exclude estimates), which
@@ -559,11 +559,11 @@ flowchart TD
 | Step | Code |
 |---|---|
 | extent around the address | [`house_extent()`](../../backend/src/findhome/zone/house.py#L72) |
-| walks, paths, counts and the nearby targets for the map (`nearby`) | [`walk_paths()`](../../backend/src/findhome/zone/house.py#L90) (edge geometry from `Network.edges[idx]`, reversed when stored the other way) |
-| house indices, stops, station walks | [`house_analysis()`](../../backend/src/findhome/zone/house.py#L230), [`station_walks()`](../../backend/src/findhome/zone/house.py#L204) |
+| walks, paths, counts and the nearby targets for the map (`nearby`) | [`walk_paths()`](../../backend/src/findhome/zone/house.py#L99) (edge geometry from `Network.edges[idx]`, reversed when stored the other way) |
+| house indices, stops, station walks | [`house_analysis()`](../../backend/src/findhome/zone/house.py#L242), [`station_walks()`](../../backend/src/findhome/zone/house.py#L204) |
 | cache version: zone inputs, poi.yaml, centroids, coordinates | [`version()`](../../backend/src/findhome/zone/house.py#L219) |
 
-`GET /api/listings/{id}/location` ([`location()`](../../backend/src/findhome/api/routers/house.py#L118)) serves the cached payload
+`GET /api/listings/{id}/location` ([`location()`](../../backend/src/findhome/api/routers/house.py#L119)) serves the cached payload
 ([`house_payload()`](../../backend/src/findhome/api/routers/house.py#L52); computed in a few seconds when missing) and adds what depends on stored rows:
 - **station estimate** per point ([`estimates()`](../../backend/src/findhome/zone/house.py#L332)): for each trip window, the cheapest
   `walk(home → station) + centroid_commute(station → point)`; then the window-weighted mean. Without station rows,
@@ -572,7 +572,7 @@ flowchart TD
 - **insight lines** ([`insights()`](../../backend/src/findhome/zone/house.py#L472)): each set's walk against the zone median, and each point's minutes (the
   exact route when computed, else the estimate: the reach's minutes) against the zone and as "better than N % of zones".
 
-`POST /api/listings/{id}/transit` ([`transit()`](../../backend/src/findhome/api/routers/house.py#L199)) is the only call that uses ResRobot. It is triggered
+`POST /api/listings/{id}/transit` ([`transit()`](../../backend/src/findhome/api/routers/house.py#L200)) is the only call that uses ResRobot. It is triggered
 by the two buttons of the Routes card (one per tab): `which=points` for your points
 ([`point_destinations()`](../../backend/src/findhome/domain/probe.py#L134)), `which=services` for the place walked to of each service set (the nearest, or your choice), reached on a
 weekday at `house.services_depart` (`all`, the default, does both). Itineraries go through [`trips_to()`](../../backend/src/findhome/domain/probe.py#L234) and are cached in `routing_cache` per ~100 m
@@ -650,21 +650,25 @@ comes from filtering on posting dates.
   when computed, else the free estimate): a listing is rejected when every point of the category is farther than the
   limit, and the reason says when an estimate decided it (`max_commute_min_by_category.work (estimate)`). Without a
   house analysis there are no minutes and the limit is not judged
-  ([`reach_by_category()`](../../backend/src/findhome/domain/scoring.py#L74)).
+  ([`reach_by_category()`](../../backend/src/findhome/domain/scoring.py#L77)).
   `move_in_to` rejects a later move-in; `move_in_from_slack_days` (unset: any earlier date passes) rejects a move-in
-  more than that many days before `move_in_from` (`move_in_from_slack`). An unknown move-in passes (it is a listing
+  more than that many days before `move_in_from` (`move_in_from_slack`). Both judge the first day you could move in
+  ([`move_in_date()`](../../backend/src/findhome/domain/move_in.py#L33)): **today** when the home is available now, that
+  is when the ad's words say so (`attributes.move_in_raw`: "Nu", "snarast", "omgående") or its start date has passed,
+  else its date. "Now" is never stored as a date; the stored scores keep the answer of the day they were computed,
+  until the listing is refreshed or the scores recomputed. An unknown move-in passes (it is a listing
   issue, not a rejection). Candidates colours the date green inside the window, amber before it within the slack,
   red outside. The slack is a database filter only: browser searches send no date, so changing it needs no scan.
 - **space** blends a size ramp (`min_size_m2` → `ideal_size_m2`) with a rooms ramp (`min_rooms_rok` →
   `ideal_rooms_rok`, weight `rooms_weight`, 0.3) when `ideal_rooms_rok` is set and the rooms are known, so a one-room
-  flat scores below a two-room one of the same size ([`_space()`](../../backend/src/findhome/domain/scoring.py#L96)).
+  flat scores below a two-room one of the same size ([`_space()`](../../backend/src/findhome/domain/scoring.py#L99)).
 - Each enabled preference group returns a 0..1 score or `None` when its data is missing (for example cost while
   `max_rent_sek` and `ideal_rent_sek` are unset). The total is the weighted mean of the groups that returned a
   score. Groups: cost, space, cat_suitability, building_comfort,
   contract_availability, area (the area function's score; its breakdown keeps the contributions), transport and
-  services ([`_transport()`](../../backend/src/findhome/domain/scoring.py#L196),
-  [`_services()`](../../backend/src/findhome/domain/scoring.py#L213)), and
-  neighbourhood ([`_neighbourhood()`](../../backend/src/findhome/domain/scoring.py#L166)).
+  services ([`_transport()`](../../backend/src/findhome/domain/scoring.py#L199),
+  [`_services()`](../../backend/src/findhome/domain/scoring.py#L216)), and
+  neighbourhood ([`_neighbourhood()`](../../backend/src/findhome/domain/scoring.py#L169)).
 - **transport** is the home's transport score / 100, **services** the home's services score / 100, both from the
   house analysis. The home transport score blends access with **reach**, the transit minutes to your points
   ([`house_scores()`](../../backend/src/findhome/zone/house.py#L420)):
@@ -722,7 +726,7 @@ flowchart LR
 | Moment | Code |
 |---|---|
 | Scripted scan (it reads the pages itself) | [`scan_site()`](../../backend/src/findhome/scanning/runner.py#L196) |
-| A details page post, the agent's quoted values | [`raw_detail()`](../../backend/src/findhome/jobs/details.py#L190), [`submit_details()`](../../backend/src/findhome/jobs/details.py#L266) |
+| A details page post, the agent's quoted values | [`raw_detail()`](../../backend/src/findhome/jobs/details.py#L191), [`submit_details()`](../../backend/src/findhome/jobs/details.py#L267) |
 | Exact routes to your points: the button, the step for homes ≥ the threshold | [`transit()`](../../backend/src/findhome/api/routers/house.py#L200), [`compute_routes()`](../../backend/src/findhome/routes_exact.py#L57) |
 | A nearby service excluded, restored or chosen: the viewed home at once, the others in the queue | [`services.py`](../../backend/src/findhome/api/routers/services.py), [`service_places.py`](../../backend/src/findhome/service_places.py) |
 | Recompute | [`recompute()`](../../backend/src/findhome/api/routers/scoring.py#L77), [`_recompute_all()`](../../backend/src/findhome/api/routers/scoring.py#L116) |
@@ -737,7 +741,7 @@ listings; its menu, the **active** ones or **all**. Each choice asks `POST /api/
 first and opens a confirmation with the counts: listings scored, house analyses (and their seconds), geocoder calls,
 ResRobot calls (always 0). Then `{scope, background: true}` runs [`refresh_rows()`](../../backend/src/findhome/rescore.py#L143)
 in the background, committing after each step; `GET /api/scores/recompute/status` reports the phase (geocoding,
-analysing, scoring). The scopes ([`scope_rows()`](../../backend/src/findhome/api/routers/scoring.py#L56)):
+analysing, scoring). The scopes ([`scope_rows()`](../../backend/src/findhome/api/routers/scoring.py#L57)):
 
 | Scope | Listings |
 |---|---|

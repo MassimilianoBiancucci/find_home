@@ -121,6 +121,8 @@ def document_to_listing(doc: dict, site_slug: str = "qasa") -> ListingIn:
     attrs["photo_count"] = len(photos)     # tells the UI the gallery is complete (older scans kept only 6)
     if doc.get("endDate") is None:
         attrs["open_ended"] = True     # "Tillsvidare"
+    # a card without a start date is one the page shows as "Nu" (startAsap); same wording as detail_to_listing
+    attrs["move_in_raw"] = f"{_date(doc.get('startDate')) or 'Nu'} → {_date(doc.get('endDate')) or 'Tillsvidare'}"
     return ListingIn(
         source=SourceIn(site_slug=site_slug, external_id=str(doc["id"]), url=f"{BASE}/se/sv/home/{doc['id']}",
                         method="script"),

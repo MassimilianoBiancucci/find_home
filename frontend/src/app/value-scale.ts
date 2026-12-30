@@ -50,6 +50,12 @@ export function rateValue(v: number | null | undefined, f: ValueField, s: ScaleF
   return { score, colour, title: `${fmt(Math.round(v * 10) / 10)}: ${fails ? 'past your limit · ' : ''}${parts.join(' · ')}` };
 }
 
+type MoveIn = Pick<Listing, 'available_from' | 'move_in_now'>;
+/** The first day you could move in (ISO): today for a home available now, else the ad's date; null when unknown. */
+export function moveInDate(l: MoveIn): string | null {
+  return l.move_in_now ? new Date().toLocaleDateString('sv-SE') : l.available_from ?? null;
+}
+
 /**
  * A move-in date against your window: inside it green, before it amber (you would pay two rents or wait), after it
  * red (the move_in_to hard filter rejects it), and red more than slack_days before it (move_in_from_slack_days). No window set: no colour. ISO dates compare as strings.
@@ -87,5 +93,9 @@ export class ValueScaleStore {
     return rateValue(valueOf(l, f), f, this.scale()?.fields[f]);
   }
 
-  moveIn(l: Pick<Listing, 'available_from'>): ValueRating | null { return rateMoveIn(l.available_from, this.scale()?.move_in); }
+  /** The move-in against your window; a home available now is judged on today, and its tooltip says so. */
+  moveIn(l: MoveIn): ValueRating | null {
+    const r = rateMoveIn(moveInDate(l), this.scale()?.move_in);
+    return r && l.move_in_now ? { ...r, title: `Available now, today ${r.title}` } : r;
+  }
 }

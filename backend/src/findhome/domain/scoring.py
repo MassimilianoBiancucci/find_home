@@ -10,6 +10,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from findhome.config.loader import ConfigBundle
+from findhome.domain.move_in import move_in_date
 
 
 def _lin(value: float, good: float, bad: float) -> float:
@@ -26,9 +27,11 @@ def _as_date(v: Any) -> date | None:
 
 
 def hard_filter_failures(hf: dict[str, Any], listing: dict[str, Any], area: dict[str, Any] | None = None,
-                         reach: dict[str, list[tuple[float, bool]]] | None = None) -> list[str]:
+                         reach: dict[str, list[tuple[float, bool]]] | None = None,
+                         today: date | None = None) -> list[str]:
     """The hard filters the listing fails. `reach`: per point category, the reach's (minutes, exact) of its points
-    (exact routes when computed, else the free estimate); a category without minutes is never rejected."""
+    (exact routes when computed, else the free estimate); a category without minutes is never rejected.
+    The move-in window is judged on the first day you could move in: today for a home available now."""
     fails: list[str] = []
     rent, size, rooms = listing.get("rent_sek"), listing.get("size_m2"), listing.get("rooms_rok")
     if hf.get("max_rent_sek") and rent is not None and rent > hf["max_rent_sek"]:
@@ -56,7 +59,7 @@ def hard_filter_failures(hf: dict[str, Any], listing: dict[str, Any], area: dict
             fails.append("areas_exclude")
     elif area.get("score") == 0:
         fails.append("outside_search_area")
-    avail = _as_date(listing.get("available_from"))
+    avail = move_in_date(listing, today)
     if avail and hf.get("move_in_to") and avail > _as_date(hf["move_in_to"]):
         fails.append("move_in_to")
     slack = hf.get("move_in_from_slack_days")             # early is fine up to a point: then two rents for too long
@@ -143,7 +146,7 @@ def _contract(p, hf, L):
         return None, "contract type unknown"
     s = 0.6 + (p.get("first_hand_bonus", 0.3) if ct == "first_hand" else 0)
     months = L.get("max_duration_months")
-    start, end = _as_date(L.get("contract_start")), _as_date(L.get("contract_end"))
+    start, end = _as_date(L.get("contract_start")) or move_in_date(L), _as_date(L.get("contract_end"))
     if months is None and start and end:
         months = (end.year - start.year) * 12 + end.month - start.month
     if months is not None and months < p.get("min_contract_months", 12):

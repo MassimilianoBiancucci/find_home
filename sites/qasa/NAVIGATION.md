@@ -8,7 +8,7 @@ separate Blocket Bostad scan would mostly find the same flats.
 ## 1. Purpose and coverage
 Rentals only, Sweden-wide. Stockholms län had 5 162 listings on 2026-10-31; 2 320 with "own home + pets allowed";
 1 149 when adding ≥2 rooms, ≤20 000 kr/month, ≥40 m². Home types: apartment, terrace_house (radhus), house/villa,
-cottage (stuga), corridor rooms. Contract dates: `startDate`, `endDate` (null = "Tillsvidare", open-ended).
+cottage (stuga), corridor rooms. Contract dates: `startDate` (null = "Nu", available now), `endDate` (null = "Tillsvidare", open-ended).
 
 ## 2. Access
 Search results and listing pages are public in a normal browser, no login, no cookie wall blocking content.

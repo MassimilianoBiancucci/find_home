@@ -15,6 +15,7 @@ from datetime import date, datetime
 from typing import Any
 
 from findhome.db import repo as db_repo
+from findhome.domain.move_in import is_now
 
 FACTS = (  # (label, column)
     ("kind", "listing_kind"), ("rooms (rok)", "rooms_rok"), ("size m²", "size_m2"), ("rent kr/month", "rent_sek"),
@@ -108,7 +109,10 @@ def settled_facts(L: dict[str, Any]) -> list[dict[str, str]]:
     for u in attrs.get("utilities") or []:
         if _INCLUDED.search(str(u)):
             out.append({"fact": f"included in the rent: {u}", "source": "attributes.utilities", "quote": str(u)})
-    if L.get("available_from"):
+    if is_now(L):
+        out.append({"fact": "available now", "source": "available from field",
+                    "quote": str(attrs.get("move_in_raw") or "")})
+    elif L.get("available_from"):
         out.append({"fact": f"available from {_jsonable(L['available_from'])}", "source": "available from field",
                     "quote": str(attrs.get("move_in_raw") or "")})
     return out
@@ -118,6 +122,8 @@ def pack_from_rows(L: dict[str, Any], *, sources: list[dict], issues: list[dict]
     """The pack from plain rows (no database), so tests can build one from fictional dicts."""
     attrs = L.get("attributes") or {}
     facts = {label: L.get(col) for label, col in FACTS if L.get(col) not in (None, "", "unknown")}
+    if is_now(L):
+        facts["available from"] = "now"
     description = (L.get("description_excerpt") or "")[:DESCRIPTION_MAX]
     return ContextPack(
         short_id=L["short_id"], listing_id=str(L["id"]), facts=_jsonable(facts), title=L.get("title") or "",

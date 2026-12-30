@@ -12,6 +12,8 @@ from datetime import date
 from dataclasses import asdict, dataclass
 from typing import Any, Literal
 
+from findhome.domain.move_in import says_now
+
 Cls = Literal["not_in_source", "check_extraction", "attention"]
 
 
@@ -52,7 +54,7 @@ def listing_issues(L: dict[str, Any]) -> list[Issue]:
     page: Cls = "not_in_source" if read else "check_extraction"
     hint = READ if read else UNREAD
     out: list[Issue] = []
-    if not L.get("available_from"):
+    if not L.get("available_from") and not says_now(a):
         if a.get("move_in_raw"):
             out.append(Issue("move_in_missing", f"No move-in date (the ad says “{a['move_in_raw']}”)",
                              "not_in_source", "The ad gives words, not a date: ask the landlord when you can move in."))

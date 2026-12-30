@@ -42,7 +42,7 @@ flowchart LR
 | Step | Code |
 |---|---|
 | Sections, a saved card | [`sections_view()`](../../backend/src/findhome/chat/sections.py#L82), [`save_section()`](../../backend/src/findhome/api/routers/chat.py#L149) |
-| Context pack | [`build_pack()`](../../backend/src/findhome/chat/context.py#L139) |
+| Context pack | [`build_pack()`](../../backend/src/findhome/chat/context.py#L145) |
 | Prompt render | [`render()`](../../backend/src/findhome/chat/prompts.py#L114) |
 | Start a turn | [`service.start_turn()`](../../backend/src/findhome/chat/service.py#L95), [`launcher.start_turn()`](../../backend/src/findhome/agentrun/launcher.py#L233) |
 | Store the result | [`on_chat_finished()`](../../backend/src/findhome/chat/service.py#L153) |
@@ -107,25 +107,25 @@ flowchart TD
 
 ## Context pack
 
-[`build_pack()`](../../backend/src/findhome/chat/context.py#L139) turns one listing into the prompt's listing block.
+[`build_pack()`](../../backend/src/findhome/chat/context.py#L145) turns one listing into the prompt's listing block.
 It is not the agent digest ([agent_contract.md](agent_contract.md#reading-digests-first)), which is about 150 tokens
 and cuts the description to 280 characters: ambiguities hide in the full text and in `attributes`. The pack holds:
 
-- **Facts**: the listing's columns ([`FACTS`](../../backend/src/findhome/chat/context.py#L19)), unknown values left out;
+- **Facts**: the listing's columns ([`FACTS`](../../backend/src/findhome/chat/context.py#L20)), unknown values left out;
 - **Description**: title and the full stored text (up to 10 000 characters), with its detected language;
 - **Attributes**: the fixed keys and the site keys that carry a fact a landlord could be asked about
-  ([`ATTRIBUTE_KEYS`](../../backend/src/findhome/chat/context.py#L29));
+  ([`ATTRIBUTE_KEYS`](../../backend/src/findhome/chat/context.py#L30));
 - **Pets** (status, source, evidence), **Ad status** per site, **Issues** (as on the listing page), the **Site**.
-- **Settled facts** ([`settled_facts()`](../../backend/src/findhome/chat/context.py#L91)): what the app is sure of, so
+- **Settled facts** ([`settled_facts()`](../../backend/src/findhome/chat/context.py#L92)): what the app is sure of, so
   the model never asks about it again: pets allowed or refused (from the pet status), a fixed end date, the contract
   type, utilities the ad says are included, the move-in date.
 
-The language of the ad ([`detect_language()`](../../backend/src/findhome/chat/context.py#L79)) is a stop-word count:
+The language of the ad ([`detect_language()`](../../backend/src/findhome/chat/context.py#L80)) is a stop-word count:
 `sv`, `en`, `mixed` (both clearly present, "for English scroll down") or `other`. The message's default language
 follows it; a mixed ad gets Swedish.
 
-[`render_pack()`](../../backend/src/findhome/chat/context.py#L176) writes the sections in a fixed order
-([`SECTION_ORDER`](../../backend/src/findhome/chat/context.py#L34)) with dates only, so the same listing gives the same
+[`render_pack()`](../../backend/src/findhome/chat/context.py#L182) writes the sections in a fixed order
+([`SECTION_ORDER`](../../backend/src/findhome/chat/context.py#L35)) with dates only, so the same listing gives the same
 prompt prefix.
 
 ## Your details

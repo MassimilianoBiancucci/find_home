@@ -30,8 +30,8 @@ MONTHS = {"JAN": 1, "FEB": 2, "MAR": 3, "APR": 4, "MAJ": 5, "JUN": 6, "JUL": 7, 
 
 def _parse_period(period: str | None, seen: date | None = None) -> tuple[date | None, date | None, bool]:
     """'1 JAN 2027 – 1 JAN 2029' / 'NU – TILLSVIDARE' / '29 NOV – 14 FEB 2027' -> (start, end, open_ended).
-    'NU' (available now) gives start None. A start without a year takes the year of a dated end (minus one if
-    later); with an open end, the next occurrence on or after `seen` (the day the card was seen, default today)."""
+    'NU' (available now) gives start None. A start without a year is the next such day on or after `seen`
+    (the day the card was seen, default today); when that is not before a dated end, the last one before the end."""
     if not period:
         return None, None, False
     parts = [p.strip().upper() for p in re.split(r"\s[–-]\s", period)]
@@ -52,17 +52,16 @@ def _parse_period(period: str | None, seen: date | None = None) -> tuple[date | 
 
     open_ended = parts[1].startswith("TILLSVIDARE")
     end = None if open_ended else one(parts[1])
-    if end:
-        start = one(parts[0], end.year)
-        if start and start > end:
-            start = start.replace(year=start.year - 1)
-        return start, end, open_ended
     start = one(parts[0])                              # a year of its own
     if start is None:
         seen = seen or date.today()
         start = one(parts[0], seen.year)
         if start and start < seen:
             start = one(parts[0], seen.year + 1)
+        if start and end and start >= end:
+            start = one(parts[0], end.year)
+            if start and start >= end:
+                start = one(parts[0], end.year - 1)
     return start, end, open_ended
 
 

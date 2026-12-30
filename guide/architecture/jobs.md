@@ -29,7 +29,7 @@ evidence, the outcome) that can be undone. Types register in
 One filter for every job type ([`subset_sql()`](../../backend/src/findhome/jobs/subset.py)): `sites`,
 `origin_sites`, `pet_status`, `pet_source`, `status` (default: not rejected or archived), `new_since`,
 `passes_hard_filters`, `short_ids`, `exclude_checked_within_days` (uses `listings.pet_checked_at`, so a listing
-the agent or you checked recently is skipped), `missing_fields` (no move-in, no photos, no description, no street
+the agent or you checked recently is skipped), `missing_fields` (no move-in, neither a date nor "now", no photos, no description, no street
 number, or a page never read), `exclude_details_checked_within_days` (`attributes.details_checked_at`), `agent_run`
 (the listings a browser scan run saw), `ad_status_in` (a source, on the chosen `sites`, in one of these ad statuses),
 `not_seen_since_last_scan` (a source the site's last completed scan did not list), `min_score` (scoring at or above,
@@ -39,7 +39,7 @@ chosen sites whose status was never checked, was last confirmed more than `agent
 ago, or that the last scan did not list and no check followed that scan; with `ad_status_in` both conditions hold for
 the same source, so the closed old source of a reposted ad never makes the open one due. "Not listed" leaves a minute
 of margin: a browser scan's run row is created when its first page is imported, just after that page's cards were
-marked seen; [`subset_sql()`](../../backend/src/findhome/jobs/subset.py#L31)) and `order` (`score_desc`, `newest`, `oldest`). The first `n`
+marked seen; [`subset_sql()`](../../backend/src/findhome/jobs/subset.py#L34)) and `order` (`score_desc`, `newest`, `oldest`). The first `n`
 matches are frozen into `job_items` when the execution starts ([`create_run()`](../../backend/src/findhome/jobs/service.py#L105));
 `POST /api/jobs/{key}/preview` counts the matches before you start.
 
@@ -115,16 +115,16 @@ A browser site's listing page is read by its `sites/<site>/detail_extract.js`, w
 with `window.FH_POST = {api, site, run, job_run}`. The script posts its result to `POST /api/inbox/raw` (kind
 `detail`; only from the site's own origin and for an open agent run, see
 [agent_contract.md](agent_contract.md#file-inbox-agents-without-api-access)), so the page's data never passes
-through the agent's context. [`raw_detail()`](../../backend/src/findhome/jobs/details.py#L190) maps it with the site's
+through the agent's context. [`raw_detail()`](../../backend/src/findhome/jobs/details.py#L191) maps it with the site's
 `detail_to_listing`, writes only the values the page had (a missing value never overwrites a stored one), merges
 `attributes`, sets `details_checked_at`, and records the item: `changed` / `unchanged` with before and after,
 `gone` (the ad is gone), `unread` (the page state could not be read) or `translated` (the run stops). The answer to
 the agent names the fields still missing ([`missing_in()`](../../backend/src/findhome/jobs/details.py#L68): move-in,
 photos, floor plan, description, street number, balcony, furnishing, build year). A floor plan is not listed when the ad's text
-says it has none ("Planritning saknas", [`says_no_floorplan()`](../../backend/src/findhome/domain/issues.py#L38)).
+says it has none ("Planritning saknas", [`says_no_floorplan()`](../../backend/src/findhome/domain/issues.py#L40)).
 For those, the agent reads the page's free text and sends each value with its
 quote (`findhome jobs submit <job_run> <id> --fields-file f.json`,
-[`submit_details()`](../../backend/src/findhome/jobs/details.py#L266)): move-in and contract dates, contract terms,
+[`submit_details()`](../../backend/src/findhome/jobs/details.py#L267)): move-in and contract dates, contract terms,
 deposit, max tenants, other costs, floor, balcony, furnishing, sleeping alcove, the build year (`build_year`: a
 year from 1800 to 3 years ahead the page states, "Byggår 1954"; a renovation year or a decade is not one), pets (through the pet precedence, source
 agent), and floor plans (`floorplan_urls`: the URLs of plans a link's text or an image's caption names, the quote being
@@ -134,14 +134,14 @@ set of quoted values the listing is refreshed at once (the passing ones get thei
 its score: [`refresh_listings()`](../../backend/src/findhome/rescore.py#L184)), so a move-in date read on the page
 rejects or admits the home without a recompute. A Qasa page read also
 sets the source's ad status (`ad_status_of()` in its `scanner.py`: `Home.status`, or no Home object). Undo
-([`undo_details()`](../../backend/src/findhome/jobs/details.py#L316)) puts back the fields an item changed, only while
+([`undo_details()`](../../backend/src/findhome/jobs/details.py#L317)) puts back the fields an item changed, only while
 the listing still holds the values it wrote.
 
 **In an update.** The pipeline's details step starts this job on its site's passing homes that are new or miss data
 ([pipeline.md](pipeline.md)); a manual browser scan chains nothing.
 
 **Scripted sites.** `listing_details_script` runs in the API process in the background
-([`run_details_script()`](../../backend/src/findhome/jobs/details.py#L353)): each item's page is read by the site's
+([`run_details_script()`](../../backend/src/findhome/jobs/details.py#L354)): each item's page is read by the site's
 scanner, the run closes `ok` when every item is done, and the touched listings are refreshed (analysis of the
 passing ones, then the score).
 
@@ -151,9 +151,9 @@ Every source (`listing_sources`) has an `ad_status`: `open` (you can apply), `un
 `applications_closed` (page still there, applications over), `rented`, `removed` or `not_found`, with
 `status_checked_at` and `status_evidence` (`{rule, value, http, url_final, …}`); every change is a row of
 `source_status_events` (`from_status`, `to_status`, `evidence`, `actor` scan / job / user), written only when the
-status changes ([`_bulk_ad_status()`](../../backend/src/findhome/db/repo.py#L245)). Nothing is deleted. A listing is
+status changes ([`_bulk_ad_status()`](../../backend/src/findhome/db/repo.py#L246)). Nothing is deleted. A listing is
 **open** while any of its sources is open or unknown, computed per request
-([`AD_OPEN_SQL`](../../backend/src/findhome/db/repo.py#L241)), so a flat let on one site but open on another stays.
+([`AD_OPEN_SQL`](../../backend/src/findhome/db/repo.py#L242)), so a flat let on one site but open on another stays.
 `GET /api/listings` hides closed listings by default (`closed=exclude | include | only`); Candidates has a "Hide
 closed" toggle, a status pill on closed rows and a clock at the end of a row whose status is stale (`ad_stale`:
 still open, but no open source confirmed in `stale_after_days`), the listing page a pill per source (evidence and check time on

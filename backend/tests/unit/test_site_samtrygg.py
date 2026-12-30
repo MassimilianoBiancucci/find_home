@@ -68,6 +68,9 @@ def test_a_start_without_a_year_takes_the_next_occurrence_after_the_day_seen():
     assert str(jan.available_from) == "2027-01-15"                       # a January start seen in December: next year
     same_day = convert(doc(period="5 nov – Tillsvidare", _seen="2026-11-05"))
     assert str(same_day.available_from) == "2026-11-05"
+    for period, start in (("4 dec – 4 dec 2027", "2026-12-04"), ("20 dec – 11 jun 2028", "2026-12-20"),
+                          ("1 dec – 31 dec 2027", "2026-12-01"), ("7 jun 2027 – 11 jun 2028", "2027-06-07")):
+        assert str(convert(doc(period=period, _seen="2026-11-05")).available_from) == start      # not the end's year
     now = convert(doc(period="Nu – 31 jan 2027", _seen="2026-11-05"))
     assert now.available_from is None and now.attributes["move_in_raw"] == "Nu"
     assert str(now.contract_end) == "2027-01-31"

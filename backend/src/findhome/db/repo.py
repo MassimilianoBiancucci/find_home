@@ -15,6 +15,7 @@ from findhome.db.runs_repo import create_scan_run, finish_scan_run  # noqa: F401
 from findhome.domain.building import building_age
 from findhome.domain.issues import issue_codes
 from findhome.domain.models import EvaluationIn, FeedbackIn, IngestItemResult, IngestRequest, IngestResult, ListingIn
+from findhome.domain.move_in import is_now
 from findhome.domain.normalize import build_year_from_text, content_hash, dedupe_key, new_short_id, normalize_address
 from findhome.pets import apply_pet, ingest_candidate
 
@@ -467,6 +468,7 @@ async def list_listings(conn, config_hash: str, status: str | None = None, kind:
     for r in rows:
         r["ad_stale"] = bool(r["ad_open"]) and (r["ad_checked_at"] is None or r["ad_checked_at"] < limit_at)
         r["issue_codes"] = issue_codes(r)               # computed, never stored (domain/issues.py)
+        r["move_in_now"] = is_now(r)                    # computed, never stored (domain/move_in.py)
         r["building_age"] = building_age(r.get("build_year"))      # computed, never stored (domain/building.py)
     return rows
 

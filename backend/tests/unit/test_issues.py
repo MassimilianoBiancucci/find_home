@@ -31,8 +31,9 @@ def test_missing_values_are_not_in_source_once_the_page_was_read():
 
 
 def test_move_in_words_address_coordinates_core_fields_and_translation():
-    words = by_code({**FULL, "available_from": None, "attributes": {"move_in_raw": "Nu"}})["move_in_missing"]
-    assert words.cls == "not_in_source" and "Nu" in words.label
+    words = by_code({**FULL, "available_from": None, "attributes": {"move_in_raw": "enligt överenskommelse"}})["move_in_missing"]
+    assert words.cls == "not_in_source" and "överenskommelse" in words.label
+    assert "move_in_missing" not in by_code({**FULL, "available_from": None, "attributes": {"move_in_raw": "Nu"}})
     partial = by_code({**FULL, "address_raw": "Exempelgatan, Exempelby"})
     assert partial["address_partial"].cls == "not_in_source" and "coords_approximate" in partial
     assert by_code({**FULL, "lat": None})["coords_missing"].cls == "check_extraction"

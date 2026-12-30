@@ -151,8 +151,8 @@ type Picker = { mode: 'like' | 'dislike'; tags: Set<string>; note: string } | nu
                 @case ('status') { <td><span class="fh-st-ctx" (contextmenu)="openStatusMenu($event, r)"
                   title="Right-click to change the status"><fh-status-badge [status]="r.status" [soft]="true" /></span></td> }
                 @case ('area') { <td>@if (r.origin_site) { <fh-site-logo class="me-1" [slug]="r.origin_site" [title]="originTip(r)" /> }{{ r.area }} <span class="text-body-secondary small">{{ r.address_raw }}</span></td> }
-                @case ('move_in') { <td class="text-nowrap" [style.color]="mv?.colour" [title]="mv?.title ?? (r.available_from ? '' : 'The ad gives no move-in date')">
-                  {{ r.available_from ? (r.available_from | date: 'd MMM y') : '–' }}</td> }
+                @case ('move_in') { <td class="text-nowrap" [style.color]="mv?.colour" [title]="mv?.title ?? (r.move_in_now ? 'Available now' : r.available_from ? '' : 'The ad gives no move-in date')">
+                  {{ r.move_in_now ? 'Now' : r.available_from ? (r.available_from | date: 'd MMM y') : '–' }}</td> }
                 @case ('feedback') { <td class="text-center"><fh-feedback-tip [last]="r.feedback_last ?? null" [guess]="r.feedback_guess ?? null" [auto]="r.feedback_auto_tags ?? []" /></td> }
                 @case ('issues') { <td class="text-center">@if (r.issue_codes?.length) { <fh-issue-tip [issues]="issuesOf(r)" /> }</td> }
                 @case ('rooms') { <td [style.color]="ro?.colour" [title]="ro?.title ?? ''">{{ num(r.rooms_rok) }}{{ r.has_sovalkov ? '+alkov' : '' }}</td> }

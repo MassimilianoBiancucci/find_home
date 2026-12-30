@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { Listing } from '../models';
+import { moveInDate } from '../value-scale';
 
 const W = 300;
 const mo = (n: number) => `${n} month${n === 1 ? '' : 's'}`;
@@ -104,8 +105,8 @@ export class ContractCell {
   protected pos = signal<{ left: number; top: number } | null>(null);
   protected type = computed(() => this.listing().contract_type?.replace('_', '-') ?? '');
   protected fixed = computed(() => !!this.listing().contract_end);
-  /** The contract's start, else the move-in date. */
-  protected start = computed(() => this.listing().contract_start ?? this.listing().available_from ?? null);
+  /** The contract's start, else the first day you could move in. */
+  protected start = computed(() => this.listing().contract_start ?? moveInDate(this.listing()));
   protected length = computed(() => (this.fixed() ? stayLength(this.start(), this.listing().contract_end) : ''));
   protected lines = computed(() => contractLines(this.listing()));
 
