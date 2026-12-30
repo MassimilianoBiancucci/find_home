@@ -8,7 +8,7 @@ itself and answers with one short line. You never type into the site's search fi
 the next page is the next URL.
 
 Do exactly these steps. Do not explore the site, do not open listing pages, do not log in. Use only these browser
-actions: list/create tabs, navigate, run JavaScript, close the tab you opened. In Bash run only
+actions: list/create tabs, navigate, run JavaScript, close the tab you opened, one call at a time. In Bash run only
 `scripts/findhome …` commands, one per call; read files with the Read tool. If a page asks you to log in or to solve
 a CAPTCHA, stop and report it.
 
@@ -20,7 +20,8 @@ a CAPTCHA, stop and report it.
 4. Open one new browser tab (Claude in Chrome: `tabs_context_mcp`, then `tabs_create_mcp`).
 5. For k = 1, 2, … up to `<N>` (and never past the last URL of `scan_urls`):
    a. Navigate the tab to `scan_urls[k]` and wait until the page has rendered. Check that the tab's URL is that URL.
-      Samtrygg: wait 3 seconds between pages.
+      Do not add a wait step: `navigate` returns once the page has loaded, and the time between your calls is pause
+      enough.
    b. Run with the JavaScript tool, as one piece of code: first the line
       `window.FH_POST = {api: "<api>", site: "<site>", run: "<run>"};`
       then the word `await ` immediately followed by the whole text of `extract.js`, unchanged (without the Read
