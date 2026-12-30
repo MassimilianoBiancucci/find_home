@@ -31,9 +31,10 @@ const STORED: { what: string; where: string; who: string }[] = [
 
     <h2>1 · What it does</h2>
     <ul>
-      <li><b>Simple message</b>: a short first message: who you are, that you are interested and a request to see the
-        home. No questions: landlords pass over a first message full of them. Opening the chat from a listing writes it
-        when the listing has no conversation yet.</li>
+      <li><b>Simple message</b>: a short first message: who you are, that you are interested, and that you would
+        gladly come and see it if the landlord is interested in you. It asks nothing: landlords pass over a first
+        message full of questions. Opening the chat from a listing
+        writes it when the listing has no conversation yet.</li>
       <li><b>Find what to ask</b>, on request: a checklist from everything the app knows about the listing. Each alert is missing
         information, something ambiguous, a contradiction (the rent in the text against the rent field), a red flag (no pets,
         a preference for companies, a very short let), or one of your usual questions the ad already answers, with the quote.
@@ -42,7 +43,7 @@ const STORED: { what: string; where: string; who: string }[] = [
         you again. Paste the landlord's reply in the chat box first and the message answers it.</li>
       <li><b>Full message</b>: one first message with your presentation and the questions together.</li>
       <li><b>Pets</b> (Controls): left out by default, so the message never mentions your pets and the pet questions are
-        not asked; turn it on, or ask in the chat box, when you are ready to raise them. The pet question is also left out
+        not asked; pick "mentioned", or ask in the chat box, when you are ready to raise them. The pet question is also left out
         when the listing already says pets are allowed.</li>
       <li><b>The chat box</b>: type a change ("shorter", "more formal", "don't ask about parking"); each change is a new
         version, and ◂ ▸ shows what it changed.</li>

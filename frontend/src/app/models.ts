@@ -550,6 +550,8 @@ export interface ChatControls {
   language?: string; translation?: string | null; tone?: string; tone_text?: string; length?: string; model?: ChatModel;
   /** false: the message leaves the pets out (and the pet questions), to raise them later */
   mention_pets?: boolean;
+  /** true: the simple message aims at being the tenant the landlord wants ("Best tenant") */
+  pitch?: boolean;
 }
 export interface ChatTurn {
   id: string; conversation_id: string; seq: number; function: ChatFunctionKey; user_text: string | null;
@@ -580,7 +582,7 @@ export interface ChatSection { path: string; label: string; /** its value in con
 export interface ChatQuestion { id: string; topic: string; when: string; text: string; keep: boolean | 'model'; reason: string; }
 export interface ContactDefaults {
   language?: string; languages?: string[]; translation?: string | null; tone: string; tones: Record<string, string>;
-  length: string; lengths: Record<string, [number, number]>; model: { alerts: ChatModel; message: ChatModel }; mention_pets?: boolean;
+  length: string; lengths: Record<string, [number, number]>; model: { alerts: ChatModel; message: ChatModel }; mention_pets?: boolean; pitch?: boolean;
 }
 export interface ChatResources {
   short_id: string; listing_id: string; contact_file: string; sections: ChatSection[]; defaults: ContactDefaults;

@@ -144,6 +144,8 @@ describe('Chat components', () => {
     expect(changedControls(t({ tone: 'formal', model: 'haiku' }), t({ tone: 'friendly', model: 'haiku' }))).toEqual(['tone: formal']);
     expect(changedControls(t({ tone: 'formal' }), undefined)).toEqual([]);
     expect(changedControls(t({ mention_pets: true }), t({ mention_pets: false }))).toEqual(['pets: mentioned']);
+    expect(changedControls(t({ pitch: true }), t({}))).toEqual(['simple message: best tenant']);
+    expect(changedControls(t({ pitch: false }), t({}))).toEqual([]);
   });
 
   it('skips the pet questions while the pets are left out', () => {

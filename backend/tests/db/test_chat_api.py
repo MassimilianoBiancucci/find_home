@@ -99,6 +99,17 @@ def test_simple_message_then_questions_with_the_pets_left_out(chat):
     assert [(v["version"], v["kind"]) for v in view["versions"]] == [(1, "intro"), (2, "questions"), (3, "questions")]
 
 
+def test_the_simple_message_as_the_best_tenant(chat):
+    client, _short_id, conv = chat
+    prompt = lambda view: client.get(f"/api/chat/turns/{view['turns'][-1]['id']}/prompt").json()["prompt"]    # noqa: E731
+    view = _turn(client, conv["id"], {"function": "intro"})
+    assert view["turns"][-1]["controls"]["pitch"] is False and "- pitch: standard" in prompt(view)
+    view = _turn(client, conv["id"], {"function": "refine", "controls": {"pitch": True}})
+    assert "pitch: best tenant" in prompt(view) and "(was standard" in prompt(view)
+    view = _turn(client, conv["id"], {"function": "intro", "controls": {"pitch": True}})
+    assert "- pitch: best tenant" in prompt(view) and "well placed for their work" in prompt(view)
+
+
 def test_a_bad_output_is_an_error_with_the_raw_text(chat):
     client, _, conv = chat
     view = _turn(client, conv["id"], {"function": "alerts", "text": "BAD_OUTPUT"})

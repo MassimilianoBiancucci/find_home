@@ -12,7 +12,7 @@ from findhome.chat.sections import questions_for, with_section
 from findhome.config.loader import read_yaml
 
 CONTROLS = {"language": "Swedish (the ad's language)", "translation": "none", "tone": "friendly: Warm.",
-            "length": "medium, 100 to 170 words", "channel": "Qasa application text", "pets": "PETS-SETTING"}
+            "length": "medium, 100 to 170 words", "channel": "Qasa application text", "pets": "PETS-SETTING", "pitch": "PITCH-SETTING"}
 
 
 @pytest.fixture(scope="module")
@@ -46,10 +46,12 @@ def test_the_simple_message_asks_nothing_and_the_questions_message_asks_only(con
                "text": "x"}]
     intro = _render("intro", contact, {}, alerts=alerts)
     assert "# Task: write a simple first message" in intro.prompt and "- pets: PETS-SETTING" in intro.prompt
+    assert "- pitch: PITCH-SETTING" in intro.prompt
     task = intro.prompt.split("# Task:", 1)[1]
     assert "Is electricity included?" not in task and "[viewing]" not in task       # no alerts, no usual questions
     questions = _render("questions", contact, intro.seen, alerts=alerts)
     assert not questions.full and "# Task: write the questions" in questions.prompt
+    assert "PITCH-SETTING" not in questions.prompt                                   # the simple message only
     assert "Is electricity included?" in questions.prompt and "[viewing]" in questions.prompt
 
 
@@ -106,3 +108,12 @@ def test_prompts_rendered_from_the_example_hold_only_example_values(contact, rep
         name = (mine.get("me") or {}).get("first_name")
         if name and name != "Alex":
             assert name not in prompt
+
+
+def test_a_pitch_turned_on_reaches_a_message_written_before_it_existed():
+    from findhome.chat.service import PITCH, _changes
+
+    old = {"language": "Swedish", "tone": "friendly", "length": "medium", "translation": "none", "pets": "out"}
+    assert _changes(old, {**old, "pitch": PITCH[False]}) == []
+    changed = _changes(old, {**old, "pitch": PITCH[True]})
+    assert len(changed) == 1 and changed[0].startswith("pitch: best tenant")

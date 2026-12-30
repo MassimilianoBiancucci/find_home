@@ -17,9 +17,12 @@ const FN_LABEL: Record<string, string> = { alerts: 'Find what to ask', intro: 'S
 
 /** The settings a turn changed against the turn before it, as short chips ("tone: formal"). */
 export function changedControls(turn: ChatTurn, before: ChatTurn | undefined): string[] {
-  const keys = ['language', 'translation', 'tone', 'length', 'model', 'mention_pets'] as const;
-  return keys.filter((k) => before && (turn.controls[k] ?? null) !== (before.controls[k] ?? null))
-    .map((k) => k === 'mention_pets' ? `pets: ${turn.controls[k] ? 'mentioned' : 'left out'}` : `${k}: ${turn.controls[k] ?? 'none'}`);
+  const keys = ['language', 'translation', 'tone', 'length', 'model', 'mention_pets', 'pitch'] as const;
+  // a turn from before the pitch existed has none: the same as standard
+  const val = (t: ChatTurn, k: typeof keys[number]) => (k === 'pitch' ? !!t.controls.pitch : t.controls[k] ?? null);
+  return keys.filter((k) => before && val(turn, k) !== val(before, k))
+    .map((k) => k === 'mention_pets' ? `pets: ${turn.controls[k] ? 'mentioned' : 'left out'}`
+      : k === 'pitch' ? `simple message: ${turn.controls[k] ? 'best tenant' : 'standard'}` : `${k}: ${turn.controls[k] ?? 'none'}`);
 }
 
 /**

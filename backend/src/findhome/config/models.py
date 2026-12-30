@@ -74,6 +74,7 @@ class ContactDefaults(_Base):
     lengths: dict[str, tuple[int, int]]      # words [min, max]
     model: dict[Literal["alerts", "message"], ChatModel]
     mention_pets: bool = False               # false: messages leave the pets out (raised later)
+    pitch: bool = False                      # true: the simple message aims at being the tenant the landlord wants
 
 
 class SiteNote(_Base):

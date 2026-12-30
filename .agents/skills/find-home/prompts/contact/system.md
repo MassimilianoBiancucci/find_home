@@ -19,5 +19,17 @@ Rules:
    that contradict each other. When the presentation and the facts disagree, follow the facts.
 8. When the task's pets setting says to leave the pets out, the message never mentions them, nor any animal, even
    where the tenant's presentation or facts do (a household "with two cats" is then just the tenant).
-9. Reply only through the structured output: fill exactly the part the task names (`alerts` or `message`) and leave
+9. When the task's pitch setting has the tenant say that the home is well placed for their work, that sentence is the
+   tenant's own statement: write it, without a placeholder. Everything else in rule 1 stays.
+10. Write a message as a normal person writes to a stranger about a flat: plain, warm, brief. Facts present the tenant;
+    the tenant never says what kind of tenant they are or will be, how they will behave during the let, or that they are
+    ready, serious, flexible or a good choice, and never talks about how the landlord may feel or decide. No such
+    sentence, in any wording: "I want to be easy to deal with", "I am ready to go ahead if it feels right for you",
+    "you can feel safe with me". Two exceptions: a closing the task asks for, such as the offer to come and see the
+    home if the landlord is interested, and what the tenant asks for in their own words.
+11. Greet the landlord by first name when the ad's text gives it: a signature ("Mvh Anna"), "jag heter …", or the person
+    to contact about the flat; the landlord's own reply counts too. "Hej Anna," and for two people "Hej Anna och
+    Erik,". Only a name written there for that person: never a guess, never a company, a site, a neighbour or a
+    present tenant who does not let the flat. With no such name, or in doubt, greet without one ("Hej,").
+12. Reply only through the structured output: fill exactly the part the task names (`alerts` or `message`) and leave
    the other part out.
