@@ -14,7 +14,9 @@ and their schemas, and
 [architecture/jobs.md](architecture/jobs.md) before adding or changing a job, and
 [architecture/pipeline.md](architecture/pipeline.md) before changing an update step or a site's `pipeline:`. Read
 [principles/personal_data.md](principles/personal_data.md) before adding or renaming a config or env file, and
-before writing test data, docs or notes: personal data is never committed.
+before writing test data, docs or notes: personal data is never committed. Read
+[principles/experience.md](principles/experience.md) before changing the UI or an endpoint it calls: one user, one machine, so the
+experience comes before saving requests or computation.
 Read [documentation/api_keys.md](documentation/api_keys.md) to set up or debug provider keys, and
 [documentation/providers.md](documentation/providers.md) for what each provider does.
 
@@ -80,6 +82,7 @@ an OSM-based vector map style.
 - [architecture/chat.md](architecture/chat.md): the Chat page: contact messages to landlords, `contact.yaml`, the context pack, prompts, one Claude session per conversation, the API and the page.
 - [architecture/pipeline.md](architecture/pipeline.md): the update pipeline per site (scan → details → pets → status → analysis → routes → score), its supervisor and records.
 - [principles/personal_data.md](principles/personal_data.md): personal files are gitignored, dummy examples are committed, tests and docs use fictional data.
+- [principles/experience.md](principles/experience.md): one user on one machine: the interface reacts to every input, and uses the backend and the data freely.
 - [documentation/api_keys.md](documentation/api_keys.md): how to get and configure the Trafiklab (ResRobot, GTFS), OpenRouteService, Google Maps Platform and Nominatim credentials.
 - [documentation/providers.md](documentation/providers.md): what each provider does, limits and cache behaviour.
 - [documentation/google-apis.md](documentation/google-apis.md): Google prices, free caps and the cheapest field mask.

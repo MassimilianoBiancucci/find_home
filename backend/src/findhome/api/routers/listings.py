@@ -54,6 +54,13 @@ async def list_listings(status: str | None = None, kind: str | None = None, q: s
     return {"config_hash": bundle().config_hash, "stale_after_days": stale_days(), "items": _with_zone(rows)}
 
 
+@router.get("/search")
+async def search(q: str, limit: int = Query(200, le=1000), conn=Depends(get_conn)):
+    """Search as you type over every listing, rejected and closed ones included (the Candidates search bar shows the
+    ones its filters hide). Light rows, asked on every change of the text."""
+    return {"items": await repo.search_listings(conn, bundle().config_hash, q, limit)}
+
+
 @router.get("/scale")
 async def scale(kind: str = "rent", conn=Depends(get_conn)):
     """Values of the listings still in the running (scored, not rejected) and your targets, to colour rent, size,

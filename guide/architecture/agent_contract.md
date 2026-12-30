@@ -67,10 +67,10 @@ next to it, for example:
  "move_in_raw": "enligt överenskommelse", "address_parts": {"street": "Exempelgatan", "number": null}}
 ```
 
-An update merges `attributes` key by key ([`_update_listing()`](../../backend/src/findhome/db/repo.py#L82)): a key
+An update merges `attributes` key by key ([`_update_listing()`](../../backend/src/findhome/db/repo.py#L84)): a key
 sent again replaces its old value whole, and keys not sent are kept. So a scan that reads only a site's list keeps
 what an earlier read of the listing page stored. A fact the ad states only in words, when the site gave no field, is
-read at ingest ([`_text_facts()`](../../backend/src/findhome/db/repo.py#L162)): the build year ("Fastigheten är byggd
+read at ingest ([`_text_facts()`](../../backend/src/findhome/db/repo.py#L164)): the build year ("Fastigheten är byggd
 år 1954", "Byggår: 2013", "built in 1962"; never a renovation year such as "stambyttes 2008",
 [`build_year_from_text()`](../../backend/src/findhome/domain/normalize.py#L69)), with the sentence in
 `attributes.build_year_quote` (shown on hover of the listing page's Built fact). It runs after the content hash, so it

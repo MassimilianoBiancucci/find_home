@@ -25,6 +25,7 @@ import { ApiService, apiError } from '../services/api.service';
 import { CandidateOrderStore } from '../services/candidate-order.store';
 import { LayoutService } from '../services/layout.service';
 import { CandidateFilters, CandidateFiltersStore, SortKey, applyAll, sortRows } from './candidate-filters';
+import { CandidateSearch, searchRows } from './candidate-search';
 import { CandidateColumns, ColumnsStore, lastCheck } from './candidate-columns';
 import { AD_STATUS_LABEL } from '../components/ad-status-badge';
 import { SitesStore } from '../services/sites.store';
@@ -39,7 +40,7 @@ type Picker = { mode: 'like' | 'dislike'; tags: Set<string>; note: string } | nu
  */
 @Component({
   selector: 'fh-candidates',
-  imports: [FormsModule, RouterLink, CandidateFilters, ScoreTip, FeedbackTip, StatusMenu, DecimalPipe, DatePipe, PetBadge, SiteLogo, NgTemplateOutlet, AdStatusBadge, IssueTip, StaleTip, ContractCell, CandidateColumns, ListingCard, StatusBadge, StatusFilter, CandidateBoard, RecomputeButton],
+  imports: [FormsModule, RouterLink, CandidateFilters, ScoreTip, FeedbackTip, StatusMenu, DecimalPipe, DatePipe, PetBadge, SiteLogo, NgTemplateOutlet, AdStatusBadge, IssueTip, StaleTip, ContractCell, CandidateColumns, ListingCard, StatusBadge, StatusFilter, CandidateBoard, RecomputeButton, CandidateSearch],
   template: `
   <div class="fh-page-head">
     <h1>Candidates</h1>
@@ -50,7 +51,6 @@ type Picker = { mode: 'like' | 'dislike'; tags: Set<string>; note: string } | nu
     </div>
     <fh-status-filter [statuses]="tags.statuses()" [terminal]="terminal()" [counts]="statusCounts()"
       [selected]="fs.statuses()" (selectedChange)="fs.setStatuses($event)" />
-    <input #search class="form-control form-control-sm w-auto" placeholder="search (/)" [(ngModel)]="q" (keyup.enter)="load()" />
     <button type="button" class="fh-rej-toggle" [class.on]="fs.hideRejected()" [attr.aria-pressed]="fs.hideRejected()" (click)="toggleRejected()"
       [title]="fs.hideRejected() ? 'Rejected homes are hidden: click to show them' : 'Rejected homes are shown: click to hide them'">
       <span class="fh-rej-dot"></span>{{ fs.hideRejected() ? 'Rejected hidden' : 'Hide rejected' }}</button>
@@ -64,6 +64,7 @@ type Picker = { mode: 'like' | 'dislike'; tags: Set<string>; note: string } | nu
       <span class="fh-rej-dot"></span>{{ fs.hideClosed() ? 'Closed hidden' : 'Hide closed' }}</button>
     <fh-recompute-button [running]="recomputing()" (started)="follow($event)" />
   </div>
+  <fh-candidate-search [pool]="pool()" [shown]="view() === 'board' ? boardRows().length : rows().length" (openHome)="router.navigate(['/candidates', $event])" />
   @if (scope().length) {
     <div class="d-flex flex-wrap gap-2 mb-2">
       @for (c of scope(); track c.key) {
@@ -115,7 +116,9 @@ type Picker = { mode: 'like' | 'dislike'; tags: Set<string>; note: string } | nu
     </ng-template>
     <ng-container [ngTemplateOutlet]="pager" />
     @if (!rows().length) {
-      <div class="fh-empty">No home matches the filters. <a href="" (click)="$event.preventDefault(); fs.clear()">Reset the filters</a></div>
+      <div class="fh-empty">@if (fs.search().trim()) { No home in the list matches “{{ fs.search().trim() }}”. <a href="" (click)="$event.preventDefault(); fs.search.set(''); fs.searchAds.set(false)">Clear the search</a> · }
+        @else { No home matches the filters. }
+        <a href="" (click)="$event.preventDefault(); fs.clear()">Reset the filters</a></div>
     }
     <ng-template #th let-key let-label="label" let-tip="tip" let-cls="cls">
       <th [class]="cls" [attr.aria-sort]="fs.sort().key === key ? (fs.sort().dir === 1 ? 'ascending' : 'descending') : null">
@@ -192,7 +195,7 @@ type Picker = { mode: 'like' | 'dislike'; tags: Set<string>; note: string } | nu
 })
 export class CandidatesPage implements OnInit, OnDestroy {
   private api = inject(ApiService);
-  private router = inject(Router);
+  protected router = inject(Router);
   private route = inject(ActivatedRoute);
   protected sites = inject(SitesStore);
   protected tags = inject(TagsStore);
@@ -214,22 +217,24 @@ export class CandidatesPage implements OnInit, OnDestroy {
   /** The status menu of a row, opened by a right click on its status badge, at the pointer. */
   protected statusMenu = signal<{ row: Listing; x: number; y: number } | null>(null);
   protected selected = computed(() => this.rows()[this.cursor()]);
-  /** The homes from the server (status, search, scope and "hide rejected" applied); `rows` adds the ranges and the sort. */
+  /** The homes from the server (scope and "hide rejected" applied); `rows` adds the ranges, the sort and the search. */
   protected all = signal<Listing[]>([]);
   protected fs = inject(CandidateFiltersStore);
   /** The homes after the ranges, chips and sort, every status. */
   private sorted = computed(() => sortRows(applyAll(this.all(), this.fs.filters(), this.fs.cats(), this.fs.excl()), this.fs.sort()));
-  /** The table's rows: `sorted` with the status filter (empty: every status). */
-  protected rows = computed(() => {
-    const st = this.fs.statuses();
-    return st.length ? this.sorted().filter((r) => st.includes(r.status)) : this.sorted();
-  });
+  private inStatus(rows: Listing[]): Listing[] { const st = this.fs.statuses(); return st.length ? rows.filter((r) => st.includes(r.status)) : rows; }
+  /** `sorted` cut to the search bar's text: in the browser, so the list follows every character. */
+  private found = computed(() => searchRows(this.sorted(), this.fs.search(), this.fs.searchAds()));
+  /** What the search bar suggests from: the list as it would be without the search. */
+  protected pool = computed(() => (this.view() === 'board' ? this.sorted().filter((r) => !r.rejected_by?.length) : this.inStatus(this.sorted())));
+  /** The table's rows: `found` with the status filter (empty: every status). */
+  protected rows = computed(() => this.inStatus(this.found()));
   /** The board's cards: the homes that pass your hard filters (its columns follow the status filter). */
-  protected boardRows = computed(() => this.sorted().filter((r) => !r.rejected_by?.length));
+  protected boardRows = computed(() => this.found().filter((r) => !r.rejected_by?.length));
   /** How many homes have each status (with the other filters), for the status filter. */
   protected statusCounts = computed(() => {
     const out: Record<string, number> = {};
-    for (const r of (this.view() === 'board' ? this.boardRows() : this.sorted())) out[r.status] = (out[r.status] ?? 0) + 1;
+    for (const r of (this.view() === 'board' ? this.boardRows() : this.found())) out[r.status] = (out[r.status] ?? 0) + 1;
     return out;
   });
   protected terminal = computed(() => this.tags.config()?.terminal_statuses ?? ['rejected', 'archived']);
@@ -250,7 +255,6 @@ export class CandidatesPage implements OnInit, OnDestroy {
   protected pageRows = computed(() => this.rows().slice(this.page() * this.pageSize(), (this.page() + 1) * this.pageSize()));
   protected recomputing = signal<RecomputeStatus | null>(null);
   private poll?: ReturnType<typeof setInterval>;
-  protected q = '';
   protected values = inject(ValueScaleStore);
   /** The row under the mouse and where its hover card goes (shown after a short pause). */
   protected tip = signal<{ row: Listing; top: number; left: number } | null>(null);
@@ -272,7 +276,9 @@ export class CandidatesPage implements OnInit, OnDestroy {
       { id: 'candidate-columns', title: 'Columns', tpl: this.columnsTpl() }]));
     // the order you see is the order the listing page steps through; a new filter or sort starts at the top
     effect(() => { const ids = this.rows().map((l) => l.short_id); untracked(() => this.order.set(ids)); });
-    effect(() => { this.fs.filters(); this.fs.cats(); this.fs.excl(); this.fs.sort(); untracked(() => this.cursor.set(0)); });
+    // the Filters charts describe the searched homes
+    effect(() => { const base = searchRows(this.all(), this.fs.search(), this.fs.searchAds()); untracked(() => this.fs.base.set(base)); });
+    effect(() => { this.fs.filters(); this.fs.cats(); this.fs.excl(); this.fs.sort(); this.fs.search(); this.fs.searchAds(); untracked(() => this.cursor.set(0)); });
   }
   protected sortBy(key: SortKey): void { this.fs.sortBy(key); }
   protected toggleRejected(): void { this.fs.toggle('hideRejected'); this.load(true); }
@@ -385,11 +391,11 @@ export class CandidatesPage implements OnInit, OnDestroy {
   /** Reloads; `pulse` opens the Filters charts for a moment so they animate to the new homes. */
   load(pulse = false): void {
     this.loading.set(true);
-    this.api.listings({ q: this.q || undefined, includeRejected: !this.fs.hideRejected(),
+    this.api.listings({ includeRejected: !this.fs.hideRejected(),
       closed: this.fs.hideClosed() ? 'exclude' : 'include', moveInMisses: this.fs.hideRejected() && this.fs.moveInMisses(),
       origin: this.origin() || undefined, site: this.site() || undefined, scanRun: this.scanRun() || undefined }).subscribe({
       next: (res) => {
-        this.all.set(res.items); this.fs.base.set(res.items); if (res.stale_after_days) this.staleDays.set(res.stale_after_days); this.cursor.set(0); this.loading.set(false); this.error.set('');
+        this.all.set(res.items); if (res.stale_after_days) this.staleDays.set(res.stale_after_days); this.cursor.set(0); this.loading.set(false); this.error.set('');
         if (pulse) this.fs.flash();
       },
       error: (e) => { this.error.set(apiError(e)); this.loading.set(false); },
@@ -488,7 +494,7 @@ export class CandidatesPage implements OnInit, OnDestroy {
       case 'w': if (r) this.router.navigate(['/chat', r.short_id], { queryParams: { start: 'intro' } }); break;
       case 'l': if (r) this.picker.set({ mode: 'like', tags: new Set(), note: '' }); break;
       case 'r': if (r) this.picker.set({ mode: 'dislike', tags: new Set(), note: '' }); break;
-      case '/': (document.querySelector('input[placeholder^="search"]') as HTMLInputElement | null)?.focus(); ev.preventDefault(); break;
+      case '/': document.getElementById('fh-cand-search')?.focus(); ev.preventDefault(); break;
       default: return;
     }
   }
