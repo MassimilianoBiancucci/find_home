@@ -151,9 +151,9 @@ Every source (`listing_sources`) has an `ad_status`: `open` (you can apply), `un
 `applications_closed` (page still there, applications over), `rented`, `removed` or `not_found`, with
 `status_checked_at` and `status_evidence` (`{rule, value, http, url_final, …}`); every change is a row of
 `source_status_events` (`from_status`, `to_status`, `evidence`, `actor` scan / job / user), written only when the
-status changes ([`_bulk_ad_status()`](../../backend/src/findhome/db/repo.py#L243)). Nothing is deleted. A listing is
+status changes ([`_bulk_ad_status()`](../../backend/src/findhome/db/repo.py#L245)). Nothing is deleted. A listing is
 **open** while any of its sources is open or unknown, computed per request
-([`AD_OPEN_SQL`](../../backend/src/findhome/db/repo.py#L239)), so a flat let on one site but open on another stays.
+([`AD_OPEN_SQL`](../../backend/src/findhome/db/repo.py#L241)), so a flat let on one site but open on another stays.
 `GET /api/listings` hides closed listings by default (`closed=exclude | include | only`); Candidates has a "Hide
 closed" toggle, a status pill on closed rows and a clock at the end of a row whose status is stale (`ad_stale`:
 still open, but no open source confirmed in `stale_after_days`), the listing page a pill per source (evidence and check time on

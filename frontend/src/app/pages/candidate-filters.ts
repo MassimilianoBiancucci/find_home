@@ -202,7 +202,10 @@ export class CandidateFiltersStore {
     this.statuses.set(v);
     try { localStorage.setItem(STATUSES_KEY, JSON.stringify(v)); } catch { /* storage unavailable */ }
   }
-  /** The list's homes before the ranges (server filters and "hide rejected" applied): the bubble's distributions. */
+  /** What is typed in the search bar (candidate-search.ts), kept while the app is open; `searchAds`: the ads' text too. */
+  readonly search = signal('');
+  readonly searchAds = signal(false);
+  /** The list's homes before the ranges (server filters, the search and "hide rejected" applied): the bubble's distributions. */
   readonly base = signal<Listing[]>([]);
   /** Set for a moment when the list reloads after "hide rejected": the charts open and animate to the new data. */
   readonly pulse = signal(false);

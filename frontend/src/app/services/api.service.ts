@@ -7,7 +7,7 @@ import {
   AddressSuggestion, AgentProfile, AgentRun, AgentStart, Job, JobPreview, JobRun, JobRunDetail, JobRunStart, JobSettings, Launcher,
   RunsTimeline, ScanRunDetail, AreaResult, AreaState, CommuteRow, ConfigFile, ConfigStatus, ConnectivityJob, ConnectivityMatrix, ConnectivityMinutes,
   ConnectivityPlan, ConnectivityRoutes, ConnectivityScope,
-  ExcludedPlace, GeoCollection, Health, HouseLocation, LaterDepartures, Listing, ListingDetail, TransitResult, ZoneStats,
+  ExcludedPlace, GeoCollection, Health, HouseLocation, LaterDepartures, Listing, ListingHit, ListingDetail, TransitResult, ZoneStats,
   PoiCategory, Site, TransitLine, TransitMeta, ZoneCommute,
   IndicesMap, ZoneCentroids, ZoneFacts, ZoneHeatmap, ZoneIndices, ZoneLines, ZoneRef, CancelResult,
   ChatControls, ChatFunction, ChatFunctionKey, ChatResources, Conversation, ConversationSummary, ChatAlert, TurnPrompt } from '../models';
@@ -32,6 +32,8 @@ export class ApiService {
     if (opts.moveInMisses) p = p.set('move_in_misses', 'true');
     return this.http.get<{ config_hash: string; stale_after_days?: number; items: Listing[] }>('/api/listings', { params: p });
   }
+  /** Search as you type over every listing, whatever the page's filters. */
+  searchListings(q: string) { return this.http.get<{ items: ListingHit[] }>('/api/listings/search', { params: { q } }); }
   listing(id: string) { return this.http.get<ListingDetail>(`/api/listings/${id}`); }
   setStatus(id: string, status: string, note?: string) {
     return this.http.post<{ short_id: string; from: string; to: string }>(`/api/listings/${id}/status`, { status, note });

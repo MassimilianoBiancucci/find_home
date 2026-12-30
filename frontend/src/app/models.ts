@@ -4,6 +4,11 @@ export type PetStatus = 'yes' | 'no' | 'ask' | 'unknown' | 'conflict';
 /** Who set the pet status: you, the agent's check, the site's own field, or the wording rules. */
 export type PetSource = 'user' | 'agent' | 'site' | 'keywords';
 
+/** A match of the search over every listing (GET /api/listings/search): enough for a suggestion. */
+export interface ListingHit {
+  short_id: string; title: string | null; address_raw: string | null; area: string | null; rent_sek: number | null; rooms_rok: number | null;
+  size_m2: number | null; status: string; score: number | null; rejected_by: string[] | null; ad_open: boolean; photo: string | null;
+}
 export interface Listing {
   id: string;
   short_id: string;

@@ -305,7 +305,7 @@ stateDiagram-v2
 ## Entry points and help
 
 - The listing page's **✉ Write to landlord** ([`detail.ts`](../../frontend/src/app/pages/detail.ts#L58)) and the
-  **w** key in Candidates ([`onKey()`](../../frontend/src/app/pages/candidates.ts#L470)) open
+  **w** key in Candidates ([`onKey()`](../../frontend/src/app/pages/candidates.ts#L476)) open
   `/chat/<id>?start=intro`: the Simple message is written only when the listing has no conversation, else the newest
   one opens ([`load()`](../../frontend/src/app/pages/chat/chat.store.ts#L49)); `?start=alerts` starts Find what to ask
   instead. The button shows the newest conversation's version and whether it was sent.

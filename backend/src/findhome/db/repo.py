@@ -1,6 +1,8 @@
 """Data access for the API. Async psycopg, dict rows, explicit SQL."""
 from __future__ import annotations
 
+import re
+import unicodedata
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -352,6 +354,29 @@ async def feedback_guess(conn, listing: dict, score: dict | None, config_hash: s
         examples = await feedback_examples(conn, config_hash)
     return fg.guess({**listing, "total": (score or {}).get("total"), "breakdown": (score or {}).get("breakdown")},
                     examples, fg.decided(auto_rules or [], listing, score), all_tags=all_tags)
+
+
+def _fold(text: str) -> str:
+    """Lower case without accents: "Södermalm" → "sodermalm" (the search bar's rule, candidate-search.ts fold())."""
+    return "".join(c for c in unicodedata.normalize("NFD", text) if not unicodedata.combining(c)).lower()
+
+
+async def search_listings(conn, config_hash: str, q: str, limit: int = 200) -> list[dict]:
+    """The listings holding every word of `q` in their id, address, area, title or first site, accents and case
+    aside: not archived and still open ones first, then by score."""
+    words = [w for w in re.split(r"[\s,]+", _fold(q)) if w]
+    if not words:
+        return []
+    text = ("translate(lower(concat_ws(' ', l.short_id, l.address_raw, l.area, l.title, l.origin_site)), "
+            "'åäáàöóéèü', 'aaaaooeeu')")
+    like = [f"%{w.replace(chr(92), chr(92) * 2).replace('%', chr(92) + '%').replace('_', chr(92) + '_')}%" for w in words]
+    return await _fetchall(conn, f"""SELECT * FROM (
+            SELECT l.short_id, l.title, l.address_raw, l.area, l.rent_sek, l.rooms_rok::float, l.size_m2::float, l.status,
+                   s.total::float AS score, s.rejected_by, {AD_OPEN_SQL} AS ad_open, l.photo_urls->>0 AS photo
+            FROM listings l LEFT JOIN scores s ON s.listing_id = l.id AND s.config_hash = %s
+            WHERE {' AND '.join([f'{text} LIKE %s'] * len(words))}) x
+        ORDER BY status = 'archived', NOT ad_open, score DESC NULLS LAST, short_id LIMIT %s""",
+                           (config_hash, *like, limit))
 
 
 async def source_status_events(conn, listing_id, limit: int = 20) -> list[dict]:

@@ -81,14 +81,14 @@ Candidates columns and views); [`021_job_sites.sql`](../../backend/migrations/02
 **Ingest and dedupe.** [`db/repo.py`](../../backend/src/findhome/db/repo.py) `ingest` matches an item first by
 (site, external id), then across sites by the dedupe key from
 [`domain/normalize.py`](../../backend/src/findhome/domain/normalize.py) (normalised street and number, floor,
-rounded size, 500 SEK price band; [`_find_duplicate()`](../../backend/src/findhome/db/repo.py#L120) then checks the
+rounded size, 500 SEK price band; [`_find_duplicate()`](../../backend/src/findhome/db/repo.py#L122) then checks the
 address with a fuzzy ratio among the listings of that key only). A listing whose ad hides the house number (Qasa and
 the Blocket ads it carries) gets another key than the same flat on Samtrygg or HomeQ, so it becomes a second listing.
 Those are never merged, only **suspected**: [`domain/duplicates.py`](../../backend/src/findhome/domain/duplicates.py)
 [`compare()`](../../backend/src/findhome/domain/duplicates.py#L88) flags another listing when one ad's text links to
 the other (its id in a URL, [`link_tokens()`](../../backend/src/findhome/domain/duplicates.py#L38)) or when, on
 different sites, the street (and the number when both give one), size (±1 m²), rent (±3 %), rooms and floor (when
-both are known) match within 300 m; [`suspected_duplicates()`](../../backend/src/findhome/db/repo.py#L286) runs it
+both are known) match within 300 m; [`suspected_duplicates()`](../../backend/src/findhome/db/repo.py#L288) runs it
 for the listing page. Change detection uses the source's own content
 hash, so two sites listing the same flat do not overwrite each other on every scan. Each listing records its
 `origin_site`, the site it was first published on: an aggregator's `platforms` map turns `attributes.platform`
@@ -179,9 +179,18 @@ The Candidates **Contract** column shows only the type, with an orange dot on a 
 [`fh-contract-cell`](../../frontend/src/app/components/contract-cell.ts)'s tooltip: from → to and the length, and the
 terms the ad states (extension yes or no, guaranteed, notice) with its wording.
 
+**Candidates search.** The bar above the list
+([`CandidateSearch`](../../frontend/src/app/pages/candidate-search.ts)) cuts the list, the board, the status counts and the
+Filters charts on every character, in the browser, from the homes the page already holds
+([`searchRows()`](../../frontend/src/app/pages/candidate-search.ts)). Every word must be found in the id, address, area, zone, title or
+site; case and accents do not count. Its suggestions, by mouse or ↑ ↓ Enter: recent searches, areas and zones with their number
+of homes, the best homes (opens them), a search in the ads' own text, and the homes your filters hide, with the reason. Those
+come from `GET /api/listings/search` ([`search_listings()`](../../backend/src/findhome/db/repo.py)), asked as you type over every
+listing. The text stays while the app is open (`CandidateFiltersStore.search`).
+
 **Candidates list.** [`candidates.ts`](../../frontend/src/app/pages/candidates.ts) is the triage table (keys,
 not shown on the page: **j** / **k** move, **←** / **→** page, **Enter** opens, **s** shortlist, **l** like, **r**
-reject, **a** archive, **/** search; **w** opens the Chat for the cursor row, starting a Simple message when the listing has no conversation), or a board (**Table / Board**, kept in the browser). Workflow statuses are coloured badges
+reject, **a** archive, **/** focuses the search; **w** opens the Chat for the cursor row, starting a Simple message when the listing has no conversation), or a board (**Table / Board**, kept in the browser). Workflow statuses are coloured badges
 ([`fh-status-badge`](../../frontend/src/app/components/status-badge.ts): a hue per status, its meaning on hover), and
 the status filter is a dropdown of checkboxes ([`fh-status-filter`](../../frontend/src/app/components/status-filter.ts):
 a count per status, **All**, **Active** = every status but the terminal ones, **only** one; kept in the browser,
@@ -217,7 +226,7 @@ chip marked with a small glowing A and the line "from the home's facts, not gues
 share, and the three judged homes most alike with their similarity as bars. The list sends them with each home (`feedback_last`, and `feedback_guess` and
 `feedback_auto_tags` for a home without feedback, from the judged homes read once per request:
 [`list_listings()`](../../backend/src/findhome/api/routers/listings.py#L32),
-[`feedback_examples()`](../../backend/src/findhome/db/repo.py#L323)); the column sorts liked first, a guess by its
+[`feedback_examples()`](../../backend/src/findhome/db/repo.py#L325)); the column sorts liked first, a guess by its
 p(like) ([`feedbackRank()`](../../frontend/src/app/components/feedback-tip.ts#L9)). A clock at the end of a row says the ad's status
 was not confirmed in `agent.yaml` `ad_status.stale_after_days` (sent with the list as `stale_after_days`). Hovering
 it opens [`fh-stale-tip`](../../frontend/src/app/components/stale-tip.ts): the days since the last confirmation (or
@@ -225,7 +234,7 @@ it opens [`fh-stale-tip`](../../frontend/src/app/components/stale-tip.ts): the d
 (status pill, when and how it was last checked, first and last seen by a scan: `ad_sources.first_seen` /
 `last_seen`); and the history, newest first (found on each site, ad status changes, your status changes), fetched
 from the listing on the first hover and kept for the session. The page then applies the ranges of the **Filters**
-bubble (ranges and chips) and the sort ([`rows`](../../frontend/src/app/pages/candidates.ts#L222)). Every column header but Id sorts:
+bubble (ranges and chips) and the sort ([`rows`](../../frontend/src/app/pages/candidates.ts#L225)). Every column header but Id sorts:
 the first click puts the better end first (score high, rent low, move-in early), the second reverses, and homes
 without the value stay last. The default is score, high first.
 
@@ -239,7 +248,7 @@ gives each one its sort value). The shown columns are autosaved, and named views
 (`ui_settings`, [`020_ui_settings.sql`](../../backend/migrations/020_ui_settings.sql),
 `GET|PUT /api/ui-settings/{key}`), so they survive clearing the browser; Reset brings back the default layout.
 
-The Filters bubble ([`fh-candidate-filters`](../../frontend/src/app/pages/candidate-filters.ts#L415), registered in
+The Filters bubble ([`fh-candidate-filters`](../../frontend/src/app/pages/candidate-filters.ts#L418), registered in
 box 1) has one two-ended slider per value: score, rent, rent per m², move-in date, rooms, size, transport and
 services. A slider spans the 2nd to 98th percentile of the homes' values
 ([`domainOf()`](../../frontend/src/app/pages/candidate-filters.ts#L83)). An end left at the edge is open, so outliers
@@ -248,22 +257,22 @@ stay in and the label shows ≤ / +. Homes without the value stay in unless you 
 ([`histogram()`](../../frontend/src/app/pages/candidate-filters.ts#L98)): the bars count the homes that pass every
 *other* filter, and their bright part is the share inside this one. A long range gets bars of a whole number of
 steps (rent bars of 1 000 kr); a short one, one bar per value (rooms). Hovering a bar shows its values and how many
-homes it holds ([`showTip()`](../../frontend/src/app/pages/candidate-filters.ts#L467)).
+homes it holds ([`showTip()`](../../frontend/src/app/pages/candidate-filters.ts#L470)).
 
 Above the sliders, chips filter by **Website** (the site a home was first published on or found on), **Pets**,
 **Contract** and **Issues** (one chip per issue, and "No issues") ([`CAT_FIELDS`](../../frontend/src/app/pages/candidate-filters.ts#L57)). Chosen chips of one group are
 alternatives (any of them); groups and sliders combine. The ⊘ inside a chip's right end leaves out the homes with
 that value instead (struck through; a home found on an excluded site is left out); it is off while a chip of the
 same group is chosen, since the others are left out already, and choosing one drops the group's exclusions
-([`toggleExcl()`](../../frontend/src/app/pages/candidate-filters.ts#L232), [`applyAll()`](../../frontend/src/app/pages/candidate-filters.ts#L69)). A chip is outlined until chosen, then filled with its
+([`toggleExcl()`](../../frontend/src/app/pages/candidate-filters.ts#L235), [`applyAll()`](../../frontend/src/app/pages/candidate-filters.ts#L69)). A chip is outlined until chosen, then filled with its
 colour and glowing, like the Hide rejected badge; its count is the homes it would keep with the other filters. After Hide rejected changes, every chart opens
-for a moment ([`flash()`](../../frontend/src/app/pages/candidate-filters.ts#L247)) and animates to the new homes.
+for a moment ([`flash()`](../../frontend/src/app/pages/candidate-filters.ts#L250)) and animates to the new homes.
 [`CandidateFiltersStore`](../../frontend/src/app/pages/candidate-filters.ts#L182) keeps every filter in the browser:
 the ranges, the chosen and left-out chips and the sort under one key, read back keeping only well-formed entries
 ([`readSaved()`](../../frontend/src/app/pages/candidate-filters.ts#L153)), and Hide rejected, Hide closed and Show
 move-in misses each under its own ([`toggle()`](../../frontend/src/app/pages/candidate-filters.ts#L195)), so a reload
 opens the list as you left it. **✕ Clear** at the top of the Filters box, with the number of filters on, clears the
-ranges and the chips ([`clear()`](../../frontend/src/app/pages/candidate-filters.ts#L224)); the sort and the toggles
+ranges and the chips ([`clear()`](../../frontend/src/app/pages/candidate-filters.ts#L227)); the sort and the toggles
 stay.
 
 ```mermaid
@@ -279,7 +288,7 @@ flowchart LR
 |---|---|
 | Ranges and chips | [`applyAll()`](../../frontend/src/app/pages/candidate-filters.ts#L69), [`applyFilters()`](../../frontend/src/app/pages/candidate-filters.ts#L48) |
 | Sort | [`sortRows()`](../../frontend/src/app/pages/candidate-filters.ts#L122) |
-| Hide rejected reload and chart flash | [`toggleRejected()`](../../frontend/src/app/pages/candidates.ts#L278) |
+| Hide rejected reload and chart flash | [`toggleRejected()`](../../frontend/src/app/pages/candidates.ts#L284) |
 
 **Sites, Runs and Jobs.** [`sites.ts`](../../frontend/src/app/pages/sites.ts) has **Update all** and a link to
 **How an update works** (`/help/update`) in its header, and shows one fixed-size
@@ -371,7 +380,7 @@ Save adds a snapshot and the buttons keep showing the last saved one; tags ticke
 listing's facts by `tags.yaml` `auto_tags` are marked with an A; while the home has no feedback the card is prefilled with the
 guess and the auto tags, and only Save stores it. The guess,
 [`feedback_guess.guess()`](../../backend/src/findhome/domain/feedback_guess.py#L80) through
-[`repo.feedback_guess()`](../../backend/src/findhome/db/repo.py#L343), weighs the homes you judged by how alike they
+[`repo.feedback_guess()`](../../backend/src/findhome/db/repo.py#L345), weighs the homes you judged by how alike they
 are (score groups, rent, size, rooms, build year, balcony, lift, furnishing, distance): each is labelled by your latest feedback or
 else its status ([`label()`](../../backend/src/findhome/domain/feedback_guess.py#L27): rejected = dislike, shortlisted
 to applied = like); the tags come from your tagged feedback, never one the home's known facts decide (a furnished home is never guessed unfurnished, see `tags.yaml` below); below 3 judged homes there is no guess), **Routes** (beside the house map), the agent digest (folded, with a copy
@@ -479,7 +488,7 @@ flowchart LR
 
 | Step | Code |
 |---|---|
-| Candidates records its order | [`constructor()` effect](../../frontend/src/app/pages/candidates.ts#L269) |
+| Candidates records its order | [`constructor()` effect](../../frontend/src/app/pages/candidates.ts#L273) |
 | The store | [`CandidateOrderStore.set()`](../../frontend/src/app/services/candidate-order.store.ts#L17) |
 | Fallback to the unfiltered list | [`ensure()`](../../frontend/src/app/services/candidate-order.store.ts#L23) |
 | Neighbours and position | [`around()`](../../frontend/src/app/services/candidate-order.store.ts#L33), [`nav`](../../frontend/src/app/pages/detail.ts#L482) |
