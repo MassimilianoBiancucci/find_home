@@ -36,7 +36,7 @@ def test_argv_substitution(bundle):
     assert argv[:3] == ["claude", "-p", "PROMPT"]
     assert argv[argv.index("--session-id") + 1] == "s1"
     assert argv[argv.index("-n") + 1] == "findhome-browser_scan-r1abcdef"     # the name claude agents --json shows
-    assert argv[argv.index("--max-turns") + 1] == "18"                      # 12 + 3 per page
+    assert argv[argv.index("--max-turns") + 1] == "90"                      # 60 + 15 per page
     tools = argv[argv.index("--allowedTools") + 1].split(",")
     assert "mcp__claude-in-chrome__javascript_tool" in tools
     assert not any(t.startswith(("Write", "mcp__claude-in-chrome__computer")) for t in tools)   # pages go by post

@@ -50,6 +50,8 @@ its permissions on its own command line, so they affect only that run:
   `runs/status/` for the CLI fallbacks; onboarding: `sites/`). A browser scan writes no file: `extract.js` posts each
   result page to the app (step 6 below).
   Reading files in the repo needs no permission. Refused calls show up as `permission_denials` on the run.
+- `--disallowedTools`: every profile with `--chrome` also hides `browser_batch` and `computer`, which no prompt uses,
+  so the agent cannot call them and collect a refusal.
 - `--session-id`: chosen by the app and stored on the run; `--max-turns` grows with the pages or listings asked.
 
 Each profile has two launchers on the Sites and Jobs pages: **CLI** (the app runs it in the background and streams

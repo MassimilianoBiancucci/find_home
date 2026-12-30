@@ -56,12 +56,13 @@ profiles:
       - Bash(scripts/findhome run close:*)
       - Bash(scripts/findhome jobs next:*)
       - Bash(scripts/findhome jobs submit:*)
-    max_turns: 10
-    turns_per: {param: n, turns: 5}
+    max_turns: 50
+    turns_per: {param: n, turns: 25}
     args: ["-p", "{prompt}", "--model", "{model}", "--chrome", "--strict-mcp-config", "--session-id", "{session_id}",
            "-n", "findhome-{profile}-{run_short}",
            "--permission-mode", "dontAsk", "--allowedTools", "{allowed_tools}", "--max-turns", "{max_turns}",
-           "--disallowedTools", "Read(./config/*.env)",
+           "--disallowedTools",
+           "Read(./config/*.env),mcp__claude-in-chrome__browser_batch,mcp__claude-in-chrome__computer",
            "--output-format", "stream-json", "--verbose"]
     launchers: [cli, vscode]
     timeout_min: 40
@@ -83,8 +84,8 @@ profiles:
       - Bash(scripts/findhome run close:*)
       - Bash(scripts/findhome jobs next:*)
       - Bash(scripts/findhome jobs submit:*)
-    max_turns: 8
-    turns_per: {param: n, turns: 2}
+    max_turns: 40
+    turns_per: {param: n, turns: 10}
     args: ["-p", "{prompt}", "--model", "{model}", "--strict-mcp-config", "--session-id", "{session_id}",
            "-n", "findhome-{profile}-{run_short}",
            "--permission-mode", "dontAsk", "--allowedTools", "{allowed_tools}", "--max-turns", "{max_turns}",
@@ -120,12 +121,13 @@ profiles:
       - Bash(scripts/findhome jobs next:*)
       - Bash(scripts/findhome jobs submit:*)
       - Bash(scripts/findhome jobs post-detail:*)
-    max_turns: 12
-    turns_per: {param: n, turns: 6}
+    max_turns: 60
+    turns_per: {param: n, turns: 30}
     args: ["-p", "{prompt}", "--model", "{model}", "--chrome", "--strict-mcp-config", "--session-id", "{session_id}",
            "-n", "findhome-{profile}-{run_short}",
            "--permission-mode", "dontAsk", "--allowedTools", "{allowed_tools}", "--max-turns", "{max_turns}",
-           "--disallowedTools", "Read(./config/*.env)",
+           "--disallowedTools",
+           "Read(./config/*.env),mcp__claude-in-chrome__browser_batch,mcp__claude-in-chrome__computer",
            "--output-format", "stream-json", "--verbose"]
     launchers: [cli, vscode]
     timeout_min: 60
@@ -158,12 +160,13 @@ profiles:
       - Bash(scripts/findhome jobs next:*)
       - Bash(scripts/findhome jobs submit:*)
       - Bash(scripts/findhome jobs post-detail:*)
-    max_turns: 24
-    turns_per: {param: n, turns: 1}
+    max_turns: 120
+    turns_per: {param: n, turns: 5}
     args: ["-p", "{prompt}", "--model", "{model}", "--chrome", "--strict-mcp-config", "--session-id", "{session_id}",
            "-n", "findhome-{profile}-{run_short}",
            "--permission-mode", "dontAsk", "--allowedTools", "{allowed_tools}", "--max-turns", "{max_turns}",
-           "--disallowedTools", "Read(./config/*.env)",
+           "--disallowedTools",
+           "Read(./config/*.env),mcp__claude-in-chrome__browser_batch,mcp__claude-in-chrome__computer",
            "--output-format", "stream-json", "--verbose"]
     launchers: [cli, vscode]
     timeout_min: 60
@@ -194,12 +197,13 @@ profiles:
       - Bash(scripts/findhome jobs next:*)
       - Bash(scripts/findhome jobs post-detail:*)
       - Bash(scripts/findhome jobs site-login:*)
-    max_turns: 32                  # 24, plus a login (prompts/listing_batch.md step 5a)
-    turns_per: {param: n, turns: 1}
+    max_turns: 160                  # includes a login (prompts/listing_batch.md step 5a)
+    turns_per: {param: n, turns: 5}
     args: ["-p", "{prompt}", "--model", "{model}", "--chrome", "--strict-mcp-config", "--session-id", "{session_id}",
            "-n", "findhome-{profile}-{run_short}",
            "--permission-mode", "dontAsk", "--allowedTools", "{allowed_tools}", "--max-turns", "{max_turns}",
-           "--disallowedTools", "Read(./config/*.env)",
+           "--disallowedTools",
+           "Read(./config/*.env),mcp__claude-in-chrome__browser_batch,mcp__claude-in-chrome__computer",
            "--output-format", "stream-json", "--verbose"]
     launchers: [cli, vscode]
     timeout_min: 60
@@ -228,12 +232,13 @@ profiles:
       - Bash(scripts/findhome run close:*)
       - Bash(scripts/findhome jobs next:*)
       - Bash(scripts/findhome jobs post-detail:*)
-    max_turns: 12
-    turns_per: {param: n, turns: 4}
+    max_turns: 60
+    turns_per: {param: n, turns: 20}
     args: ["-p", "{prompt}", "--model", "{model}", "--chrome", "--strict-mcp-config", "--session-id", "{session_id}",
            "-n", "findhome-{profile}-{run_short}",
            "--permission-mode", "dontAsk", "--allowedTools", "{allowed_tools}", "--max-turns", "{max_turns}",
-           "--disallowedTools", "Read(./config/*.env)",
+           "--disallowedTools",
+           "Read(./config/*.env),mcp__claude-in-chrome__browser_batch,mcp__claude-in-chrome__computer",
            "--output-format", "stream-json", "--verbose"]
     launchers: [cli, vscode]
     timeout_min: 60
@@ -285,12 +290,13 @@ profiles:
       - mcp__claude-in-chrome__tabs_close_mcp
       - Bash(scripts/findhome run attach:*)
       - Bash(scripts/findhome run close:*)
-    max_turns: 12
-    turns_per: {param: pages, turns: 3}    # per page: navigate + extract.js (it posts the page to the app)
+    max_turns: 60
+    turns_per: {param: pages, turns: 15}    # a page needs 2: navigate + extract.js (it posts the page to the app)
     args: ["-p", "{prompt}", "--model", "{model}", "--chrome", "--strict-mcp-config", "--session-id", "{session_id}",
            "-n", "findhome-{profile}-{run_short}",
            "--permission-mode", "dontAsk", "--allowedTools", "{allowed_tools}", "--max-turns", "{max_turns}",
-           "--disallowedTools", "Read(./config/*.env)",
+           "--disallowedTools",
+           "Read(./config/*.env),mcp__claude-in-chrome__browser_batch,mcp__claude-in-chrome__computer",
            "--output-format", "stream-json", "--verbose"]
     launchers: [cli, vscode]
     timeout_min: 30
@@ -319,11 +325,12 @@ profiles:
       - Bash(scripts/findhome run close:*)
       - Write(./sites/*/reports/**)
       - Edit(./sites/*/reports/**)
-    max_turns: 60
+    max_turns: 300
     args: ["-p", "{prompt}", "--model", "{model}", "--chrome", "--strict-mcp-config", "--session-id", "{session_id}",
            "-n", "findhome-{profile}-{run_short}",
            "--permission-mode", "dontAsk", "--allowedTools", "{allowed_tools}", "--max-turns", "{max_turns}",
-           "--disallowedTools", "Read(./config/*.env)",
+           "--disallowedTools",
+           "Read(./config/*.env),mcp__claude-in-chrome__browser_batch,mcp__claude-in-chrome__computer",
            "--output-format", "stream-json", "--verbose"]
     launchers: [cli, vscode]
     timeout_min: 45
@@ -364,11 +371,12 @@ profiles:
       - Write(./inbox/**)
       - Edit(./inbox/**)
       - Edit(./runs/**)
-    max_turns: 80
+    max_turns: 400
     args: ["-p", "{prompt}", "--model", "{model}", "--chrome", "--strict-mcp-config", "--session-id", "{session_id}",
            "-n", "findhome-{profile}-{run_short}",
            "--permission-mode", "dontAsk", "--allowedTools", "{allowed_tools}", "--max-turns", "{max_turns}",
-           "--disallowedTools", "Read(./config/*.env)",
+           "--disallowedTools",
+           "Read(./config/*.env),mcp__claude-in-chrome__browser_batch,mcp__claude-in-chrome__computer",
            "--output-format", "stream-json", "--verbose"]
     launchers: [vscode, cli]
     timeout_min: 45
