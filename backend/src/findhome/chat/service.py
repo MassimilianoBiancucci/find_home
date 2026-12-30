@@ -20,8 +20,8 @@ from findhome.db import runs_repo
 
 FUNCTIONS = [
     {"key": "intro", "label": "Simple message", "help": "chat.fn.intro", "schema": "message",
-     "description": "A short first message: who you are and that you are interested, with a request to see the home. "
-                    "No questions. Tune it afterwards in the chat box."},
+     "description": "A short first message: who you are, that you are interested, and that you would gladly come "
+                    "and see the home if the landlord is interested. It asks nothing. Tune it afterwards in the chat box."},
     {"key": "alerts", "label": "Find what to ask", "help": "chat.fn.alerts", "schema": "alerts",
      "description": "A checklist from everything the app knows about the listing: missing information, ambiguities, "
                     "contradictions, red flags, and your usual questions the ad already answers."},
@@ -34,11 +34,18 @@ FUNCTIONS = [
 ]
 TURN_FUNCTIONS = ("alerts", "intro", "questions", "message", "refine")
 WRITES = ("intro", "questions", "message")           # the functions that write a new message
-CONTROL_KEYS = ("language", "translation", "tone", "tone_text", "length", "model", "mention_pets")
+CONTROL_KEYS = ("language", "translation", "tone", "tone_text", "length", "model", "mention_pets", "pitch")
 PETS = {True: "mention them: from the pet details, only what is known; when the pet status is not settled as "
               "allowed, ask clearly whether the pets are OK",
         False: "leave them out: do not mention the pets or any animal, and do not ask about pets (the tenant "
                "raises them later)"}
+# the simple message's aim (intro.md); no number or detail about the commute: the landlord can check it
+PITCH = {True: "best tenant: the landlord should want this tenant, and gets there from the facts alone: the job, who "
+               "moves in, calm, tidy, non-smoker. Say in one short, natural sentence that the home is very well placed "
+               "for their work, naming the work area when it is known; no minutes, distances or lines. Like one real "
+               "thing of the home. Leave out the home's drawbacks, doubts, compromises, the search itself, what the "
+               "tenant requires of a home, their budget, where they live now and why they move",
+         False: "standard: a presentation and the interest, nothing more"}
 
 
 class ChatError(Exception):
@@ -58,9 +65,10 @@ def resolve_controls(defaults: dict[str, Any], given: dict[str, Any] | None, fun
     out = {"language": defaults.get("language") or "ad", "translation": defaults.get("translation"),
            "tone": defaults.get("tone"), "tone_text": "", "length": defaults.get("length"),
            "model": models.get("alerts" if function == "alerts" else "message") or "sonnet",
-           "mention_pets": bool(defaults.get("mention_pets", False))}
+           "mention_pets": bool(defaults.get("mention_pets", False)),
+           "pitch": bool(defaults.get("pitch", False))}
     out.update(given)
-    out["mention_pets"] = bool(out["mention_pets"])
+    out["mention_pets"], out["pitch"] = bool(out["mention_pets"]), bool(out["pitch"])
     if out["tone"] not in (defaults.get("tones") or {}):
         raise ChatError(422, f"tone '{out['tone']}' is not in contact.yaml defaults.tones")
     if out["length"] not in (defaults.get("lengths") or {}):
@@ -82,13 +90,15 @@ def describe_controls(c: dict[str, Any], defaults: dict[str, Any], pack, site_no
         "length": f"{c['length']}, {lo} to {hi} words" + (f", at most {cap} characters" if cap else ""),
         "channel": (site_note or {}).get("channel") or "not given",
         "pets": PETS[bool(c.get("mention_pets"))],
+        "pitch": PITCH[bool(c.get("pitch"))],
     }
 
 
 def _changes(prev: dict[str, str] | None, now: dict[str, str]) -> list[str]:
     if not prev:
         return []
-    return [f"{k}: {now[k]} (was {prev.get(k)})" for k in ("language", "translation", "tone", "length", "pets")
+    prev = {"pitch": PITCH[False], **prev}                # a turn from before the pitch existed wrote the standard one
+    return [f"{k}: {now[k]} (was {prev.get(k)})" for k in ("language", "translation", "tone", "length", "pets", "pitch")
             if k in prev and now[k] != prev[k]]
 
 

@@ -39,6 +39,7 @@ class Controls(_Body):
     length: str | None = None
     model: Literal["haiku", "sonnet", "opus"] | None = None
     mention_pets: bool | None = None
+    pitch: bool | None = None
 
 
 class TurnIn(_Body):

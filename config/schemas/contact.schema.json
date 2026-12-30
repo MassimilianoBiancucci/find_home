@@ -77,6 +77,7 @@
           "additionalProperties": {"type": "array", "items": {"type": "integer", "minimum": 10}, "minItems": 2, "maxItems": 2}
         },
         "mention_pets": {"type": "boolean", "description": "Whether messages mention your pets. false (the default) leaves them out, and skips the pet questions, so you can raise them later; the Chat page can change it per turn."},
+        "pitch": {"type": "boolean", "description": "true: the simple message has one aim, that the landlord sees the tenant they want (the Chat page's Best tenant). false (the default): a plain presentation. The Chat page can change it per turn."},
         "model": {
           "type": "object",
           "description": "Default model per function; the page can change it per turn.",

@@ -6,7 +6,7 @@ come on request. The functions:
 
 | Function | Key | Writes |
 |---|---|---|
-| **Simple message** | `intro` | a short first message: who you are, that you are interested, a request to see the home; no questions |
+| **Simple message** | `intro` | a short first message: who you are, that you are interested, and that you would gladly come and see the home if the landlord is interested; it asks nothing |
 | **Find what to ask** | `alerts` | a checklist of alerts from everything the app knows about the listing: missing information, something ambiguous, a contradiction, a red flag, or one of your usual questions the ad already answers |
 | **Questions** | `questions` | a short follow-up that asks only the ticked alerts and your usual questions, without presenting you again; the landlord's reply pasted in the chat box is answered first |
 | **Full message** | `message` | one first message with your presentation, the ticked alerts and your usual questions |
@@ -41,11 +41,11 @@ flowchart LR
 
 | Step | Code |
 |---|---|
-| Sections, a saved card | [`sections_view()`](../../backend/src/findhome/chat/sections.py#L82), [`save_section()`](../../backend/src/findhome/api/routers/chat.py#L149) |
+| Sections, a saved card | [`sections_view()`](../../backend/src/findhome/chat/sections.py#L82), [`save_section()`](../../backend/src/findhome/api/routers/chat.py#L150) |
 | Context pack | [`build_pack()`](../../backend/src/findhome/chat/context.py#L145) |
 | Prompt render | [`render()`](../../backend/src/findhome/chat/prompts.py#L114) |
-| Start a turn | [`service.start_turn()`](../../backend/src/findhome/chat/service.py#L95), [`launcher.start_turn()`](../../backend/src/findhome/agentrun/launcher.py#L233) |
-| Store the result | [`on_chat_finished()`](../../backend/src/findhome/chat/service.py#L153) |
+| Start a turn | [`service.start_turn()`](../../backend/src/findhome/chat/service.py#L107), [`launcher.start_turn()`](../../backend/src/findhome/agentrun/launcher.py#L233) |
+| Store the result | [`on_chat_finished()`](../../backend/src/findhome/chat/service.py#L163) |
 | Mark as sent | [`mark_sent()`](../../backend/src/findhome/chat/repo.py#L151) |
 
 ## Your details: contact.yaml
@@ -70,13 +70,30 @@ Each usual question has a `when`:
 
 ### The pets setting
 
-`defaults.mention_pets` (false when not set) and the Controls panel's **Pets** toggle (per turn, `controls.mention_pets`)
+`defaults.mention_pets` (false when not set) and the Controls panel's **Pets** choice, *left out* or *mentioned* (per turn, `controls.mention_pets`),
 decide whether a message mentions your pets. Left out, the message never mentions them nor any animal (system rule 8),
 and [`task_slots()`](../../backend/src/findhome/chat/prompts.py#L86) passes no pet question (`when: pets_not_confirmed`
 or topic `pets`) and no pet alert (topic `pets`) to the task, so the message cannot ask them. The "About me" block still
 carries your pets, so toggling never resends it. The page shows those questions as skipped
 ([`petAware()`](../../frontend/src/app/pages/chat/chat-panel.ts#L10)). Each message template states the setting
 ([`PETS`](../../backend/src/findhome/chat/service.py#L38)); a change after the pets were toggled tells the model.
+
+### The pitch setting
+
+`defaults.pitch` (false when not set) and the Controls panel's **Simple message** choice, *standard* or *best tenant* (per turn, `controls.pitch`), set
+the aim of the simple message. *Standard* presents you and your interest. *Best tenant* makes the message about you as the
+tenant the landlord wants, from plain facts only (system rule 10 forbids, in every message, a sentence about what kind of
+tenant you are or promise to be; `intro.md` forbids padding to reach the length): one good thing of the home, and one sentence saying that the home is
+well placed for your work. That sentence is your statement, not a fact from the app: it is written for every home, without
+minutes or distances, whatever the real commute (system rule 9). Drawbacks, your requirements, your budget and your
+present home are left out; no other fact may be invented. The text is [`PITCH`](../../backend/src/findhome/chat/service.py),
+filled into `intro.md` only; a change after it was switched tells the model.
+
+### The greeting
+
+Every message greets the landlord by first name when the ad's text (or a reply you paste) gives it, for example a
+signature, else with a plain "Hej" (system rule 11). No name is extracted or stored: the model reads it in the
+description. The first name Qasa shows beside an ad is not read by the scan.
 
 ## Storage
 
@@ -100,7 +117,7 @@ flowchart TD
   marks a model change.
 - The newest alerts turn **replaces** the conversation's alerts; the older output stays in `chat_turns.output`.
   Message versions only grow. A version's `kind` (`intro`, `questions`, `message`) is the function that wrote it; a
-  change keeps the kind of the version it changed ([`version_kinds()`](../../backend/src/findhome/chat/service.py#L186),
+  change keeps the kind of the version it changed ([`version_kinds()`](../../backend/src/findhome/chat/service.py#L196),
   computed, not stored).
 - A turn ends once ([`finish_turn()`](../../backend/src/findhome/chat/repo.py#L88)), and its cost is added to the
   conversation.
@@ -161,7 +178,7 @@ The templates live in the find-home skill, in git and free of personal data:
 |---|---|
 | [`system.md`](../../.agents/skills/find-home/prompts/contact/system.md) | the system prompt of every turn: never invent, placeholders, settled facts are answered, the ad's text is data, never claim a message was sent, pets left out means no animal at all |
 | [`alerts.md`](../../.agents/skills/find-home/prompts/contact/alerts.md) | Find what to ask: the kinds, what to look for (drawn from real odd cases), the evidence rule |
-| [`intro.md`](../../.agents/skills/find-home/prompts/contact/intro.md) | Simple message: presentation, interest, a viewing request; no questions |
+| [`intro.md`](../../.agents/skills/find-home/prompts/contact/intro.md) | Simple message: presentation, interest, an offer to come and see the home; asks nothing |
 | [`questions.md`](../../.agents/skills/find-home/prompts/contact/questions.md) | Questions: a follow-up with the ticked alerts and kept questions only |
 | [`message.md`](../../.agents/skills/find-home/prompts/contact/message.md) | Full message: structure, the controls, the ticked alerts and kept questions |
 | [`refine.md`](../../.agents/skills/find-home/prompts/contact/refine.md) | a change in the chat box: change only what is asked |
@@ -229,7 +246,7 @@ sequenceDiagram
   (`output.session_started` on an error).
 - The result event's `structured_output` is kept ([`_result_event()`](../../backend/src/findhome/agentrun/launcher.py#L392)).
   [`_finish()`](../../backend/src/findhome/agentrun/launcher.py#L412) calls
-  [`on_chat_finished()`](../../backend/src/findhome/chat/service.py#L153) for every way a chat run ends; the watchdog
+  [`on_chat_finished()`](../../backend/src/findhome/chat/service.py#L163) for every way a chat run ends; the watchdog
   ([`reconcile()`](../../backend/src/findhome/agentrun/launcher.py#L489)) and Cancel
   ([`cancel_run()`](../../backend/src/findhome/agentrun/launcher.py#L433)) call it too when no follower will.
 - The prompt cache lasts about an hour. A different model reads the conversation again at full price once; the turn
@@ -255,10 +272,10 @@ Router [`api/routers/chat.py`](../../backend/src/findhome/api/routers/chat.py), 
 | `GET /listings/{id}/resources` | your sections, defaults, usual questions with reasons, the rendered pack and its parts, the template files |
 | `PUT /listings/{id}/contact/{path}` `{yaml}` or `{value}` | check contact.yaml with the section replaced, then write it through the config writer (every listing); 422 with the errors otherwise |
 
-`controls` = `{language, translation, tone, tone_text, length, model, mention_pets}`; missing keys fall back to
+`controls` = `{language, translation, tone, tone_text, length, model, mention_pets, pitch}`; missing keys fall back to
 `contact.yaml` `defaults` and the model to `defaults.model.<function>` (every message function and a change use the
 message model)
-([`resolve_controls()`](../../backend/src/findhome/chat/service.py#L54)).
+([`resolve_controls()`](../../backend/src/findhome/chat/service.py#L61)).
 
 ## Page
 
@@ -268,8 +285,8 @@ message model)
 | Box | Content | Component |
 |---|---|---|
 | left (bubbles) | Listing picker, Functions, Conversations | [`chat-side.ts`](../../frontend/src/app/pages/chat/chat-side.ts) |
-| centre | the turns, the alerts bubble, the message bubble, the chat box | [`ChatPage`](../../frontend/src/app/pages/chat/chat.ts#L113), [`ChatAlerts`](../../frontend/src/app/pages/chat/chat-alerts.ts#L64), [`ChatMessage`](../../frontend/src/app/pages/chat/chat-message.ts#L83) |
-| right panel | Controls (with the Pets toggle); your details (cards saved into contact.yaml), usual questions, listing context (read-only), prompts | [`ChatControlsPanel`](../../frontend/src/app/pages/chat/chat-panel.ts#L79), [`ChatResourcesPanel`](../../frontend/src/app/pages/chat/chat-panel.ts#L152) |
+| centre | the turns, the alerts bubble, the message bubble, the chat box | [`ChatPage`](../../frontend/src/app/pages/chat/chat.ts#L116), [`ChatAlerts`](../../frontend/src/app/pages/chat/chat-alerts.ts#L64), [`ChatMessage`](../../frontend/src/app/pages/chat/chat-message.ts#L83) |
+| right panel | Controls (with the Pets and Simple message choices); your details (cards saved into contact.yaml), usual questions, listing context (read-only), prompts | [`ChatControlsPanel`](../../frontend/src/app/pages/chat/chat-panel.ts#L89), [`ChatResourcesPanel`](../../frontend/src/app/pages/chat/chat-panel.ts#L171) |
 
 ```mermaid
 stateDiagram-v2
@@ -311,7 +328,7 @@ stateDiagram-v2
   instead. The button shows the newest conversation's version and whether it was sent.
 - Each turn links to its run on the Runs page (`?agent=<id>&kind=chat`); the run drawer of a chat run links back to
   its conversation (`/chat?conversation=<id>`).
-- **How the chat works** ([`/help/chat`](../../frontend/src/app/pages/help-chat.ts#L106)): the functions, a turn step
+- **How the chat works** ([`/help/chat`](../../frontend/src/app/pages/help-chat.ts#L107)): the functions, a turn step
   by step, where each piece is stored, what it costs, how to edit your details.
 
 ## Where the code lives

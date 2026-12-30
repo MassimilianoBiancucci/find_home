@@ -60,9 +60,19 @@ const LANG: Record<string, string> = { sv: 'Swedish', en: 'English', mixed: 'Swe
     <div class="fh-ctl">
       <span class="fh-ctl-l">Pets <fh-info id="chat.pets" /></span>
       <div class="fh-chips m-0">
-        <button type="button" class="fh-chipf t-yes" [class.sel]="c.mention_pets" [attr.aria-pressed]="c.mention_pets"
-          [title]="c.mention_pets ? 'The message mentions your pets: click to leave them out' : 'The message leaves your pets out: click to mention them'"
-          (click)="set({ mention_pets: !c.mention_pets })"><span class="fh-chipf-dot"></span>{{ c.mention_pets ? 'mentioned' : 'left out' }}</button>
+        @for (o of petOptions; track o.label) {
+          <button type="button" class="fh-chipf t-yes" [class.sel]="!!c.mention_pets === o.on" [attr.aria-pressed]="!!c.mention_pets === o.on" [title]="o.title"
+            (click)="set({ mention_pets: o.on })"><span class="fh-chipf-dot"></span>{{ o.label }}</button>
+        }
+      </div>
+    </div>
+    <div class="fh-ctl">
+      <span class="fh-ctl-l">Simple message <fh-info id="chat.pitch" /></span>
+      <div class="fh-chips m-0">
+        @for (o of pitches; track o.label) {
+          <button type="button" class="fh-chipf t-violet" [class.sel]="!!c.pitch === o.on" [attr.aria-pressed]="!!c.pitch === o.on" [title]="o.title"
+            (click)="set({ pitch: o.on })"><span class="fh-chipf-dot"></span>{{ o.label }}</button>
+        }
       </div>
     </div>
     <div class="fh-ctl">
@@ -80,13 +90,22 @@ export class ChatControlsPanel {
   protected store = inject(ChatStore);
   protected lang = LANG;
   protected models: ChatModel[] = ['haiku', 'sonnet', 'opus'];
+  protected petOptions = [
+    { on: false, label: 'left out', title: 'The message does not mention your pets, and asks nothing about them' },
+    { on: true, label: 'mentioned', title: 'The message mentions your pets' },
+  ];
+  /** The aims of the simple message, side by side: the selected one is lit. */
+  protected pitches = [
+    { on: false, label: 'standard', title: 'Who you are and that you are interested' },
+    { on: true, label: 'best tenant', title: 'All about you as the tenant the landlord wants, and the home well placed for your work' },
+  ];
   protected tones = computed(() => Object.keys(this.store.resources()?.defaults.tones ?? {}));
   protected lengths = computed(() => Object.keys(this.store.resources()?.defaults.lengths ?? {}));
   /** The controls shown: the conversation's, over contact.yaml defaults. */
   protected value = computed(() => {
     const d = this.store.resources()?.defaults;
     return { language: d?.language ?? 'ad', translation: d?.translation ?? null, tone: d?.tone, length: d?.length, tone_text: '',
-             mention_pets: d?.mention_pets ?? false, ...this.store.controls() };
+             mention_pets: d?.mention_pets ?? false, pitch: d?.pitch ?? false, ...this.store.controls() };
   });
   protected cap = computed(() => {
     const r = this.store.resources();

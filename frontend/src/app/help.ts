@@ -301,7 +301,7 @@ export const HELP: Record<string, HelpEntry> = {
     engineer: ['Stored in chat_alerts; running it again replaces the alerts (the old turn keeps its output in chat_turns.output).'],
   },
   'chat.fn.intro': {
-    title: 'Simple message', short: 'A short first message: who you are, that you are interested (with one detail from the ad that fits you) and a request to see the home. No questions, and your pets only when Controls → Pets says to mention them. Then type changes in the chat box: each one is a new version.',
+    title: 'Simple message', short: 'A short first message: who you are, that you are interested (with one detail from the ad that fits you) and that you would gladly come and see it if the landlord is interested in you. It asks nothing, and your pets only when Controls → Pets says to mention them. Then type changes in the chat box: each one is a new version.',
     config: ['.agents/skills/find-home/prompts/contact/intro.md'],
     engineer: ['A version with kind intro in chat_message_versions.'],
   },
@@ -336,14 +336,19 @@ export const HELP: Record<string, HelpEntry> = {
     config: ['config/contact.yaml'],
   },
   'chat.controls': {
-    title: 'Controls', short: 'Language (the ad\'s by default), a copy in another language, tone (a preset plus your words), length (words, within the site\'s character limit), pets (mentioned or left out) and model. They start from your defaults and are remembered per conversation in this browser; each turn also stores the settings it used.',
-    config: ['config/contact.yaml → defaults (languages, tones, lengths, model, mention_pets)'],
+    title: 'Controls', short: 'Language (the ad\'s by default), a copy in another language, tone (a preset plus your words), length (words, within the site\'s character limit), pets (mentioned or left out), the simple message\'s aim (standard or best tenant) and model. They start from your defaults and are remembered per conversation in this browser; each turn also stores the settings it used.',
+    config: ['config/contact.yaml → defaults (languages, tones, lengths, model, mention_pets, pitch)'],
     engineer: ['localStorage fh.chat.controls.<conversation id>; chat_turns.controls (the source of truth per turn).'],
   },
   'chat.pets': {
-    title: 'Pets', short: 'Left out: the message does not mention your pets or any animal, and the pet questions and pet alerts are not asked, so a landlord who could choose a tenant without animals does not pass over you before you start. Mentioned: the message presents them and asks whether they are OK when the listing does not settle it. Raise them later with a change in the chat box, or turn this on.',
+    title: 'Pets', short: 'Left out: the message does not mention your pets or any animal, and the pet questions and pet alerts are not asked, so a landlord who could choose a tenant without animals does not pass over you before you start. Mentioned: the message presents them and asks whether they are OK when the listing does not settle it. Raise them later with a change in the chat box, or pick Mentioned.',
     config: ['config/contact.yaml → defaults.mention_pets (false when not set)'],
     engineer: ['controls.mention_pets; chat/prompts.py task_slots() drops pet questions and pet alerts; the pets setting line in intro.md, questions.md, message.md.'],
+  },
+  'chat.pitch': {
+    title: 'Simple message', short: 'Standard: who you are and that you are interested. Best tenant: the message has one aim, that the landlord sees the tenant they want: your facts, plainly and without sales talk, one good thing about the home, and that it is well placed for your work (said for every home, whatever the real commute, so check it before sending). The home\'s drawbacks, your requirements, your budget and where you live now are left out. Pick one, then press Simple message; on a message already written, a change in the chat box applies it.',
+    config: ['config/contact.yaml → defaults.pitch (false when not set)', '.agents/skills/find-home/prompts/contact/intro.md'],
+    engineer: ['controls.pitch; the PITCH text in chat/service.py fills the pitch line of intro.md.'],
   },
   'chat.model': {
     title: 'Model', short: 'The model of the next turn: haiku (cheapest), sonnet, opus. Default per function from your details. Changing it in a conversation loses the prompt cache for that turn: the new model reads the conversation again at full price once.',

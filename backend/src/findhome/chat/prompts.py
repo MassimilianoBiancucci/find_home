@@ -94,7 +94,7 @@ def task_slots(function: str, *, alerts: list[dict[str, Any]], questions: list[d
         return {"user_text": adds}
     settings = {k: controls[k] for k in MESSAGE_SETTINGS}
     if function == "intro":
-        return {**settings, "user_text": adds}
+        return {**settings, "pitch": controls["pitch"], "user_text": adds}
     if function in ("message", "questions"):
         if not mention_pets:
             alerts = [a for a in alerts if a.get("topic") != "pets"]
