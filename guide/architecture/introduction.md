@@ -548,16 +548,19 @@ buttons and an **Icon size** slider (0.6× to 1.8×, kept per browser) that scal
 the first time it is switched on.
 **Houses on the map** are a house shape in the score colour (lighter roof, white outline, dark rim, a door, a soft
 shadow: [`installHouse()`](../../frontend/src/app/components/map-icons.ts#L242), image `house:<hex>`)
-centred on its spot, chosen by [`HOUSE_IMAGE`](../../frontend/src/app/pages/map/map-shell.ts#L86). A home you have
+centred on its spot, chosen by [`HOUSE_IMAGE`](../../frontend/src/app/pages/map/map-shell.ts#L87). A home you have
 already dealt with (any status but `new`) wears a round badge on its top right corner, a layer of its own
 (`listings-badge`, image `badge:<status hex>:<mark>`,
 [`installBadge()`](../../frontend/src/app/components/map-icons.ts#L199)): the status colour (`STATUS_TONE` of
 [`status-badge.ts`](../../frontend/src/app/components/status-badge.ts)) and its symbol
-([`STATUS_MARK`](../../frontend/src/app/pages/map/map-shell.ts#L76)): a tick for shortlisted, a letter for contacted, an
+([`STATUS_MARK`](../../frontend/src/app/pages/map/map-shell.ts#L77)): a tick for shortlisted, a letter for contacted, an
 eye for viewing, a filled-in form for applied, a pause for on hold, an arrow up for bidding, and a cross once it is out
 of the running (`rejected`, `assigned_elsewhere`). Its size goes by the zoom only (`BADGE_SIZE`: about 22, 27 and 31 px
-at zoom 9, 13 and 16), whatever the house's size; [`badgeOffset()`](../../frontend/src/app/pages/map/map-shell.ts#L106)
-puts it on the house's corner, and beside a house smaller than itself. The Explore legend shows each status's badge. The
+at zoom 9, 13 and 16), whatever the house's size; [`badgeOffset()`](../../frontend/src/app/pages/map/map-shell.ts#L107)
+puts it on the house's corner, and beside a house smaller than itself. The Explore legend shows each status's badge. Homes at
+exactly the same coordinates (flats of one building, ads that give only the street) are drawn in a small ring around their
+spot, 22 m between neighbours ([`spreadHomes()`](../../frontend/src/app/pages/map/spread-homes.ts)), so from about zoom 15
+each shows its own house and badge; zoomed out they overlap, the best score on top. The
 house's size goes by the score (0.2× at 0.3, 0.45× at 0.5, 0.95× at 0.7, 1.6× at 0.9, unscored 0.6×; the best drawn on
 top); a home still to look at (status `new`, its ad open: `GLOWS` in [`map-shell.ts`](../../frontend/src/app/pages/map/map-shell.ts)) sits inside a soft light of the same colour and scale (`listings-halo`) that reaches all round it and slowly pulses
 ([`pulseHalo()`](../../frontend/src/app/pages/map/map-shell.ts): a 2.8 s breath, about 12 redraws a second, paused while
@@ -709,8 +712,8 @@ shows "This home" and "Routes" (the same components and the same `HouseTravelSto
 The map's **right-click menu** ([`ContextMenuService`](../../frontend/src/app/pages/map/context-menu.service.ts#L25),
 [`map-context-menu.ts`](../../frontend/src/app/pages/map/map-context-menu.ts)) opens at the click and shows the zone under it
 (`GET /api/zone/at`). The shell registers "Open zone view"; over a home's marker (the house, its halo or a
-rejected dot, found by [`listingAt()`](../../frontend/src/app/pages/map/map-shell.ts#L364)), "Open candidate page" for
-that home; over a service (a POI layer, found by [`placeAt()`](../../frontend/src/app/pages/map/map-shell.ts#L372)),
+rejected dot, found by [`listingAt()`](../../frontend/src/app/pages/map/map-shell.ts#L365)), "Open candidate page" for
+that home; over a service (a POI layer, found by [`placeAt()`](../../frontend/src/app/pages/map/map-shell.ts#L373)),
 "Open in Google Maps ↗", and the header names the service. Google Maps opens in a new tab
 ([`googleMapsUrl()`](../../frontend/src/app/components/google-maps.ts): a search for the service's name around its
 spot, or a pin when it has no name). An entry with `visible` shows only when it applies. Modes can

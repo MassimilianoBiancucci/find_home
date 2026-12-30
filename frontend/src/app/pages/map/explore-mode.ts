@@ -16,6 +16,7 @@ import { SitesStore } from '../../services/sites.store';
 import { CandidateFilters, CandidateFiltersStore, applyAll } from '../candidate-filters';
 import { ExploreColour, ExploreFilters, ExploreHeatService, ExploreSettings } from './explore-heat';
 import { ZoneFillService } from './zone-fill.service';
+import { spreadHomes } from './spread-homes';
 
 /** What the listing panel shows from the fetched listing: photos and the score breakdown. */
 type ListingCard = Pick<Listing, 'photo_urls' | 'floorplan_urls' | 'canonical_url'> & { score: ListingDetail['score'] };
@@ -176,7 +177,7 @@ export class ExploreMode {
     // the markers: the homes the shared filters keep, redrawn on every filter change and after a style reload
     effect(() => {
       const kept = this.kept();
-      if (this.state.styleReady()) untracked(() => this.state.setData('listings', toGeo(kept)));
+      if (this.state.styleReady()) untracked(() => this.state.setData('listings', spreadHomes(toGeo(kept))));
     });
     this.loadRows();
     inject(ValueScaleStore).load();                 // the card's value colours
@@ -184,7 +185,7 @@ export class ExploreMode {
     effect(() => { const map = this.state.map(); if (map) untracked(() => this.bindHover(map)); });
     destroy.onDestroy(() => {
       this.unbind?.();
-      this.api.mapListings().subscribe({ next: (g) => this.state.setData('listings', g), error: () => {} });   // the other modes show every home
+      this.api.mapListings().subscribe({ next: (g) => this.state.setData('listings', spreadHomes(g)), error: () => {} });   // the other modes show every home
     });
     const view = inject(ActivatedRoute).snapshot.queryParamMap.get('view');
     if (view && view !== this.heat.view()) this.heat.setView(view);

@@ -15,6 +15,7 @@ import { ContextMenuService, MenuPlace } from './context-menu.service';
 import { openInGoogleMaps } from '../../components/google-maps';
 import { MapContextMenu } from './map-context-menu';
 import { LayersDrawer } from './layers-drawer';
+import { spreadHomes } from './spread-homes';
 
 const BLANK: StyleSpecification = { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#2a2a30' } }] };
 
@@ -291,7 +292,7 @@ export class MapShell {
     });
     this.state.addGroup({
       id: 'listings',
-      sources: { listings: { type: 'geojson', data: lst } },
+      sources: { listings: { type: 'geojson', data: spreadHomes(lst) as any } },
       layers: [
         // a soft light in the score colour under each house still to look at (status new, ad open), slowly pulsing
         // (pulseHalo): visible on any base map or tint
@@ -338,7 +339,7 @@ export class MapShell {
       const f = e.features?.[0];
       if (!f) return;
       const [lon, lat] = f.geometry?.coordinates ?? [e.lngLat.lng, e.lngLat.lat];
-      this.state.selection.set({ kind, props: { ...f.properties, lat, lon } });
+      this.state.selection.set({ kind, props: { lat, lon, ...f.properties } });       // a spread home has its true position
     };
     map.on('click', 'listings', select('listing'));
     map.on('click', 'listings-halo', select('listing'));
