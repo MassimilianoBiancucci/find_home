@@ -363,7 +363,11 @@ export interface ProbeTrip {
   /** Every departure of ResRobot's answer in time order (when it gave more than one); `chosen`: the one the slot asks for,
    *  whose minutes the scores use. Routes cached before the options were kept have none. */
   options?: TripOption[]; chosen?: number;
+  /** How many departures the answer had (1: no options); absent on a walk and on routes cached before they were kept. */
+  departures?: number; walk_only?: boolean;
 }
+/** POST .../transit/later: a route's departures with the later ones appended; `added`: 0 when there are none. */
+export interface LaterDepartures { point_id: string; added: number; departures: number; options?: TripOption[] | null; chosen?: number | null; }
 export interface TransitMode { mode: string; label: string; color: string; count: number; }
 export interface TransitMeta { built: boolean; source?: 'gtfs' | 'osm'; built_at?: string; stations?: number; modes: TransitMode[]; }
 export interface TransitLine { mode: string; ref: string; colour: string | null; length_km: number; stations: string[]; }

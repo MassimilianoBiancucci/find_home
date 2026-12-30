@@ -5,12 +5,14 @@ GET  /api/listings/{id}/location  walks, paths and the house indices from the ex
                                   indices for comparison and insight lines. No API calls.
 POST /api/listings/{id}/transit   exact ResRobot itineraries to your points and to the nearest target of each
                                   service set ("Compute transit routes"); `dry=true` only counts the calls.
+POST /api/listings/{id}/transit/later  the departures after the last one kept of one computed route: one ResRobot call.
 """
 from __future__ import annotations
 
 import asyncio
 from typing import Any
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from psycopg.types.json import Jsonb
 
@@ -24,6 +26,7 @@ from findhome.domain.connectivity import aggregate, inputs_hash
 from findhome.domain.probe import (
     Destination,
     _cache_get,
+    later_departures,
     point_destinations,
     single_departure_trips,
     trip_key,
@@ -31,7 +34,7 @@ from findhome.domain.probe import (
     uncached_trips,
 )
 from findhome.geo.store import load_zones
-from findhome.providers.base import LatLon
+from findhome.providers.base import LatLon, ProviderError
 from findhome.service_places import FRESH_SQL, corrections_for
 from findhome.zone import analysis as za
 from findhome.zone import house as zh
@@ -179,6 +182,17 @@ def _service_destinations(b, house: dict[str, Any]) -> list[Destination]:
     return out
 
 
+async def _destinations(conn, b, reg, house: dict[str, Any], which: str) -> list[Destination]:
+    """Where the home's itineraries go: your points, the place walked to of each service set, or both."""
+    dests: list[Destination] = []
+    if which in ("points", "all"):
+        coords = await resolve_point_coords(conn, reg, b.locations.points, int(b.providers.cache.get("geocode_ttl_days", 365)))
+        dests += point_destinations(b, coords)
+    if which in ("services", "all"):
+        dests += _service_destinations(b, house)
+    return dests
+
+
 WHICH = ("points", "services", "all")
 
 
@@ -194,12 +208,7 @@ async def transit(short_id: str, dry: bool = False, which: str = "all", refresh:
     b, reg = bundle(), registry()
     L = await _listing_with_coords(conn, short_id)
     house = await house_payload(conn, b, L)
-    dests: list[Destination] = []
-    if which in ("points", "all"):
-        coords = await resolve_point_coords(conn, reg, b.locations.points, int(b.providers.cache.get("geocode_ttl_days", 365)))
-        dests += point_destinations(b, coords)
-    if which in ("services", "all"):
-        dests += _service_destinations(b, house)
+    dests = await _destinations(conn, b, reg, house, which)
     origin = LatLon(float(L["lat"]), float(L["lon"]))
     missing = await uncached_trips(conn, origin, dests)
     single = await single_departure_trips(conn, origin, dests)
@@ -220,3 +229,28 @@ async def transit(short_id: str, dry: bool = False, which: str = "all", refresh:
             t["walk_min"] = walk
             t["beats_walk"] = bool(t.get("minutes") is not None and walk is not None and t["minutes"] < walk)
     return {**summary, "trips": trips}
+
+
+@router.post("/{short_id}/transit/later")
+async def transit_later(short_id: str, trip: str, conn=Depends(get_conn)):
+    """The next departures of one computed route (`trip`: a point's id, or service:<set>), after the last one kept.
+    Always one ResRobot call. Answers the route's departures (`options`, `chosen`, `departures`) and how many were
+    `added`: 0 when ResRobot has none later."""
+    b, reg = bundle(), registry()
+    L = await _listing_with_coords(conn, short_id)
+    house = await house_payload(conn, b, L)
+    dests = await _destinations(conn, b, reg, house, "services" if trip.startswith("service:") else "points")
+    d = next((x for x in dests if x.id == trip), None)
+    if d is None:
+        raise HTTPException(404, f"no route {trip!r} from this home")
+    if reg.resrobot is None:
+        raise HTTPException(409, "resrobot: TRAFIKLAB_RESROBOT_KEY not set")
+    try:
+        found = await later_departures(conn, reg, b, LatLon(float(L["lat"]), float(L["lon"])), d)
+    except (ProviderError, httpx.HTTPError) as exc:
+        raise HTTPException(502, f"resrobot: {exc if isinstance(exc, ProviderError) else exc.__class__.__name__}") from exc
+    if found is None:
+        raise HTTPException(409, "this route is not computed (or is a walk): compute the transit routes first")
+    it, added = found
+    return {"point_id": trip, "added": added, "departures": it.get("departures"), "options": it.get("options"),
+            "chosen": it.get("chosen")}

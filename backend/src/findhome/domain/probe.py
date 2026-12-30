@@ -40,7 +40,7 @@ async def _cache_put(conn, key: str, provider: str, minutes: float | None, respo
 
 
 async def _cache_update(conn, key: str, response: dict) -> None:
-    """New drawn geometry for a cached answer; its age and expiry stay."""
+    """New drawn geometry or later departures for a cached answer; its age and expiry stay."""
     await conn.execute("UPDATE routing_cache SET response = %s WHERE key = %s", (Jsonb(response), key))
 
 
@@ -171,19 +171,75 @@ async def single_departure_trips(conn, origin: LatLon, dests: list[Destination])
     return sum(1 for h in hits.values() if single_departure(h))
 
 
+def slot_time(bundle: ConfigBundle, d: Destination, today=None) -> datetime:
+    """The date and time a destination's slot stands for: its time on the next ordinary day of its day type."""
+    tz = ZoneInfo(bundle.time_model.timezone)
+    dt = bundle.time_model.day_types[d.day_type]
+    day = reference_date(dt.days, dt.prefer, set(bundle.time_model.skip_dates), today or datetime.now(tz).date())
+    return datetime.combine(day, time(0), tz) + timedelta(minutes=d.slot.minutes)
+
+
+def _departure_id(o: dict) -> tuple:
+    """What makes two departures the same: their times and lines."""
+    return (o.get("depart"), o.get("arrive"), *(leg.get("line") for leg in o.get("legs") or [] if leg.get("mode") != "walk"))
+
+
+def last_departure(options: list[dict], slot: datetime) -> datetime | None:
+    """When the last of these departures leaves. They hold "HH:MM" only: the first is the one nearest to the slot's
+    time, and each earlier clock time after it is the next day. None when no departure has a time."""
+    at: datetime | None = None
+    for o in options:
+        if not o.get("depart"):
+            continue
+        h, m = (int(x) for x in o["depart"].split(":")[:2])
+        ref = at or slot
+        t = ref.replace(hour=h, minute=m, second=0, microsecond=0)
+        if at is None:
+            t = min((t + timedelta(days=n) for n in (-1, 0, 1)), key=lambda x: abs(x - slot))
+        elif t < at:
+            t += timedelta(days=1)
+        at = t
+    return at
+
+
+async def later_departures(conn, registry, bundle: ConfigBundle, origin: LatLon, d: Destination,
+                           today=None) -> tuple[dict, int] | None:
+    """One ResRobot call for the departures after the last one kept of a cached itinerary; they join its `options`,
+    in the cache too (its age stays). `chosen`, and so the minutes the scores use, does not change. Returns the
+    itinerary and how many departures were added, or None when there is none to extend (not cached, or a walk)."""
+    key = trip_key(origin, d)
+    hit = (await _cache_get(conn, [key])).get(key)
+    if hit is None or hit.get("walk_only") or not hit.get("legs"):
+        return None
+    options = hit.get("options") or [{k: hit.get(k) for k in ("minutes", "depart", "arrive", "transfers", "legs")}]
+    last = last_departure(options, slot_time(bundle, d, today))
+    if last is None:
+        return None
+    a, b = (origin, d.coords) if d.direction == "to_point" else (d.coords, origin)
+    it = await registry.resrobot.itinerary(a, b, last + timedelta(minutes=1), "depart_at")
+    have = {_departure_id(o) for o in options}
+    new = [o for o in ((it.get("options") or [it]) if it and not it.get("walk_only") else [])
+           if o.get("depart") and _departure_id(o) not in have]
+    if new:
+        for o in new:
+            dress_legs(o.get("legs") or [], bundle)
+        keep = ("minutes", "depart", "arrive", "transfers", "legs")
+        hit["options"] = options + [{k: o.get(k) for k in keep} for o in new]
+        hit["chosen"] = hit.get("chosen") or 0
+        hit["departures"] = len(hit["options"])
+        await _cache_update(conn, key, hit)
+    return hit, len(new)
+
+
 async def trips_to(conn, registry, bundle: ConfigBundle, origin: LatLon, dests: list[Destination],
                    today=None, refresh_single: bool = False) -> list[dict]:
     """One ResRobot itinerary per destination (cached in routing_cache), with legs dressed for the map.
     `refresh_single`: a cached itinerary with its own departure only is asked again, to get the others."""
-    tz = ZoneInfo(bundle.time_model.timezone)
-    today = today or datetime.now(tz).date()
-    skip = set(bundle.time_model.skip_dates)
     ttl = int(bundle.providers.cache.get("routing_ttl_days", 30))
     out = []
     for d in dests:
         a, b = (origin, d.coords) if d.direction == "to_point" else (d.coords, origin)
-        dt = bundle.time_model.day_types[d.day_type]
-        when = datetime.combine(reference_date(dt.days, dt.prefer, skip, today), time(0), tz) + timedelta(minutes=d.slot.minutes)
+        when = slot_time(bundle, d, today)
         base = {"point_id": d.id, "label": d.label, "category": d.category, "kind": d.kind, "direction": d.direction,
                 "day_type": d.day_type, "slot": d.slot.label, "when_is": d.slot.kind}
         key = trip_key(origin, d)

@@ -81,6 +81,27 @@ export class HouseTravelStore {
   /** The departure shown for a trip: the picked one, else the one the slot asks for. */
   pickOf(id: string, trip: HouseTrip): number { return this.picks()[`${id}|${trip.point_id}`] ?? trip.chosen ?? 0; }
   pick(id: string, trip: string, i: number): void { this.picks.update((m) => ({ ...m, [`${id}|${trip}`]: i })); }
+  /** The trip whose later departures are being asked (`${id}|${trip}`). */
+  readonly extending = signal<string | null>(null);
+  /** Ask ResRobot for the departures after the last one of a route (explicit user action, one call). They join the
+   *  route, and the first new one is picked. `done` gets how many were added, or the error. */
+  loadLater(id: string, trip: string, done: (added: number, error?: string) => void): void {
+    if (this.extending()) return;
+    this.extending.set(`${id}|${trip}`);
+    this.api.laterDepartures(id, trip).subscribe({
+      next: (r) => {
+        this.extending.set(null);
+        if (r.added && r.options) {
+          const options = r.options;
+          this.results.update((m) => (m[id] ? { ...m, [id]: { ...m[id], trips: m[id].trips.map((t) =>
+            t.point_id === trip ? { ...t, options, chosen: r.chosen ?? 0, departures: r.departures } : t) } } : m));
+          this.pick(id, trip, options.length - r.added);
+        }
+        done(r.added);
+      },
+      error: (e) => { this.extending.set(null); done(0, apiError(e)); },
+    });
+  }
   /** A listing's itineraries as drawn: each trip with its picked departure. */
   shown(id: string): TransitResult | null { return withPicks(this.results()[id] ?? null, id, this.picks()); }
 

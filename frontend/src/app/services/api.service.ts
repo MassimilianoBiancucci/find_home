@@ -7,7 +7,7 @@ import {
   AddressSuggestion, AgentProfile, AgentRun, AgentStart, Job, JobPreview, JobRun, JobRunDetail, JobRunStart, JobSettings, Launcher,
   RunsTimeline, ScanRunDetail, AreaResult, AreaState, CommuteRow, ConfigFile, ConfigStatus, ConnectivityJob, ConnectivityMatrix, ConnectivityMinutes,
   ConnectivityPlan, ConnectivityRoutes, ConnectivityScope,
-  ExcludedPlace, GeoCollection, Health, HouseLocation, Listing, ListingDetail, TransitResult, ZoneStats,
+  ExcludedPlace, GeoCollection, Health, HouseLocation, LaterDepartures, Listing, ListingDetail, TransitResult, ZoneStats,
   PoiCategory, Site, TransitLine, TransitMeta, ZoneCommute,
   IndicesMap, ZoneCentroids, ZoneFacts, ZoneHeatmap, ZoneIndices, ZoneLines, ZoneRef, CancelResult,
   ChatControls, ChatFunction, ChatFunctionKey, ChatResources, Conversation, ConversationSummary, ChatAlert, TurnPrompt } from '../models';
@@ -216,6 +216,8 @@ export class ApiService {
     if (refresh) params = params.set('refresh', 'true');
     return this.http.post<TransitResult>(`/api/listings/${id}/transit`, {}, { params });
   }
+  /** The departures after the last one of a computed route: one ResRobot call. */
+  laterDepartures(id: string, trip: string) { return this.http.post<LaterDepartures>(`/api/listings/${id}/transit/later`, {}, { params: { trip } }); }
   listingScale() { return this.http.get<import('../value-scale').ValueScale>('/api/listings/scale'); }
   /** The boundary the house maps draw: the saved search area, or the analysed zones while none is defined. */
   areaRegion() { return this.http.get<{ source: 'search_area' | 'zones'; outline: any; mask: any }>('/api/area/region'); }

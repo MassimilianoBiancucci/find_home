@@ -431,12 +431,14 @@ glowing round badge (`.fh-btn-nav`). All of these live in [`styles.scss`](../../
   Each computed route's row folds, closed at first
   ([`HouseRoutes.toggle()`](../../frontend/src/app/house/house-bubbles.ts#L350)): a click on the row unfolds it and
   frames the route on the map, a second click folds it. Unfolded
-  ([`RouteDetail`](../../frontend/src/app/house/route-detail.ts#L112)), it lists the route ride by ride on a rail in
+  ([`RouteDetail`](../../frontend/src/app/house/route-detail.ts#L136)), it lists the route ride by ride on a rail in
   each line's colour (dotted for a walk): every stop with its time, the vehicle, line and direction, the minutes, and
   how the map draws a ride that is not on its own track. Above, the departures ResRobot gave around the slot's time
   (`options`): ‹ › step through them, a time picks one, and the one the slot asks for is marked **scored** (its
-  minutes are the ones the scores use). The picked departure is what the house map and the zone view draw
-  ([`HouseTravelStore.shown()`](../../frontend/src/app/house/house-travel.store.ts#L85) through
+  minutes are the ones the scores use). On the last one › turns amber: it asks whether to search for later ones and
+  names the cost, one ResRobot call; **Search** adds them to the route
+  ([`loadLater()`](../../frontend/src/app/house/house-travel.store.ts)) and picks the first new one. The picked departure is what the house map and the zone view draw
+  ([`HouseTravelStore.shown()`](../../frontend/src/app/house/house-travel.store.ts#L106) through
   [`withPicks()`](../../frontend/src/app/house/house-travel.store.ts#L11)). A route cached before the departures were
   kept has only its own: the tab's button then reads **Get the other departures** with its call count (one per such
   route), and asks ResRobot again for them.
@@ -456,7 +458,7 @@ glowing round badge (`.fh-btn-nav`). All of these live in [`styles.scss`](../../
 
   Each button carries its call count from the dry run (no API call): the routes not cached plus those cached with
   one departure only ([`HouseTravelStore.callsFor()`](../../frontend/src/app/house/house-travel.store.ts)); a
-  Compute asks for both ([`compute()`](../../frontend/src/app/house/house-travel.store.ts#L123), `refresh=true`), and
+  Compute asks for both ([`compute()`](../../frontend/src/app/house/house-travel.store.ts#L144), `refresh=true`), and
   with nothing to ask it serves the cache ("cached"). When a tab's dry run counts 0 routes not cached, its routes
   load by themselves as cached, without switching the tab
   ([`HouseTravelStore.plan()`](../../frontend/src/app/house/house-travel.store.ts)). A home scoring at or above the routes threshold whose routes are not computed yet says so above the
