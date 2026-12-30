@@ -33,8 +33,8 @@ const STORED: { what: string; where: string; who: string }[] = [
     <ul>
       <li><b>Simple message</b>: a short first message: who you are, that you are interested, and that you would
         gladly come and see it if the landlord is interested in you. It asks nothing: landlords pass over a first
-        message full of questions. Opening the chat from a listing
-        writes it when the listing has no conversation yet.</li>
+        message full of questions. Nothing is written when you open the chat: set the options in Controls, then press
+        the function.</li>
       <li><b>Find what to ask</b>, on request: a checklist from everything the app knows about the listing. Each alert is missing
         information, something ambiguous, a contradiction (the rent in the text against the rent field), a red flag (no pets,
         a preference for companies, a very short let), or one of your usual questions the ad already answers, with the quote.

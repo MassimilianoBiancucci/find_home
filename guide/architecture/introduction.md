@@ -190,7 +190,7 @@ listing. The text stays while the app is open (`CandidateFiltersStore.search`).
 
 **Candidates list.** [`candidates.ts`](../../frontend/src/app/pages/candidates.ts) is the triage table (keys,
 not shown on the page: **j** / **k** move, **←** / **→** page, **Enter** opens, **s** shortlist, **l** like, **r**
-reject, **a** archive, **/** focuses the search; **w** opens the Chat for the cursor row, starting a Simple message when the listing has no conversation), or a board (**Table / Board**, kept in the browser). Workflow statuses are coloured badges
+reject, **a** archive, **/** focuses the search; **w** opens the Chat for the cursor row), or a board (**Table / Board**, kept in the browser). Workflow statuses are coloured badges
 ([`fh-status-badge`](../../frontend/src/app/components/status-badge.ts): a hue per status, its meaning on hover), and
 the status filter is a dropdown of checkboxes ([`fh-status-filter`](../../frontend/src/app/components/status-filter.ts):
 a count per status, **All**, **Active** = every status but the terminal ones, **only** one; kept in the browser,
@@ -753,7 +753,7 @@ Writing to a landlord ([chat.md](chat.md)):
 
 ```mermaid
 flowchart LR
-  D[Listing page / Candidates w] -->|/chat/id?start=intro| C[Chat page]
+  D[Listing page / Candidates w] -->|/chat/id| C[Chat page]
   C -->|POST turn| S[chat.service: pack + your details + template]
   S --> L[launcher.start_turn: claude -p, resume] --> R[(alerts, message versions)]
   R --> C

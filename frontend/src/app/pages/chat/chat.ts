@@ -10,7 +10,7 @@ import { ChatMessage } from './chat-message';
 import { ChatControlsPanel, ChatResourcesPanel } from './chat-panel';
 import { ChatPromptDialog } from './chat-prompt';
 import { ChatConversations, ChatFunctions, ChatListingPicker } from './chat-side';
-import { ChatStore, startFunction } from './chat.store';
+import { ChatStore } from './chat.store';
 
 const FN_LABEL: Record<string, string> = { alerts: 'Find what to ask', intro: 'Simple message', questions: 'Questions',
   message: 'Full message', refine: 'Change the message' };
@@ -26,7 +26,7 @@ export function changedControls(turn: ChatTurn, before: ChatTurn | undefined): s
 }
 
 /**
- * Chat page (/chat, /chat/:shortId?start=intro|alerts): write to a landlord about one listing. Left box: the listing, the
+ * Chat page (/chat, /chat/:shortId): write to a landlord about one listing. Left box: the listing, the
  * functions, the conversations. Centre: the turns, the alerts and message bubbles, the chat box. Right panel: the
  * controls and what a prompt is made of. A turn is an agent run of kind chat; the store polls until it ends.
  */
@@ -58,7 +58,7 @@ export function changedControls(turn: ChatTurn, before: ChatTurn | undefined): s
   } @else {
     <div class="fh-cthread">
       @if (!conv()?.turns?.length && !store.busy()) {
-        <div class="fh-cempty">No turn yet. Start with a <b>Simple message</b> (who you are and that you are interested, no
+        <div class="fh-cempty">Nothing is written until you choose. Set the options in <b>Controls</b> on the right, then start with a <b>Simple message</b> (who you are and that you are interested, no
           questions). <b>Find what to ask</b> lists the questions, for a <b>Questions</b> follow-up once the landlord answers;
           <b>Full message</b> puts everything in one.
           <div class="d-flex gap-2 mt-2 justify-content-center">
@@ -118,7 +118,6 @@ export class ChatPage {
   private layout = inject(LayoutService);
   /** Route param and query (withComponentInputBinding). */
   readonly shortId = input<string | undefined>(undefined);
-  readonly start = input<string | undefined>(undefined);
   /** ?conversation=<id>: open that conversation (the Runs drawer's link). */
   readonly conversation = input<string | undefined>(undefined);
   protected fnLabel = FN_LABEL;
@@ -144,11 +143,11 @@ export class ChatPage {
       { id: 'chat-conversations', title: 'Conversations', tpl: this.conversationsTpl() },
     ], { title: 'Chat', tpl: this.panelTpl(), info: 'chat.panel' }));
     effect(() => {
-      const id = this.shortId(), start = this.start(), conv = this.conversation();
+      const id = this.shortId(), conv = this.conversation();
       untracked(() => {
         if (conv && conv !== this.store.conversation()?.id) {
-          if (id) this.store.load(id, null, conv); else this.store.openConversation(conv);
-        } else if (id && id.toUpperCase() !== this.store.shortId()) this.store.load(id, startFunction(start));
+          if (id) this.store.load(id, conv); else this.store.openConversation(conv);
+        } else if (id && id.toUpperCase() !== this.store.shortId()) this.store.load(id);
         else if (!id && !conv) { this.store.stop(); this.store.shortId.set(null); this.store.conversation.set(null); this.store.resources.set(null); }
       });
     });
