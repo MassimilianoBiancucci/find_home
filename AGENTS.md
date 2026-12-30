@@ -8,6 +8,10 @@ configuration (`config/`, `sites/`), and skills in `.agents/skills/` that drive 
   proposals): use the `find-home` skill, `.agents/skills/find-home/SKILL.md`.
 - **Code work** (changing the app, configs' schemas, scripts): read `guide/overview.md` first and follow the
   `guide` skill (`.agents/skills/guide/SKILL.md`); update the guide in the same commit.
+- **Planning** (the user asks for the "advanced planner", a plan with questions and answers, or a new task in
+  `tasks/`): always use this repo's `advanced-planner` skill, `.agents/skills/advanced-planner/SKILL.md`, not another
+  installed copy or a built-in plan mode. The target folder is `tasks/<slug>/` (`tasks/README.md`). Its guide plugin
+  applies here: follow `plugins/guide/guide_plugin.md` in research, questions and the plan.
 
 Setup and run: `scripts/install.sh`, then VS Code F5 "FH: Full Stack" (or `docker compose up -d --wait` and
 `scripts/findhome serve`). The CLI is `scripts/findhome`. Check everything with `scripts/smoke-check.sh`.

@@ -1,6 +1,6 @@
 ---
 name: "advanced-planner"
-description: "Produce an actionable multi-step plan through codebase research, investigation and a structured QA loop with the user, without modifying source code. Use for complex planning tasks."
+description: "Produce an actionable multi-step plan through codebase research, investigation and a structured QA loop with the user, without modifying source code. Use for complex planning tasks. Plugins detect the repo's guide and OpenSpec and add their updates to the plan."
 ---
 
 # Advanced Planner
@@ -29,6 +29,19 @@ Your goal is to produce a clear, actionable plan for the user's task. To build i
 
 If you catch yourself about to edit a target project file, STOP. Describe the change in the plan instead.
 
+## Plugins
+
+A plugin directs research, QA and the plan for one integration of the target repo (its guide, its spec
+workflow). Each lives in `plugins/<name>/<name>_plugin.md`. At Setup, check every plugin's detection
+condition and follow the plugins that apply, in every phase. A plugin adds reading, standard questions
+and plan content; it **never** gives write access outside the target folder: the files a plugin's
+integration owns are changed by that integration's own skills when the plan is implemented.
+
+| Plugin | Applies when |
+|---|---|
+| [guide](plugins/guide/guide_plugin.md) | `guide/` exists at the repo root |
+| [openspec](plugins/openspec/openspec_plugin.md) | `openspec/config.yaml` exists at the repo root |
+
 ## Target folder
 
 All artifacts produced during planning go into a **target folder**.
@@ -49,8 +62,8 @@ Inside it, organize artifacts as needed:
 
 Adapt to the task. Mix research, analysis and QA freely, all in service of a better plan.
 
-1. **Setup.** Confirm or ask for the target folder; create the folder structure.
-2. **Context gathering and research.** Follow the Research phase below. Save findings as notes in `{target_folder}/notes/`.
+1. **Setup.** Confirm or ask for the target folder; create the folder structure. Check the plugins' detection conditions (see Plugins).
+2. **Context gathering and research.** Follow the Research phase below, plus the detected plugins' research additions. Save findings as notes in `{target_folder}/notes/`.
 3. **Active investigation.** When reading code isn't enough, go deeper: run the target code to observe behavior or extract runtime data; write and run support scripts (save in `{target_folder}/scripts/`); run tests to understand current behavior or reproduce failures; save data extracts and findings in `{target_folder}/notes/`.
 4. **QA feedback loop.** After initial research, create `{target_folder}/QA_planning.md` and iterate with the user in batches of QA_BATCH_SIZE questions. Investigation can continue in parallel, since answers may trigger deeper research.
 5. **Determine output mode** (see Output modes).
@@ -104,7 +117,7 @@ One idea per diagram, about 15 nodes at most, arrows labelled with the call or t
 
 ## QA process
 
-A structured feedback loop that runs after initial research and drives planning toward precision.
+A structured feedback loop that runs after initial research and drives planning toward precision. Detected plugins may add standard questions; ask them only when the answer cannot be derived.
 
 ### QA file creation
 
@@ -128,7 +141,11 @@ Format for each topic block:
 # Topic (<n>): <Topic title> ######################
 
 ## Q1:
+**Priority: High | Medium | Low** (<what changing the answer later would cost>)
+
 <question to improve the development and accuracy of the plan>
+
+**Default:** <what the plan assumes if the question is not answered>
 
 ## A1:
 <answer of the user/developer>
@@ -145,6 +162,23 @@ Format for each topic block:
 ## R2:
 <reasoning>
 ```
+
+### Priority and default
+
+Every question carries a **priority**, the cost of leaving it to its default, and a **default**,
+so the user can answer what matters and skip the rest:
+
+| Priority | Meaning |
+|---|---|
+| **High** | Structural: changing the answer after implementation means rework across components or repos |
+| **Medium** | Local rework (one component, one interface) or a process choice that is cheap to revisit |
+| **Low** | Preference: changeable later with minimal impact on code, usability or behaviour |
+
+- An unanswered question takes its default: write `## A<n>:` empty and start `## R<n>:` with
+  `**[DEFAULT]** applied:` and the default. Ask again only if a later answer makes the default wrong.
+- With priorities set, a batch may hold more than QA_BATCH_SIZE questions when the task is large;
+  present them grouped by priority (High first) and say that Low ones can be left to the default.
+- `<DERIVED>` questions carry no priority (they are not asked).
 
 ### QA rules
 
@@ -221,6 +255,7 @@ Rules:
 - In both modes, every code reference is a clickable link with a line anchor (see Explaining visually).
 - No manual testing/validation sections unless explicitly requested.
 - Add task-specific sections BETWEEN the TL;DR and Steps when they provide essential context.
+- **Skill updates (when a plugin is detected).** Simple mode: a `### Skill updates` section between the TL;DR and Steps, a table `Skill | What changes | Done by` (for example the spec change to create, the guide pages to update), with the matching steps in Steps. Advanced mode: a dedicated, detailed sub-plan (`plans/subplan_NN_specs_and_guide.md`) instead; see the plugins for its content and order.
 
 ## Output modes
 
@@ -254,7 +289,7 @@ For tasks too complex for a single plan, or when the user requests it. Produces 
 {How sub-plans relate: shared interfaces, data flows, files modified by multiple sub-plans, etc.}
 ```
 
-**`{target_folder}/plans/subplan_NN_<name>.md`**: each follows the standard template with sub-plan enrichment.
+**`{target_folder}/plans/subplan_NN_<name>.md`**: each follows the standard template with sub-plan enrichment. When a plugin is detected, one sub-plan is dedicated to the skill updates (spec impact, guide impact), and the Implementation Order places its parts as the plugins say.
 
 ### Choosing the mode
 
