@@ -203,9 +203,14 @@ export const HELP: Record<string, HelpEntry> = {
     config: ['config/locations.yaml'],
   },
   'house.map': {
-    title: 'On the map', short: 'Where the home is. The area the app analyses (its 263 zones) is outlined; everything outside it is grey. Inside: every nearby service and stop as the zone view\'s 3D pin (the nearest of each larger, with its glow), the walking path to the nearest and its minutes in green, yellow or red; chips hide a category. Your points are pinned; after computing the transit routes their itineraries are drawn along the real lines (hover one to bring it to the front), and "Home, your points and routes" zooms out to all of them. "Lines" shows every metro, train, tram, bus or ferry line of the saved network. "Full-screen zone view" opens the 3D zone view on this home.',
+    title: 'On the map', short: 'Where the home is. The area the app analyses (its 263 zones) is outlined; everything outside it is grey. Inside: every nearby service and stop as the zone view\'s 3D pin (the nearest of each larger, with its glow), the walking path to the nearest and its minutes in green, yellow or red; chips hide a category. Click a service, or the walk to it, to compare the places of its kind under the map: exclude one, use another for this home, open it in Google Maps. A click elsewhere on the map closes the list. Your points are pinned; after computing the transit routes their itineraries are drawn along the real lines (hover one to bring it to the front), and "Home, your points and routes" zooms out to all of them. "Lines" shows every metro, train, tram, bus or ferry line of the saved network. "Full-screen zone view" opens the 3D zone view on this home.',
     config: ['config/zone.yaml → house (sets, cutoff_min)', 'config/zone.yaml → walk_colours', 'config/providers.yaml → map (style)',
       'data/geo/transit (findhome geo fetch transit)'],
+  },
+  'house.places': {
+    title: 'Compare services', short: 'The groceries, pharmacies, gyms, parks and vets of OpenStreetMap within a 30 min walk of this home, nearest first; a dot marks the ones within 10 min. Exclude: the place stops counting for every home and the next nearest takes over (Restore undoes it). Use this one: this home\'s walk, score and transit route go to that place instead of the nearest; the count within 10 min does not change. The other homes near an excluded place are scored again in the background. Zone figures and heatmaps keep counting every place, excluded or not. Stops cannot be excluded.',
+    config: ['config/zone.yaml → house.cutoff_min', 'config/zone.yaml → indices.services', 'config/poi.yaml → categories'],
+    engineer: ['service_places.py: exclusions and choices live in the database (service_exclusions, service_choices), by OpenStreetMap id. If OpenStreetMap gives a place a new id it shows up again: the old entry is marked "no longer in the data".'],
   },
   'house.services': {
     title: 'Home services score', short: '0-100: everyday services around this home, from its exact address. Per service set, the walk to the nearest one and how many are within a short walk; the same formula as the zone\'s services index, so the two compare directly.',
@@ -232,7 +237,7 @@ export const HELP: Record<string, HelpEntry> = {
     engineer: ['zone/house.py house_scores(): computed with the reach-blended transport, stored in payload.scores.combined; payload.combined (no reach) stays for the zone comparison.'],
   },
   'house.walk': {
-    title: 'Walking times', short: 'Walks along the street network from the address to the nearest target of each set (stairs are slower), in minutes and metres. Colours: green, yellow, red by duration. "Within 10 min" counts how many are close enough to give a choice.',
+    title: 'Walking times', short: 'Walks along the street network from the address to the nearest target of each set, or to the place you chose (stairs are slower), in minutes and metres. Colours: green, yellow, red by duration. "Within 10 min" counts how many are close enough to give a choice.',
     config: ['config/zone.yaml → walk_colours', 'config/zone.yaml → speeds_mps', 'config/zone.yaml → house.cutoff_min'],
   },
   'house.estimate': {

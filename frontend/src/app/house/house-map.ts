@@ -18,6 +18,8 @@ import { TARGET_ICONS, targetIconId } from '../pages/map/zone.service';
 import { routeHighlightLayers, setRouteHighlight, transitFeatures } from '../pages/map/house-layer.service';
 import { HouseTravelStore } from './house-travel.store';
 import { walkPopup } from './route-popup';
+import { ServiceCompare } from './service-compare';
+import { STOP_SETS, ServicePlacesStore } from './service-places.store';
 
 const ACCENT = '#b45cf0';
 const BLANK: StyleSpecification = { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#2a2a30' } }] };
@@ -28,21 +30,22 @@ const LINE_MODES = ['metro', 'commuter_rail', 'local_rail', 'train', 'tram', 'bu
 const LINE_WIDTH: Record<string, number> = { metro: 4, commuter_rail: 3.5, local_rail: 3, train: 2.5, tram: 3, bus: 1.8, ferry: 2 };
 const TONE_PAINT = ['match', ['get', 'tone'], 'good', '#2fbf71', 'neutral', '#e0b23a', 'bad', '#ef5350', '#cccccc'];
 
-/** The map features of a house analysis: every nearby target as a dot in its set's colour (the nearest one larger),
- *  the walking path to the nearest target of each set, and its minutes at the target end. */
+/** The map features of a house analysis: every nearby target as a dot in its set's colour (the one walked to larger),
+ *  the walking path to the nearest target of each set, or to your choice, and its minutes at the target end. */
 export function houseMapFeatures(loc: HouseLocation): { pois: FC; walks: FC; labels: FC } {
   const pois: any[] = [], walks: any[] = [], labels: any[] = [];
   for (const set of loc.sets ?? Object.keys(loc.walks)) {
     const w = loc.walks[set];
     if (!w) continue;
     const colour = setColour(set), label = loc.set_labels[set] ?? set;
-    (w.nearby ?? []).forEach(([lon, lat, name, minutes], i) => pois.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] },
-      properties: { set, colour, label, name, minutes, nearest: i === 0 && w.minutes != null } }));
+    (w.nearby ?? []).forEach((p, i) => pois.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [p.lon, p.lat] },
+      properties: { set, colour, label, name: p.name, minutes: p.minutes, id: p.id,
+        nearest: w.minutes != null && (w.target_id != null ? p.id === w.target_id : i === 0) } }));
     if (w.minutes == null || (w.path?.length ?? 0) < 2) continue;
     const tone = walkTone(w.minutes, loc.walk_colours);
     walks.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: w.path },
       properties: { set, colour, label, name: w.target, minutes: w.minutes, metres: w.metres, tone,
-        count: w.count_within ?? null, within: loc.choice_within_min ?? null, nearby: w.nearby?.length ?? 0 } });
+        chosen: !!w.chosen, count: w.count_within ?? null, within: loc.choice_within_min ?? null, nearby: w.nearby?.length ?? 0 } });
     labels.push({ type: 'Feature', geometry: { type: 'Point', coordinates: w.path[w.path.length - 1] },
       properties: { text: `${w.minutes} min`, tone } });
   }
@@ -56,7 +59,7 @@ export function houseMapFeatures(loc: HouseLocation): { pois: FC; walks: FC; lab
  */
 @Component({
   selector: 'fh-house-map',
-  imports: [InfoButton, MapContextMenu],
+  imports: [InfoButton, MapContextMenu, ServiceCompare],
   template: `
   <section class="fh-hcard">
     <header><h2>On the map</h2>
@@ -75,7 +78,11 @@ export function houseMapFeatures(loc: HouseLocation): { pois: FC; walks: FC; lab
             <i class="fh-hdot" [style.background]="s.colour"></i>{{ s.label }}
             <b [style.color]="s.toneCss">{{ s.minutes == null ? '–' : s.minutes + '′' }}</b></button>
         }
+        <button type="button" class="fh-pbadge ms-auto" [class.on]="comparing()" [attr.aria-expanded]="!!comparing()" (click)="comparing() ? closeCompare() : comparing.set(firstService())"
+          title="List the services near this home: compare them, exclude one, or choose another than the nearest">⇄ Compare services</button>
       </div>
+      @if (places.note()) { <div class="small text-body-secondary mt-1" role="status">{{ places.note() }}</div> }
+      @if (comparing()) { <fh-service-compare [loc]="l" [(set)]="comparing" [marked]="selected()?.id ?? null" (closed)="closeCompare()" (picked)="showPlace($event)" /> }
     }
     @if (lineModes().length) {
       <div class="fh-hmap-legend align-items-center">
@@ -160,11 +167,32 @@ export class HouseMap {
       const w = l.walks[set];
       return { set, label: l.set_labels[set] ?? set, colour: setColour(set), minutes: w?.minutes ?? null,
         toneCss: toneColor(walkTone(w?.minutes ?? null, l.walk_colours)),
-        title: w?.target ? `Nearest: ${w.target} · ${w.minutes} min · ${w.metres} m · ${w.nearby?.length ?? 0} shown` : 'Nothing within reach' };
+        title: w?.target ? `${w.chosen ? 'Your choice' : 'Nearest'}: ${w.target} · ${w.minutes} min · ${w.metres} m · ${w.nearby?.length ?? 0} shown` : 'Nothing within reach' };
     });
   });
 
   private menu = inject(ContextMenuService);
+  protected places = inject(ServicePlacesStore);
+  /** The service clicked on the map (or whose walk was), or picked in the panel: its row and its icon are marked. */
+  protected selected = signal<{ set: string; id: string } | null>(null);
+  /** The service set the comparison panel lists; null: closed. */
+  protected comparing = signal<string | null>(null);
+  protected firstService(): string | null { return this.sets().find((s) => !STOP_SETS.has(s.set))?.set ?? null; }
+  protected closeCompare(): void { this.comparing.set(null); this.selected.set(null); }
+  /** A service clicked on the map: the comparison panel on its set, with its row marked; a stop has none. */
+  private openCompare(set: string, id: string | null | undefined): void {
+    if (!id || STOP_SETS.has(set)) { this.closeCompare(); return; }
+    this.selected.set({ set, id });
+    this.comparing.set(set);
+  }
+  /** A place picked in the comparison panel: marked, and the map centred on it. */
+  protected showPlace(s: { set: string; id: string }): void {
+    const p = this.loc()?.walks[s.set]?.nearby?.find((x) => x.id === s.id);
+    if (!p) return;
+    this.travel.unpin();
+    this.selected.set(s);
+    this.map?.easeTo({ center: [p.lon, p.lat], zoom: Math.max(this.map.getZoom(), 15), duration: 700 });
+  }
 
   constructor() {
     const destroy = inject(DestroyRef);
@@ -201,18 +229,32 @@ export class HouseMap {
       this.styleReady();
       untracked(() => { if (this.map) this.setWalkHighlight(set); });
     });
+    // another home: nothing open from the last one
+    effect(() => { this.shortId(); untracked(() => { this.closeCompare(); this.places.reset(); }); });
+    // the marked place excluded: nothing is marked
+    effect(() => {
+      const l = this.loc(), s = this.selected();
+      if (l && s && !l.walks[s.set]?.nearby?.some((p) => p.id === s.id)) untracked(() => this.selected.set(null));
+    });
+    // the marked place: a ring under its icon
+    effect(() => {
+      const id = this.selected()?.id;
+      this.styleReady();
+      untracked(() => { if (this.map?.getLayer('hm-picked')) this.map.setFilter('hm-picked', pickedFilter(id)); });
+    });
     // nothing under the mouse: the card of the pinned leg or walk, if any, else none
     effect(() => {
       const hovering = !!this.travel.hover() || !!this.travel.hoverWalk(), pin = this.travel.pinned();
+      this.comparing();                                            // the panel says it all: no card on the map
       if (!hovering) untracked(() => this.pinnedCard(pin));
     });
     // a click outside the map and the lists that pin, or Escape: unpin
     const outside = (e: Event) => {
       const t = e.target as HTMLElement | null;
-      if (!t || this.el().nativeElement.contains(t) || t.closest('.fh-trow, .fh-hrow-walk, fh-leg-badge, .fh-hchip')) return;
+      if (!t || this.el().nativeElement.contains(t) || t.closest('.fh-trow, .fh-hrow-walk, fh-leg-badge, .fh-hchip, fh-service-compare')) return;
       this.travel.unpin();
     };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') this.travel.unpin(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { this.travel.unpin(); this.closeCompare(); } };
     document.addEventListener('click', outside);
     document.addEventListener('keydown', esc);
     destroy.onDestroy(() => { document.removeEventListener('click', outside); document.removeEventListener('keydown', esc); this.travel.unpin(); });
@@ -272,6 +314,11 @@ export class HouseMap {
           this.popup = new ml.Popup({ closeButton: false, closeOnClick: false, className: 'fh-house-pop' }).setLngLat(e.lngLat).setText(text).addTo(map);
         };
         const hide = () => { map.getCanvas().style.cursor = ''; this.popup?.remove(); this.popup = null; };
+        // a click on a service: the comparison panel under the map
+        map.on('click', 'hm-poi', (e: any) => {
+          const p = e.features?.[0]?.properties;
+          if (p) { hide(); this.openCompare(p['set'], p['id']); }
+        });
         for (const id of ['hm-poi', 'hm-points']) { map.on('mousemove', id, show); map.on('mouseleave', id, hide); }
         // a right-click on a service: the menu (Open in Google Maps), kept inside the map's box
         map.on('contextmenu', 'hm-poi', (e: any) => {
@@ -297,7 +344,12 @@ export class HouseMap {
         for (const id of ['hm-walk', 'hm-walk-hi']) {
           map.on('mousemove', id, showWalk);
           map.on('mouseleave', id, hideWalk);
-          map.on('click', id, (e: any) => { const s = e.features?.[0]?.properties?.['set']; if (s) this.travel.focusWalk(s); });
+          map.on('click', id, (e: any) => {
+            const s = e.features?.[0]?.properties?.['set'];
+            if (!s || map.queryRenderedFeatures(e.point, { layers: ['hm-poi'] }).length) return;      // the place on top of it
+            this.travel.focusWalk(s);
+            this.openCompare(s, this.loc()?.walks[s]?.target_id);
+          });
         }
         // a route leg under the mouse: its trip on top and the leg itself edged in white (what it is: the Routes card)
         const showLeg = (e: any) => {
@@ -318,10 +370,12 @@ export class HouseMap {
             if (p?.['trip']) this.travel.focusOn(p['trip'], undefined, p['leg']);
           });
         }
-        // a click on the map away from every route and walk unpins
+        // a click on the map away from every route, walk and service unpins and closes the panel
         map.on('click', (e: any) => {
           const layers = PIN_LAYERS.filter((id) => map.getLayer(id));
-          if (!layers.length || !map.queryRenderedFeatures(e.point, { layers }).length) this.travel.unpin();
+          if (layers.length && map.queryRenderedFeatures(e.point, { layers }).length) return;
+          this.travel.unpin();
+          this.closeCompare();
         });
       },
       error: () => this.error.set('Map settings not available.'),
@@ -380,6 +434,8 @@ export class HouseMap {
     add({ id: 'hm-poi-halo', type: 'circle', source: 'hm-pois', minzoom: 13, filter: ['all', ['get', 'nearest'], ['in', ['get', 'set'], ['literal', halos.map(([k]) => k)]]],
       paint: { 'circle-color': ['match', ['get', 'set'], ...halos.flatMap(([k, t]) => [k, t.halo!]), '#ffffff'], 'circle-blur': 0.9,
         'circle-opacity': 0.6, 'circle-radius': 18, 'circle-pitch-alignment': 'map' } });
+    add({ id: 'hm-picked', type: 'circle', source: 'hm-pois', minzoom: 13, filter: pickedFilter(this.selected()?.id),
+      paint: { 'circle-color': ACCENT, 'circle-opacity': 0.35, 'circle-radius': 15, 'circle-stroke-color': ACCENT, 'circle-stroke-width': 2.5, 'circle-pitch-alignment': 'map' } });
     add({ id: 'hm-poi', type: 'symbol', source: 'hm-pois', minzoom: 13,
       layout: { 'icon-image': icon, 'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'icon-ignore-placement': true,
         'icon-pitch-alignment': 'viewport', 'icon-rotation-alignment': 'viewport', 'symbol-z-order': 'viewport-y',
@@ -442,7 +498,7 @@ export class HouseMap {
   private pinnedCard(pin: { trip?: string; leg?: number; walk?: string } | null): void {
     const l = this.loc();
     const props = pin?.walk && l ? houseMapFeatures(l).walks.features.find((f) => f.properties.set === pin.walk)?.properties : undefined;
-    if (props) this.showCard(walkPopup(props)); else this.hideCard();
+    if (props && !this.comparing()) this.showCard(walkPopup(props)); else this.hideCard();
   }
 
   private ants = 0;
@@ -525,11 +581,12 @@ export class HouseMap {
   }
 }
 
-/** The lines a click pins (a click elsewhere on the map unpins). */
-const PIN_LAYERS = ['hm-transit', 'hm-route-hi', 'hm-leg', 'hm-walk', 'hm-walk-hi'];
+/** What a click pins or opens (a click elsewhere on the map unpins and closes). */
+const PIN_LAYERS = ['hm-poi', 'hm-transit', 'hm-route-hi', 'hm-leg', 'hm-walk', 'hm-walk-hi'];
 /** The steps of the dash running along a hovered walk (MapLibre animates no dash offset: the pattern shifts instead). */
 const ANTS = [[0, 4, 3], [0.5, 4, 2.5], [1, 4, 2], [1.5, 4, 1.5], [2, 4, 1], [2.5, 4, 0.5], [3, 4, 0],
   [0, 0.5, 3, 3.5], [0, 1, 3, 3], [0, 1.5, 3, 2.5], [0, 2, 3, 2], [0, 2.5, 3, 1.5], [0, 3, 3, 1], [0, 3.5, 3, 0.5]];
+const pickedFilter = (id?: string): any => ['==', ['get', 'id'], id ?? '__none__'];
 const legFilter = (leg: { trip: string; leg: number } | null): any =>
   ['all', ['==', ['get', 'trip'], leg?.trip ?? '__none__'], ['==', ['get', 'leg'], leg?.leg ?? -1]];
 /** Point the leg highlight at one leg of a trip (null: none). */

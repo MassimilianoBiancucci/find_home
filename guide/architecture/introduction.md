@@ -70,7 +70,9 @@ Candidates columns and views); [`021_job_sites.sql`](../../backend/migrations/02
 [`025_update_all.sql`](../../backend/migrations/025_update_all.sql) the update id of an Update all;
 [`026_chat.sql`](../../backend/migrations/026_chat.sql) the Chat page's conversations, turns, alerts, message versions
 ([chat.md](chat.md#storage));
-[`027_drop_prompt_overrides.sql`](../../backend/migrations/027_drop_prompt_overrides.sql) drops its per-listing overrides.
+[`027_drop_prompt_overrides.sql`](../../backend/migrations/027_drop_prompt_overrides.sql) drops its per-listing overrides;
+[`030_service_places.sql`](../../backend/migrations/030_service_places.sql) your corrections of the nearby services
+(`service_exclusions`, `service_choices`).
 [`db/migrate.py`](../../backend/src/findhome/db/migrate.py) applies the SQL files in order and refuses edited ones.
 
 **Config.** YAML under [`config/`](../../config/README.md) and [`sites/`](../../sites/README.md), described in
@@ -389,9 +391,17 @@ glowing round badge (`.fh-btn-nav`). All of these live in [`styles.scss`](../../
   - The boundary (`GET /api/area/region`: the saved search area of Map → Area, or the analysed zones while none is
     defined, with a world-minus-area mask) is outlined; everything outside it is grey. Every zone keeps a thin outline.
   - Inside the mapped zones: every target within reach (`walks[set].nearby`, nearest first, capped per set) as
-    the zone view's 3D pin or object (`TARGET_ICONS`), with the nearest one of each set larger and glowing. The
-    walking path to that nearest target carries its minutes in green / yellow / red. Icons show from zoom 13;
+    the zone view's 3D pin or object (`TARGET_ICONS`), with the one walked to of each set (the nearest, or your
+    choice) larger and glowing. The walking path to it carries its minutes in green / yellow / red. Icons show from zoom 13;
     chips hide a category.
+  - A click on a service, or on the walk to it, rings its icon and opens the comparison panel under the map
+    ([`ServiceCompare`](../../frontend/src/app/house/service-compare.ts)) with its row marked: one set's places, nearest
+    first, with **Use this one**, **Exclude** and Google Maps, the closest SATS and the closest other gym, and the excluded
+    places with **Restore**. A click elsewhere on the map, or Escape, closes it; **Compare services** opens it too. Stops
+    have none. The calls go through [`ServicePlacesStore`](../../frontend/src/app/house/service-places.store.ts) to
+    [`routers/services.py`](../../backend/src/findhome/api/routers/services.py); its `changed` signal makes the house
+    page load the walks and the score again, and `HouseTravelStore.dropServices()` forgets the services' routes. What a
+    change does: [Excluded and chosen places](config_and_locations.md#excluded-and-chosen-places).
   - Your points are pinned. Computed itineraries are drawn from `HouseTravelStore` along the real lines and
     streets, those of the Routes tab only (`HouseTravelStore.tab`: your points' or the nearby services'; a service
     too near for transit is not drawn, its walk is). Hovering a route, on the map or in a bubble row,
@@ -419,7 +429,7 @@ glowing round badge (`.fh-btn-nav`). All of these live in [`styles.scss`](../../
   under the itineraries says the same.
 
   Each computed route's row folds, closed at first
-  ([`HouseRoutes.toggle()`](../../frontend/src/app/house/house-bubbles.ts#L349)): a click on the row unfolds it and
+  ([`HouseRoutes.toggle()`](../../frontend/src/app/house/house-bubbles.ts#L350)): a click on the row unfolds it and
   frames the route on the map, a second click folds it. Unfolded
   ([`RouteDetail`](../../frontend/src/app/house/route-detail.ts#L112)), it lists the route ride by ride on a rail in
   each line's colour (dotted for a walk): every stop with its time, the vehicle, line and direction, the minutes, and
@@ -470,8 +480,8 @@ flowchart LR
 | Candidates records its order | [`constructor()` effect](../../frontend/src/app/pages/candidates.ts#L269) |
 | The store | [`CandidateOrderStore.set()`](../../frontend/src/app/services/candidate-order.store.ts#L17) |
 | Fallback to the unfiltered list | [`ensure()`](../../frontend/src/app/services/candidate-order.store.ts#L23) |
-| Neighbours and position | [`around()`](../../frontend/src/app/services/candidate-order.store.ts#L33), [`nav`](../../frontend/src/app/pages/detail.ts#L481) |
-| `j` / `k` keys | [`onKey()`](../../frontend/src/app/pages/detail.ts#L579) |
+| Neighbours and position | [`around()`](../../frontend/src/app/services/candidate-order.store.ts#L33), [`nav`](../../frontend/src/app/pages/detail.ts#L482) |
+| `j` / `k` keys | [`onKey()`](../../frontend/src/app/pages/detail.ts#L589) |
 
 The results live in [`HouseTravelStore`](../../frontend/src/app/house/house-travel.store.ts), per listing, so
 the 3D house view reuses them. A service row shows "or N min by transit" when transit beats walking to the same

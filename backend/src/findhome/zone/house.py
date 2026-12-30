@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from itertools import pairwise
 from typing import Any
@@ -26,11 +27,12 @@ from findhome.geo.store import ZoneSet, load_timetable
 from findhome.zone.extent import Extent, neighbours
 from findhome.zone.heatmap import SOURCE, ExtentGraph, HeatmapParams
 from findhome.zone.network import EDGE_GEOM, EDGE_U, load_network
+from findhome.zone.targets import Target
 
 DEFAULT_SETS = ["grocery", "pharmacy", "gym", "park", "vet", "rail", "bus"]
 NEARBY_MAX = {"rail": 15, "bus": 25}           # per set, on the house map; services: NEARBY_DEFAULT
 NEARBY_DEFAULT = 40
-PAYLOAD_VERSION = 3               # bump when the payload shape changes, so cached rows are recomputed
+PAYLOAD_VERSION = 4               # bump when the payload shape changes, so cached rows are recomputed
 
 
 class OutsideZones(Exception):
@@ -46,12 +48,18 @@ class Walk:
     target_lonlat: tuple[float, float] | None
     path: list[list[float]]                    # WGS84 [lon, lat], house → target, for the map
     count_within: int                          # targets within choice.within_min
-    nearby: list[list] = field(default_factory=list)   # [lon, lat, name, minutes] of the targets within reach, nearest first
+    nearby: list[dict[str, Any]] = field(default_factory=list)      # the targets within reach, nearest first (place())
+    target_id: str | None = None               # the place walked to
+    chosen: bool = False                       # that place is your choice, not simply the nearest
+    excluded: list[dict[str, Any]] = field(default_factory=list)    # the places within reach you excluded
+    by_category: list[dict[str, Any]] = field(default_factory=list)  # the nearest of each category of the set
+    place_ids: list[str] = field(default_factory=list)              # every counted place within reach (nearby is capped)
 
     def as_dict(self) -> dict[str, Any]:
         return {"set": self.set_id, "minutes": self.minutes, "metres": self.metres, "target": self.target_name,
                 "target_lonlat": self.target_lonlat, "path": self.path, "count_within": self.count_within,
-                "nearby": self.nearby}
+                "nearby": self.nearby, "target_id": self.target_id, "chosen": self.chosen, "excluded": self.excluded,
+                "by_category": self.by_category}
 
 
 def house_cfg(bundle: ConfigBundle) -> dict[str, Any]:
@@ -79,10 +87,21 @@ def _edge_coords(eg: ExtentGraph, u: int, v: int) -> list[list[float]]:
     return coords if e[EDGE_U] == u else coords[::-1]
 
 
-def walk_paths(eg: ExtentGraph, origin: Point, targets: dict[str, list[tuple[Point, str]]], cutoff_s: float,
-               within_s: float) -> dict[str, Walk]:
+def _places(found: list[tuple[float, Target]]) -> list[dict[str, Any]]:
+    """What the payload keeps of targets within reach: (seconds, target) → position, name, minutes, id, category, hours."""
+    if not found:
+        return []
+    lonlat = points_wgs84([t.point.x for _, t in found], [t.point.y for _, t in found])
+    return [{"lon": round(lon, 6), "lat": round(lat, 6), "name": t.name, "minutes": round(s / 60, 1), "id": t.id,
+             "category": t.category, "hours": t.hours} for (s, t), (lon, lat) in zip(found, lonlat, strict=True)]
+
+
+def walk_paths(eg: ExtentGraph, origin: Point, targets: dict[str, list[Target]], cutoff_s: float, within_s: float,
+               excluded: Collection[str] = (), choices: Mapping[str, str] | None = None) -> dict[str, Walk]:
     """One Dijkstra from the address (snap walk included): the nearest target of each set with its path, and the
-    number of targets within `within_s`."""
+    number of targets within `within_s`. The places in `excluded` (ids) count for nothing and are listed apart; a
+    place in `choices` (set → id) takes the nearest's place when it is within reach."""
+    choices = choices or {}
     snap = eg.snap(origin)
     if snap is None:
         return {sid: Walk(sid, None, None, None, None, [], 0) for sid in targets}
@@ -94,28 +113,42 @@ def walk_paths(eg: ExtentGraph, origin: Point, targets: dict[str, list[tuple[Poi
         eg.g.remove_node(SOURCE)
     out: dict[str, Walk] = {}
     for sid, pts in targets.items():
-        best: tuple[float, Point, str, int] | None = None
+        near: list[tuple[float, Target]] = []
+        out_of: list[tuple[float, Target]] = []
+        nodes_of: dict[int, int] = {}                             # id(target) → its street node
         count = 0
-        near: list[tuple[float, Point, str]] = []
-        for pt, name in pts:
-            s = eg.snap(pt)
+        for tg in pts:
+            s = eg.snap(tg.point)
             if s is None or s[0] not in dist:
                 continue
             t = dist[s[0]] + s[1] / eg.p.speed_mps
+            if tg.id is not None and tg.id in excluded:
+                if t <= cutoff_s:
+                    out_of.append((t, tg))
+                continue
             if t <= within_s:
                 count += 1
             if t <= cutoff_s:
-                near.append((t, pt, name))
-            if t <= cutoff_s and (best is None or t < best[0]):
-                best = (t, pt, name, s[0])
+                near.append((t, tg))
+                nodes_of[id(tg)] = s[0]
         near.sort(key=lambda x: x[0])
-        near = near[:NEARBY_MAX.get(sid, NEARBY_DEFAULT)]
-        nxy = points_wgs84([q.x for _, q, _ in near], [q.y for _, q, _ in near]) if near else []
-        nearby = [[round(lon, 6), round(lat, 6), name, round(t / 60, 1)] for (t, _, name), (lon, lat) in zip(near, nxy, strict=True)]
-        if best is None:
-            out[sid] = Walk(sid, None, None, None, None, [], count, nearby)
+        out_of.sort(key=lambda x: x[0])
+        mine = next((n for n in near if n[1].id is not None and n[1].id == choices.get(sid)), None)
+        shown = near[:NEARBY_MAX.get(sid, NEARBY_DEFAULT)]
+        if mine is not None and mine not in shown:
+            shown.append(mine)
+        w = Walk(sid, None, None, None, None, [], count, _places(shown), excluded=_places(out_of),
+                 place_ids=[tg.id for _, tg in near if tg.id is not None])
+        first: dict[str, tuple[float, Target]] = {}
+        for n in near:
+            if n[1].category:
+                first.setdefault(n[1].category, n)
+        w.by_category = _places(list(first.values()))
+        out[sid] = w
+        if not near:
             continue
-        t, pt, name, node = best
+        t, tg = mine or near[0]
+        pt, node = tg.point, nodes_of[id(tg)]
         nodes = paths[node][1:]                                   # drop the virtual source
         coords = [[origin.x, origin.y]] + [list(eg.net.nodes[nodes[0]])]
         for u, v in pairwise(nodes):
@@ -124,8 +157,9 @@ def walk_paths(eg: ExtentGraph, origin: Point, targets: dict[str, list[tuple[Poi
         metres = sum(((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5 for a, b in pairwise(coords))
         wgs = points_wgs84([c[0] for c in coords], [c[1] for c in coords])
         (lon, lat), = points_wgs84([pt.x], [pt.y])
-        out[sid] = Walk(sid, round(t / 60, 1), round(metres), name, (round(lon, 6), round(lat, 6)),
-                        [[round(a, 6), round(b, 6)] for a, b in wgs], count, nearby)
+        w.minutes, w.metres, w.target_name = round(t / 60, 1), round(metres), tg.name
+        w.target_lonlat, w.path = (round(lon, 6), round(lat, 6)), [[round(a, 6), round(b, 6)] for a, b in wgs]
+        w.target_id, w.chosen = tg.id, mine is not None
     return out
 
 
@@ -193,8 +227,23 @@ def version(bundle: ConfigBundle, lat: float, lon: float) -> str:
     return hashlib.sha256(blob.encode()).hexdigest()[:16]
 
 
-def house_analysis(bundle: ConfigBundle, zones: ZoneSet, lat: float, lon: float) -> dict[str, Any]:
-    """Everything measured from the address. Raises OutsideZones, or analysis.MissingData for a missing dataset."""
+def closest_by_category(bundle: ConfigBundle, set_id: str, w: Walk) -> list[dict[str, Any]]:
+    """For a set of several POI categories (gym + sats): the nearest place of each, or None, the most specific (last)
+    category first: "SATS", then "other gym". Empty for the other sets."""
+    cats = bundle.zone.target_sets[set_id].poi
+    if len(cats) < 2:
+        return []
+    found = {p["category"]: p for p in w.by_category}
+    label = {c: bundle.poi.categories[c].label if c in bundle.poi.categories else c for c in cats}
+    return [{"category": c, "label": label[c] if c == cats[-1] else f"other {label[c].lower()}", "place": found.get(c)}
+            for c in reversed(cats)]
+
+
+def house_analysis(bundle: ConfigBundle, zones: ZoneSet, lat: float, lon: float, excluded: Collection[str] = (),
+                   choices: Mapping[str, str] | None = None) -> dict[str, Any]:
+    """Everything measured from the address. Raises OutsideZones, or analysis.MissingData for a missing dataset.
+    `excluded` and `choices` are your corrections of the services (service_places.py); the payload records the ones it
+    saw (`place_ids`, `excluded_ids`, `choices`), so a stored analysis can be told from an out-of-date one."""
     from findhome.zone.analysis import MissingData, set_weights, targets_for
     from findhome.zone.centroid_build import load_centroids
     from findhome.zone.indices import (
@@ -223,7 +272,9 @@ def house_analysis(bundle: ConfigBundle, zones: ZoneSet, lat: float, lon: float)
     eg = ExtentGraph(net, ext, p, [])
     icfg = z.indices
     within = choice_cfg(icfg)["within_min"] * 60
-    walks = walk_paths(eg, origin, found, cutoff_s, within)
+    walks = walk_paths(eg, origin, found, cutoff_s, within, excluded, choices)
+    for sid, w in walks.items():
+        w.by_category = closest_by_category(bundle, sid, w)
 
     # transport from the address: walks to rail and bus, lines and departures at the stops within access_min
     tt = load_timetable()
@@ -264,6 +315,9 @@ def house_analysis(bundle: ConfigBundle, zones: ZoneSet, lat: float, lon: float)
         "snapped": snap is not None, "snap_m": None if snap is None else round(snap[1]),
         "sets": list(walks),                                  # display order (jsonb objects do not keep it)
         "walks": {sid: w.as_dict() for sid, w in walks.items()},
+        "place_ids": sorted({i for w in walks.values() for i in w.place_ids}),
+        "excluded_ids": sorted({p["id"] for w in walks.values() for p in w.excluded}),
+        "choices": dict(choices or {}),
         "set_labels": {sid: z.target_sets[sid].label for sid in walks},
         "transport": ix["transport"], "services": ix["services"], "combined": ix["combined"],
         "windows": ix["windows"], "derivation": ix["derivation"], "services_detail": services_detail,

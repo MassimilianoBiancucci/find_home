@@ -14,6 +14,7 @@ from findhome.api.state import bundle, registry
 from findhome.db import repo
 from findhome.domain.commute import resolve_point_coords
 from findhome.domain.scoring import score_listing
+from findhome.service_places import FRESH_SQL
 
 log = logging.getLogger(__name__)
 GEOCODE_PER_RECOMPUTE = 60          # Nominatim allows 1 req/s; cached answers are free
@@ -44,7 +45,8 @@ async def location_for(conn, b, L: dict, coords=None) -> dict | None:
     from findhome.zone import analysis as za
     from findhome.zone.house import version as house_version
 
-    row = await (await conn.execute("SELECT payload FROM listing_location WHERE listing_id = %s AND version = %s",
+    row = await (await conn.execute(f"SELECT payload FROM listing_location ll WHERE listing_id = %s AND version = %s "
+                                    f"AND {FRESH_SQL}",
                                     (L["id"], house_version(b, float(L["lat"]), float(L["lon"]))))).fetchone()
     if not row:
         from findhome.geo.store import load_zones, zone_at
@@ -115,14 +117,14 @@ def passes(b, L: dict) -> bool:
 
 
 async def _analysed(conn, b, rows: list[dict]) -> set:
-    """The ids among `rows` whose house analysis exists for the current inputs."""
+    """The ids among `rows` whose house analysis exists for the current inputs, exclusions and choices."""
     from findhome.zone.house import version as house_version
 
     ids = [L["id"] for L in rows if L.get("lat") is not None and L.get("lon") is not None]
     if not ids:
         return set()
     have = {(r["listing_id"], r["version"]) for r in await (await conn.execute(
-        "SELECT listing_id, version FROM listing_location WHERE listing_id = ANY(%s)", (ids,))).fetchall()}
+        f"SELECT listing_id, version FROM listing_location ll WHERE listing_id = ANY(%s) AND {FRESH_SQL}", (ids,))).fetchall()}
     return {L["id"] for L in rows if L.get("lat") is not None and L.get("lon") is not None
             and (L["id"], house_version(b, float(L["lat"]), float(L["lon"]))) in have}
 

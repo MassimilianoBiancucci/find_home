@@ -22,7 +22,7 @@ site never overrides the agent, and nothing overrides you.
 
 **A pet answer rejects at once.** The pet status decides the `pet_status_exclude` hard filter (a `no` with two
 cats), so every pet write outside an ingest scores its listings again in the same request
-([`score_quietly()`](../../backend/src/findhome/rescore.py#L95), no geocoding; a scoring failure never undoes the
+([`score_quietly()`](../../backend/src/findhome/rescore.py#L97), no geocoding; a scoring failure never undoes the
 write): your answer and its clearing, the `no_pets` feedback tag, agent evaluations, the pet jobs (`pet_keywords`,
 the keyword pass of `pet_text`, `jobs submit`) and their undo. The details jobs refresh their listings themselves
 ([jobs.md](jobs.md#the-details-jobs)), and their undo scores again too.

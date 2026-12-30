@@ -5,6 +5,7 @@ from shapely.geometry import Point
 
 from findhome.zone.heatmap import ExtentGraph
 from findhome.zone.house import better_than, estimates, insights, walk_paths
+from findhome.zone.targets import Target
 from test_heatmap import EXT, P, STEP, X0, Y0, _grid
 
 
@@ -15,19 +16,53 @@ def _eg():
 def test_walk_paths_nearest_target_path_and_count():
     eg = _eg()
     house = Point(X0 + 10, Y0)                                       # 10 m east of node 1, on the bottom street
-    targets = {"a": [(Point(X0 + 2 * STEP, Y0), "Corner shop"), (Point(X0 + 2 * STEP, Y0 + 2 * STEP), "Far shop")]}
+    targets = {"a": [Target(Point(X0 + 2 * STEP, Y0), "Corner shop"), Target(Point(X0 + 2 * STEP, Y0 + 2 * STEP), "Far shop")]}
     w = walk_paths(eg, house, targets, cutoff_s=1000, within_s=250)["a"]
     assert w.target_name == "Corner shop" and w.minutes == round(210 / 60, 1)     # 10 m snap + 2 blocks
     assert w.count_within == 1                                                    # the far shop is 410 s away
     assert w.path[0] != w.path[-1] and len(w.path) >= 4                           # house, nodes 1-2-3, target
     assert 200 <= w.metres <= 230
-    assert [n[2] for n in w.nearby] == ["Corner shop", "Far shop"] and w.nearby[0][3] == w.minutes   # nearest first
+    assert [n["name"] for n in w.nearby] == ["Corner shop", "Far shop"] and w.nearby[0]["minutes"] == w.minutes   # nearest first
 
 
 def test_walk_paths_nothing_within_cutoff():
     eg = _eg()
-    w = walk_paths(eg, Point(X0, Y0), {"a": [(Point(X0 + 2 * STEP, Y0 + 2 * STEP), "Far")]}, cutoff_s=150, within_s=100)["a"]
+    w = walk_paths(eg, Point(X0, Y0), {"a": [Target(Point(X0 + 2 * STEP, Y0 + 2 * STEP), "Far")]}, cutoff_s=150, within_s=100)["a"]
     assert w.minutes is None and w.path == [] and w.count_within == 0
+
+
+SHOPS = {"a": [Target(Point(X0 + STEP, Y0), "Kiosk", "n1", "shop"), Target(Point(X0 + 2 * STEP, Y0), "Market", "n2", "shop"),
+               Target(Point(X0 + 2 * STEP, Y0 + 2 * STEP), "Hall", "n3", "hall")]}
+
+
+def test_walk_paths_an_excluded_place_gives_way_to_the_next_nearest():
+    w = walk_paths(_eg(), Point(X0, Y0), SHOPS, 1000, 250, excluded={"n1"})["a"]
+    assert (w.target_id, w.target_name, w.count_within, w.chosen) == ("n2", "Market", 1, False)
+    assert [p["id"] for p in w.nearby] == ["n2", "n3"] == w.place_ids and [p["id"] for p in w.excluded] == ["n1"]
+
+
+def test_walk_paths_a_chosen_place_is_walked_to_and_the_count_stays():
+    eg = _eg()
+    near, far = (walk_paths(eg, Point(X0, Y0), SHOPS, 1000, 250, choices=c)["a"] for c in ({}, {"a": "n3"}))
+    assert near.target_id == "n1" and (far.target_id, far.chosen) == ("n3", True)
+    assert far.minutes > near.minutes and far.count_within == near.count_within == 2
+    gone = walk_paths(eg, Point(X0, Y0), SHOPS, 1000, 250, choices={"a": "n9"})["a"]      # no longer listed
+    assert (gone.target_id, gone.chosen) == ("n1", False)
+
+
+def test_target_points_counts_a_place_of_two_categories_once():
+    from shapely.strtree import STRtree
+
+    from findhome.config.models import TargetSet
+    from findhome.geo.store import PoiIndex
+    from findhome.zone.targets import target_points
+
+    def index(cat, ids):
+        pts = [Point(i, 0) for i in range(len(ids))]
+        return PoiIndex(cat, [{"properties": {"id": i, "name": i}} for i in ids], pts, STRtree(pts), 0)
+    pois = {"gym": index("gym", ["n1", "n2"]), "sats": index("sats", ["n1"])}
+    got = target_points(TargetSet(label="Gyms", poi=["gym", "sats"]), Point(0, 0).buffer(10), None, pois.get)
+    assert sorted((t.id, t.category) for t in got) == [("n1", "sats"), ("n2", "gym")]
 
 
 def test_estimates_cheapest_station_then_zone_then_none():

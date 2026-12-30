@@ -131,7 +131,7 @@ agent), and floor plans (`floorplan_urls`: the URLs of plans a link's text or an
 that text; each is stored in `attributes.floorplans` with its kind from the URL). A value without a quote is refused. `--gone` records a missing ad; `findhome jobs post-detail` posts a page's
 data from the CLI when the page could not post (Chrome's local network access, the app down). After each page post and each
 set of quoted values the listing is refreshed at once (the passing ones get their house analysis, then every one
-its score: [`refresh_listings()`](../../backend/src/findhome/rescore.py#L182)), so a move-in date read on the page
+its score: [`refresh_listings()`](../../backend/src/findhome/rescore.py#L184)), so a move-in date read on the page
 rejects or admits the home without a recompute. A Qasa page read also
 sets the source's ad status (`ad_status_of()` in its `scanner.py`: `Home.status`, or no Home object). Undo
 ([`undo_details()`](../../backend/src/findhome/jobs/details.py#L316)) puts back the fields an item changed, only while
